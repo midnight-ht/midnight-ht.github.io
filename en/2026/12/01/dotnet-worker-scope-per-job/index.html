@@ -1,0 +1,385 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>How long should a DbContext live in a .NET background worker? | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Scope dependencies to a background job, then observe instance creation and disposal across concurrency, failures, and retries.">
+  
+  
+    <meta name="keywords" content="BackgroundService,DbContext scope,CreateAsyncScope">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/dotnet-worker-scope-per-job/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/dotnet-worker-scope-per-job/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="How long should a DbContext live in a .NET background worker? | Midnight blog">
+    <meta property="og:description" content="Scope dependencies to a background job, then observe instance creation and disposal across concurrency, failures, and retries.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/#webpage","url":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/","name":"How long should a DbContext live in a .NET background worker? | Midnight blog","description":"Scope dependencies to a background job, then observe instance creation and disposal across concurrency, failures, and retries.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/","headline":"How long should a DbContext live in a .NET background worker?","description":"Scope dependencies to a background job, then observe instance creation and disposal across concurrency, failures, and retries.","inLanguage":"en","datePublished":"2026-12-01T04:45:09.000Z","dateModified":"2026-12-01T04:45:09.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://learn.microsoft.com/en-us/dotnet/core/extensions/scoped-service","https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/"],"keywords":".NET, EF Core, Dependency Injection"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"How long should a DbContext live in a .NET background worker?","item":"https://www.zyweb.vip/en/2026/12/01/dotnet-worker-scope-per-job/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/01/dotnet-worker-scope-per-job/">zh-CN</option><option value="/en/2026/12/01/dotnet-worker-scope-per-job/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/01/dotnet-worker-scope-per-job/">zh-CN</option><option value="/en/2026/12/01/dotnet-worker-scope-per-job/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--net">.NET</span>
+      <time datetime="2026-12-01T04:45:09.000Z">2026-12-01</time>
+    </div>
+
+    <h1>How long should a DbContext live in a .NET background worker?</h1>
+
+    
+      <p class="post-hero__summary">Scope dependencies to a background job, then observe instance creation and disposal across concurrency, failures, and retries.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-01T04:45:09.000Z">2026-12-01</time> · Estimated read 11 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/01/dotnet-worker-scope-per-job/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/01/dotnet-worker-scope-per-job/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>A hosted service has no scope by default.</li><li>Await work before disposal and resolve dependencies separately for independent concurrent jobs.</li><li>Verify timing with distinct instance IDs and async disposal events.</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Put a .NET worker&#39;s dependency scope around one independent piece of business work. Create it when processing an import job and release it once the operations that belong to that job have finished. A <code>BackgroundService</code> registered through <code>AddHostedService</code> is a singleton. The host does not create a scope for it by default. The code that starts and awaits the job now owns the lifetime that an HTTP request previously supplied.</p>
+<h2 id="Follow-two-imports-through-the-worker"><a href="#Follow-two-imports-through-the-worker" class="headerlink" title="Follow two imports through the worker"></a>Follow two imports through the worker</h2><p>Imagine a background worker that turns uploaded catalogs into searchable data. Import A reads a batch, validates it, and modifies some entries. Cancellation arrives before it saves. Import B then begins. It should see only its own input and state already committed to the database. If both jobs get their <code>DbContext</code> from a scope held across loop iterations, they may get the same instance while it is still tracking A&#39;s entities. Even a strictly serial worker can carry state forward this way. Start with the job identifier and instance lifetime when diagnosing the problem. The thread identifier alone cannot explain it.</p>
+<p>The <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/">EF Core DbContext documentation</a> describes a context as a short-lived unit of work. The default <code>AddDbContext</code> registration makes it scoped, so resolving it within one scope can yield the same instance. That lets two cooperating services share tracking state while processing A. Once A&#39;s scope is disposed, B can resolve dependencies from its own scope. This limits reuse of a dependency to the work that owns it. Transaction and business logic still determine what happens to uncommitted changes. Disposal by itself does not implement rollback or compensation for the application.</p>
+<h2 id="Give-each-concurrent-job-an-owner"><a href="#Give-each-concurrent-job-an-owner" class="headerlink" title="Give each concurrent job an owner"></a>Give each concurrent job an owner</h2><p><a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/dotnet/core/extensions/scoped-service">Microsoft&#39;s worker documentation</a> shows how to inject a scope factory, call <code>CreateAsyncScope</code> within the work boundary, resolve the handler from that scope, await the handler, and dispose of the scope asynchronously. Tasks the handler relies on also need to be awaited within that boundary. One failure pattern is to resolve the handler and dispatch an unawaited closure before leaving the scope. The calling stack has finished, but the database access in the closure may have just started. Putting the await before disposal makes ownership visible in the structure of the code.</p>
+<p>Suppose a read returns ten independent jobs that can succeed or fail separately. Choose a concurrency limit and give each job in progress a separate scope. EF Core does not support parallel operations on a single context instance. If all ten records must commit in one transaction, a single handler can process them in the designed order within one scope and manage the transaction explicitly. Scope boundaries determine who owns a dependency. Commit boundaries determine which changes succeed together. Sketching both often exposes whether splitting work per message would break an existing consistency requirement. Throughput needs a separate measurement. Adding scopes does not show that the database can support more concurrent work.</p>
+<h2 id="Observe-both-creation-and-disposal-in-acceptance-checks"><a href="#Observe-both-creation-and-disposal-in-acceptance-checks" class="headerlink" title="Observe both creation and disposal in acceptance checks"></a>Observe both creation and disposal in acceptance checks</h2><p>Register a test dependency that assigns itself an internal instance ID and appends an event when it is disposed asynchronously. Use two hypothetical imports with a controlled overlap. Let A announce that it entered the handler and pause it on a gate. Start B while A is paused and wait for B to report its instance ID. Expect different IDs and no disposal of either active scope. Release B first and observe completion and disposal before releasing A. If B reports the same instance ID as A, check whether the scope factory was called outside the job loop. If B has been disposed while its child still reports reads, trace the unawaited task. A test double establishes container and task ordering. It cannot establish that the provider returned a physical connection or released a database lock. Test those conditions separately with the actual provider and align connection return and transaction completion with application events. The article did not run this check. The sequence is a proposed test.</p>
+<p>Add a case for the failure path. Have a handler throw after one operation, observe disposal of dependencies for that attempt, then submit a healthy job. The second job should get a fresh instance. Also examine what the hosted service does with the exception. It might log and continue, rely on the queue to redeliver, or let the host stop. Choose the policy for the test in advance. Observing disposal does not establish redelivery. Correlate events with the business identifier and the attempt number so two attempts do not look like one execution.</p>
+<h2 id="When-should-a-retry-get-a-fresh-scope"><a href="#When-should-a-retry-get-a-fresh-scope" class="headerlink" title="When should a retry get a fresh scope?"></a>When should a retry get a fresh scope?</h2><p>If application logic retries an entire import, finish disposing the failed attempt, resolve a fresh handler, and use the stable business identifier to check whether the first attempt committed. When a timeout falls between commit and acknowledgment, replay also needs to be idempotent. A driver or EF Core execution strategy can instead retry transient problems inside a defined call boundary. Read the provider&#39;s constraints before enabling or combining retries. These responsibilities belong to different layers. An exception alone is not a reason to replay the entire batch. For durable handoff to another system after saving, see <a href="/en/2026/10/09/postgres-transaction-outbox/">the transactional outbox</a>. In review, identify where each job creates its scope and follow the same path through the await, failure handling, and disposal.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://learn.microsoft.com/en-us/dotnet/core/extensions/scoped-service" rel="noopener">Microsoft Learn — Use scoped services within a BackgroundService</a></li><li><a target="_blank" href="https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/" rel="noopener">Microsoft Learn — EF Core DbContext Lifetime, Configuration, and Initialization</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--net" href="/en/tags/.NET/">.NET</a>
+          
+            <a class="tag tag--ef-core" href="/en/tags/EF-Core/">EF Core</a>
+          
+            <a class="tag tag--dependency-injection" href="/en/tags/Dependency-Injection/">Dependency Injection</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fdotnet-worker-scope-per-job%2F&text=How%20long%20should%20a%20DbContext%20live%20in%20a%20.NET%20background%20worker%3F" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fdotnet-worker-scope-per-job%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=How%20long%20should%20a%20DbContext%20live%20in%20a%20.NET%20background%20worker%3F&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fdotnet-worker-scope-per-job%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/01/git-notes-fetch-display/">
+              <span>Previous Post</span>
+              <strong>Same commit, missing Git notes after clone</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#Follow-two-imports-through-the-worker">Follow two imports through the worker</a>
+          
+            <a class="toc-link toc-link--h2" href="#Give-each-concurrent-job-an-owner">Give each concurrent job an owner</a>
+          
+            <a class="toc-link toc-link--h2" href="#Observe-both-creation-and-disposal-in-acceptance-checks">Observe both creation and disposal in acceptance checks</a>
+          
+            <a class="toc-link toc-link--h2" href="#When-should-a-retry-get-a-fresh-scope">When should a retry get a fresh scope?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>199</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>121</b></a>
+          
+            <a class="series-row" href="/en/tags/Quality/"><span>Quality</span><b>90</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/01/git-notes-fetch-display/">Same commit, missing Git notes after clone</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/01/go-test-context-join-before-fixture-close/">When can a Go test close its fixture after canceling the context?</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/01/junit-tempdir-invocation-isolation/">Should JUnit parameterized tests share a temporary directory?</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

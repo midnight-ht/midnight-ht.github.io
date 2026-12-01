@@ -1,0 +1,421 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite data_version 为什么只能在同一连接上比较？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="SQLite data_version 是连接内的比较信号。用双连接实验设计配置缓存刷新，并处理自身提交、重连和旧读事务。">
+  
+  
+    <meta name="keywords" content="PRAGMA data_version,缓存失效,SQLite 连接">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/sqlite-data-version-connection-baseline/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite data_version 为什么只能在同一连接上比较？ | Midnight blog">
+    <meta property="og:description" content="SQLite data_version 是连接内的比较信号。用双连接实验设计配置缓存刷新，并处理自身提交、重连和旧读事务。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/","name":"SQLite data_version 为什么只能在同一连接上比较？ | Midnight blog","description":"SQLite data_version 是连接内的比较信号。用双连接实验设计配置缓存刷新，并处理自身提交、重连和旧读事务。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/","headline":"SQLite data_version 为什么只能在同一连接上比较？","description":"SQLite data_version 是连接内的比较信号。用双连接实验设计配置缓存刷新，并处理自身提交、重连和旧读事务。","inLanguage":"zh-CN","datePublished":"2026-12-01T04:45:09.000Z","dateModified":"2026-12-01T04:45:09.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/pragma.html#pragma_data_version","https://www.sqlite.org/lang_transaction.html"],"keywords":"SQLite, 缓存, 数据库"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite data_version 为什么只能在同一连接上比较？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/" selected>zh-CN</option><option value="/en/2026/12/01/sqlite-data-version-connection-baseline/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/" selected>zh-CN</option><option value="/en/2026/12/01/sqlite-data-version-connection-baseline/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-01T04:45:09.000Z">2026-12-01</time>
+    </div>
+
+    <h1>SQLite data_version 为什么只能在同一连接上比较？</h1>
+
+    
+      <p class="post-hero__summary">SQLite data_version 是连接内的比较信号。用双连接实验设计配置缓存刷新，并处理自身提交、重连和旧读事务。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T04:45:09.000Z">2026-12-01</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/sqlite-data-version-connection-baseline/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>同一连接与 schema 维护观察基线</li><li>自身提交显式刷新缓存</li><li>读取前结束旧读事务</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>设置窗口把 SQLite 里的配置保存在内存。另一个进程保存后，窗口每秒从连接池借一条连接执行 <code>PRAGMA main.data_version</code>，再与上一秒的值比较。这个比较缺少固定的观察者。SQLite 只为同一连接先后读出的两个值定义了可比性，因此轮询应保留一条观察连接，把上次结果和这条连接绑在一起。</p>
+<h2 id="把版本记在观察连接名下"><a href="#把版本记在观察连接名下" class="headerlink" title="把版本记在观察连接名下"></a>把版本记在观察连接名下</h2><p><code>data_version</code> 提供的是申请重新读取数据库的线索。对同一个文件和同一个连接而言，如果两次检查之间有其他连接提交了对数据库的修改，两次读到的值就会不同。这条观察连接自己提交修改，读出的值保持不变。不同连接可以恰好读到相同的数，也可以在同一时刻读到不同的数，所以两个进程不能互发它们刚读到的整数来判定谁看得更新。规范只要求比较同一连接的两次观察，程序按“相等”和“不等”处理即可。<a target="_blank" rel="noopener" href="https://www.sqlite.org/pragma.html#pragma_data_version">SQLite 的 data_version 文档</a></p>
+<p>假设窗口用一条长连接读取主题与字号，编辑对话框通过同一条连接保存主题。提交成功以后，对话框要显式通知窗口刷新或以提交结果更新本地缓存。如果改用另一条写连接，只要它提交了数据库修改，轮询连接就可以观察到相应变化。把两条路径都接到同一个缓存刷新函数，能保留清晰的责任划分。写路径对自己的提交负责，后台轮询补上其他连接的提交。即使两条路径碰巧都要求刷新，一次重新读取仍然可以处理它们，不需要猜是哪条写语句触发了版本变化。</p>
+<p>每个基线都和物理连接的生命周期一致。连接掉线或主动重建时，先把该连接对应的缓存结果标记为待刷新，再用新连接重新读取配置和记录基线。缓存里的内容可能与新文件一致，但旧连接读出的整数给不出这个证明。池里借回名字相同的封装对象也一样，要确认底层连接确实没有替换。若业务允许外部程序替换整个文件，还要有独立的文件重开策略，轮询一条还指向原文件的连接无法完成文件切换。</p>
+<h2 id="两次提交，只有外部提交改变观察值"><a href="#两次提交，只有外部提交改变观察值" class="headerlink" title="两次提交，只有外部提交改变观察值"></a>两次提交，只有外部提交改变观察值</h2><p>这段 Python 在系统临时目录创建一个新库，显式启用连接的自动提交行为。两个连接各自写入一次，最终还查询了业务字段。按同样步骤在本机 SQLite 3.53.1 上执行，两个相等性断言和主题值断言均通过。三次读数的具体整数无须写进应用的测试预期。</p>
+<pre><code class="python">import sqlite3
+import tempfile
+from pathlib import Path
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / &quot;settings.db&quot;
+    watch = sqlite3.connect(path, isolation_level=None)
+    edit = sqlite3.connect(path, isolation_level=None)
+    try:
+        watch.execute(&quot;CREATE TABLE settings (id INTEGER PRIMARY KEY, theme TEXT)&quot;)
+
+        def version(conn):
+            return conn.execute(&quot;PRAGMA main.data_version&quot;).fetchone()[0]
+
+        base = version(watch)
+        watch.execute(&quot;INSERT INTO settings VALUES (1, &#39;light&#39;)&quot;)
+        local = version(watch)
+        edit.execute(&quot;UPDATE settings SET theme = &#39;dark&#39; WHERE id = 1&quot;)
+        external = version(watch)
+        assert base == local
+        assert local != external
+        assert watch.execute(&quot;SELECT theme FROM settings&quot;).fetchone() == (&quot;dark&quot;,)
+    finally:
+        edit.close()
+        watch.close()
+</code></pre>
+<p>初次加载时别只记录版本，让内存继续保存上次运行留下的数据。把已有的内容看成待验证，主动读取数据库。做重连测试时也从这个约定写断言，让程序即使看到碰巧相等的数字仍重新建立缓存。测试连接池轮换时，可以让第一次借到的连接产生过外部更新，第二次强制借到一条刚打开的连接。断言重点是连接切换时走重新加载分支，避免把跨连接数字的偶然差异当成测试的必备条件。</p>
+<h2 id="重新读取时给事务画一条结束线"><a href="#重新读取时给事务画一条结束线" class="headerlink" title="重新读取时给事务画一条结束线"></a>重新读取时给事务画一条结束线</h2><p>外部编辑已经提交，缓存刷新还可能发生第二种错误。应用先前开启了一个读事务并保留着结果迭代器，收到刷新通知后继续在这笔事务里查询。在能容许读写并行的场景里，活跃的读事务仍可见先前的历史快照。刷新前先退出旧读事务，把旧查询的游标结束掉，再在新的短读事务中抓取所需配置。配置表有多次查询时，在同一个短读事务取回它们可以保留一致的读取视图。<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_transaction.html">SQLite 的读写事务说明</a></p>
+<p>为了避免在刷新期间把旧快照误记为当前状态，可以在读事务外用同一连接分别采样，然后把版本和缓存数据一起交给调用方。获取事务前的版本，开启短读事务，读完数据并结束事务，最后再次查询版本。前后相等时记录采样结果，仍要接受下一轮检查前发生新提交的可能。若前后不同，把这次缓存标为待刷新，使用有上限的重读或在下一轮继续。两次采样只能在该连接没有同时承担本地写入的前提下作此用途，写路径自己的提交仍要显式失效。</p>
+<p>如果业务必须让另一进程一提交就立即显示新内容，定时采样的延迟需要进入界面契约。可以明确刷新动作所读的事务起点，也可以安排修改者投递进程间通知并保留读库刷新作为依据。对窗口这种允许短暂旧值的场景，观察连接、短读事务和失败后再次刷新已经能把问题落在三个容易记录的位置。诊断日志应记观察连接是否重开、采样是否变化以及实际读到了哪组设置，版本数字本身解释不了哪张表的哪行变了。</p>
+<h2 id="同一连接-ATTACH-多个数据库时，检查哪个版本？"><a href="#同一连接-ATTACH-多个数据库时，检查哪个版本？" class="headerlink" title="同一连接 ATTACH 多个数据库时，检查哪个版本？"></a>同一连接 ATTACH 多个数据库时，检查哪个版本？</h2><p>配置存在主库、模板存在另一个文件时，可以分别运行 <code>PRAGMA main.data_version</code> 和 <code>PRAGMA templates.data_version</code>，后一个名字取自 ATTACH 时使用的 schema 名。各自保存前次观察，应用可以按实际依赖使两个缓存独立失效。若一个派生视图同时依赖两个文件，为它保存两个基线，任一个发生变化就把整个视图标记为待刷新。打开替换后的模板库时，重新建立模板文件的基线，也要让这个派生视图重新读取。<a target="_blank" rel="noopener" href="https://www.sqlite.org/pragma.html#pragma_data_version">SQLite 的 schema 限定语法</a></p>
+<p>在代码评审里，先找版本值的所有者。如果代码只能说出值存在某个全局变量里，却找不到它对应的连接和 schema，这次比较就该改成一次正常的数据库读取。</p>
+<p>SQLite 的连接状态也决定重试边界；站内文章讨论了另一个按连接设置的行为，<a href="/zh-CN/2026/10/29/sqlite-busy-timeout-connection-budget/">busy_timeout 的等待预算</a>。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/pragma.html#pragma_data_version" rel="noopener">SQLite PRAGMA Statements · data_version</a></li><li><a target="_blank" href="https://www.sqlite.org/lang_transaction.html" rel="noopener">SQLite Transaction · Read transactions versus write transactions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E7%BC%93%E5%AD%98/">缓存</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E6%95%B0%E6%8D%AE%E5%BA%93/">数据库</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsqlite-data-version-connection-baseline%2F&text=SQLite%20data_version%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AA%E8%83%BD%E5%9C%A8%E5%90%8C%E4%B8%80%E8%BF%9E%E6%8E%A5%E4%B8%8A%E6%AF%94%E8%BE%83%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsqlite-data-version-connection-baseline%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20data_version%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AA%E8%83%BD%E5%9C%A8%E5%90%8C%E4%B8%80%E8%BF%9E%E6%8E%A5%E4%B8%8A%E6%AF%94%E8%BE%83%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsqlite-data-version-connection-baseline%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/view-transition-skip-keeps-dom-update/">
+              <span>上一篇</span>
+              <strong>skipTransition() 跳过的是动画，DOM 更新还会执行</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/junit-tempdir-invocation-isolation/">
+              <span>下一篇</span>
+              <strong>JUnit 参数化测试可以共用一个临时目录吗？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#把版本记在观察连接名下">把版本记在观察连接名下</a>
+          
+            <a class="toc-link toc-link--h2" href="#两次提交，只有外部提交改变观察值">两次提交，只有外部提交改变观察值</a>
+          
+            <a class="toc-link toc-link--h2" href="#重新读取时给事务画一条结束线">重新读取时给事务画一条结束线</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一连接-ATTACH-多个数据库时，检查哪个版本？">同一连接 ATTACH 多个数据库时，检查哪个版本？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>199</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/20/sqlite-changes-trigger-exclusion/">触发器又写了两行，changes 为什么还只返回一？</a></h3>
+          <p>2026-11-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/19/python-deque-maxlen-insert-overflow/">deque 满了，append 能继续，insert 为什么报错？</a></h3>
+          <p>2026-11-19</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/19/sqlite-integrity-check-foreign-key-scope/">integrity_check 返回 ok，SQLite 为什么仍有孤儿行？</a></h3>
+          <p>2026-11-19</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
