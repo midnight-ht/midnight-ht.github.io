@@ -1,0 +1,421 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>How a late Redis GET can undo client-side cache invalidation | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Use a per-read identity and a deterministic handler-order fixture to protect Redis client-side caches from late fills.">
+  
+  
+    <meta name="keywords" content="Redis,redis client tracking late read invalidation">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="How a late Redis GET can undo client-side cache invalidation | Midnight blog">
+    <meta property="og:description" content="Use a per-read identity and a deterministic handler-order fixture to protect Redis client-side caches from late fills.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/#webpage","url":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/","name":"How a late Redis GET can undo client-side cache invalidation | Midnight blog","description":"Use a per-read identity and a deterministic handler-order fixture to protect Redis client-side caches from late fills.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/","headline":"How a late Redis GET can undo client-side cache invalidation","description":"Use a per-read identity and a deterministic handler-order fixture to protect Redis client-side caches from late fills.","inLanguage":"en","datePublished":"2026-12-01T05:10:38.000Z","dateModified":"2026-12-01T05:10:38.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://redis.io/docs/latest/develop/reference/client-side-caching/","https://redis.io/docs/latest/commands/client-tracking/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"How a late Redis GET can undo client-side cache invalidation","item":"https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">zh-CN</option><option value="/en/2026/12/01/redis-client-tracking-late-read-invalidation/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">zh-CN</option><option value="/en/2026/12/01/redis-client-tracking-late-read-invalidation/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-01T05:10:38.000Z">2026-12-01</time>
+    </div>
+
+    <h1>How a late Redis GET can undo client-side cache invalidation</h1>
+
+    
+      <p class="post-hero__summary">Use a per-read identity and a deterministic handler-order fixture to protect Redis client-side caches from late fills.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-01T05:10:38.000Z">2026-12-01</time> · Estimated read 12 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/01/redis-client-tracking-late-read-invalidation/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>Invalidate the cached value and pending fill</li><li>Verify two overlapping read identities</li><li>Test a reused cache slot</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>An application uses two Redis connections, one for reads and one for cache invalidations. A GET reads a price of 100 cents, then another client changes it to 120. The invalidation handler runs first. The old GET reply reaches the cache-fill code afterward. An unconditional fill restores the value the handler just removed. Give each pending fill an identity and invalidate it along with the cached value.</p>
+<h2 id="Each-connection-has-its-own-delivery-order"><a href="#Each-connection-has-its-own-delivery-order" class="headerlink" title="Each connection has its own delivery order"></a>Each connection has its own delivery order</h2><p>Redis 6.0 introduced <code>CLIENT TRACKING</code>. In default tracking mode, Redis remembers keys the connection reads so it can send invalidations later. RESP3 can carry data and invalidations on the same connection. A client can also redirect invalidations to another connection, including receiving them via Pub/Sub with RESP2. The race here concerns the order in which the application handles messages from separate connections. Redis can execute the GET before the write while the application handles the invalidation before the GET reply. <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/client-tracking/">CLIENT TRACKING options</a> <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/client-side-caching/#avoiding-race-conditions">Race conditions with redirected invalidations</a></p>
+<p>Evicting a cached value does not cancel a read that is still in flight. Make the existing value and any pending fill part of the same local state. An invalidation clears both. The reply handler fills the cache only if its pending-read identity still matches.</p>
+<h2 id="A-second-read-of-the-same-key-needs-its-own-identity"><a href="#A-second-read-of-the-same-key-needs-its-own-identity" class="headerlink" title="A second read of the same key needs its own identity"></a>A second read of the same key needs its own identity</h2><p>The Redis reference describes creating a placeholder on issue and clearing it on invalidation. Give each read a distinct token. A second read can start before the first reply shows up. Checking that the key has a placeholder would let the old reply use the new request&#39;s placeholder. Compare the token instead. In concurrent code, serialize the comparison, placeholder removal and fill with invalidation. Otherwise an invalidation can still run between a successful comparison and the cache write.</p>
+<p>This Python fixture simulates handler order without connecting to Redis. It checks that the first reply is discarded and the second can fill the cache. The amounts are hypothetical versions, with no claim about production timings.</p>
+<pre><code class="python">class LocalCache:
+    def __init__(self):
+        self.pending = {}
+        self.values = {}
+
+    def begin_read(self, key):
+        token = object()
+        self.pending[key] = token
+        return token
+
+    def invalidate(self, key):
+        self.pending.pop(key, None)
+        self.values.pop(key, None)
+
+    def complete_read(self, key, token, value):
+        if self.pending.get(key) is not token:
+            return False
+        self.pending.pop(key)
+        self.values[key] = value
+        return True
+
+cache = LocalCache()
+key = &quot;product:42&quot;
+first = cache.begin_read(key)
+cache.invalidate(key)
+second = cache.begin_read(key)
+assert not cache.complete_read(key, first, 100)
+assert key not in cache.values
+assert cache.complete_read(key, second, 120)
+assert cache.values[key] == 120
+</code></pre>
+<p>When the client allows concurrent reads of one key, decide whether to coalesce them or give the latest initiated read the fill slot as shown. The example decides which response can update shared cache state. Whether a caller can use its own reply regardless of caching depends on the application&#39;s freshness requirement. A caller that needs a newer value may have to read again.</p>
+<h2 id="Clear-local-state-when-invalidation-delivery-is-lost"><a href="#Clear-local-state-when-invalidation-delivery-is-lost" class="headerlink" title="Clear local state when invalidation delivery is lost"></a>Clear local state when invalidation delivery is lost</h2><p>The Redis reference advises flushing the local cache when the invalidation connection drops. Invalidate in-flight work as well, or give each connection lifetime a generation so callbacks from a previous generation cannot refill the current cache. On reconnect, reestablish the listener and direct the data connection to it before enabling new fills. If the invalidation path is unavailable, read Redis without filling the local cache until it is ready. <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/client-side-caching/#what-to-do-when-losing-connection-with-the-server">Lost invalidation connections and health checks</a></p>
+<p>For a regression test, interrupt delivery while a read is pending, reconnect, then release the old reply. The cache should remain empty or contain only a value read in the new generation. Check preexisting entries on both sides of the disconnect too. If a client library supplies assisted caching, test its intended reconnection behavior before introducing another application cache. Server-side eviction is a separate decision about which data Redis may drop. See <a href="/en/2026/11/08/redis-eviction-authoritative-state/">placing authoritative data alongside Redis caches</a>.</p>
+<p>Test failures as well as successful replies. When an old read times out, its failure handler should cancel only its own pending token. A new read may already own the slot. Then test batched invalidations. RESP2 redirection can carry an array of keys, and a database flush can produce a null message. Clear the relevant cache and pending fills on a whole-cache signal. A fixture with two in-flight keys and one cached value can verify both, by releasing the old replies after the flush. If several data connections share an invalidation listener, its failure affects local entries from all of them. <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/client-side-caching/#two-connections-mode">Message format in two-connection mode</a></p>
+<h2 id="Does-NOLOOP-require-another-read-after-a-write"><a href="#Does-NOLOOP-require-another-read-after-a-write" class="headerlink" title="Does NOLOOP require another read after a write?"></a>Does NOLOOP require another read after a write?</h2><p>With default tracking, modifying a key removes its tracking entry even if <code>NOLOOP</code> suppresses the notification to the connection that performed the write. That connection must read the key again to receive later invalidations. Simply placing the just-written value in the local cache risks missing the next update by another connection. A fixture can read and write on one connection, then write from another and check the client&#39;s behavior with the option enabled. <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/client-tracking/">NOLOOP and tracking again</a></p>
+<p>Keep the ordering check in the test suite. Handle an invalidation, release the old reply, and check that a later cache hit cannot serve the revoked value.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/develop/reference/client-side-caching/" rel="noopener">Redis · Client-side caching reference, race conditions and connection loss</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/client-tracking/" rel="noopener">Redis · CLIENT TRACKING</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--redis" href="/en/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fredis-client-tracking-late-read-invalidation%2F&text=How%20a%20late%20Redis%20GET%20can%20undo%20client-side%20cache%20invalidation" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fredis-client-tracking-late-read-invalidation%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=How%20a%20late%20Redis%20GET%20can%20undo%20client-side%20cache%20invalidation&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fredis-client-tracking-late-read-invalidation%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/01/tree-test-first-branch-recovery/">
+              <span>Previous Post</span>
+              <strong>Use the first branch in a tree test to decide what to change</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/01/page-visibility-visible-duration/">
+              <span>Next Post</span>
+              <strong>Measure the time a page was visible, one interval at a time</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#Each-connection-has-its-own-delivery-order">Each connection has its own delivery order</a>
+          
+            <a class="toc-link toc-link--h2" href="#A-second-read-of-the-same-key-needs-its-own-identity">A second read of the same key needs its own identity</a>
+          
+            <a class="toc-link toc-link--h2" href="#Clear-local-state-when-invalidation-delivery-is-lost">Clear local state when invalidation delivery is lost</a>
+          
+            <a class="toc-link toc-link--h2" href="#Does-NOLOOP-require-another-read-after-a-write">Does NOLOOP require another read after a write?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>225</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>201</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>121</b></a>
+          
+            <a class="series-row" href="/en/tags/Quality/"><span>Quality</span><b>90</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/01/redis-xautoclaim-empty-page-cursor/">An empty Redis XAUTOCLAIM page can still have a next cursor</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/11/27/redis-wait-ack-is-not-durability/">Redis WAIT returned 2; why is the write still not necessarily durable?</a></h3>
+          <p>2026-11-27</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/11/22/redis-zinter-weights-aggregate-score/">Why is a ZINTER score eight when the inputs were one and two?</a></h3>
+          <p>2026-11-22</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

@@ -1,0 +1,421 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>旧 GET 来晚了，Redis 客户端缓存为什么又变旧？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用双连接时序和可运行的状态模拟，防止 Redis CLIENT TRACKING 的失效被迟到的 GET 回填覆盖。">
+  
+  
+    <meta name="keywords" content="Redis,redis client tracking late read invalidation">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/redis-client-tracking-late-read-invalidation/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="旧 GET 来晚了，Redis 客户端缓存为什么又变旧？ | Midnight blog">
+    <meta property="og:description" content="用双连接时序和可运行的状态模拟，防止 Redis CLIENT TRACKING 的失效被迟到的 GET 回填覆盖。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/","name":"旧 GET 来晚了，Redis 客户端缓存为什么又变旧？ | Midnight blog","description":"用双连接时序和可运行的状态模拟，防止 Redis CLIENT TRACKING 的失效被迟到的 GET 回填覆盖。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/","headline":"旧 GET 来晚了，Redis 客户端缓存为什么又变旧？","description":"用双连接时序和可运行的状态模拟，防止 Redis CLIENT TRACKING 的失效被迟到的 GET 回填覆盖。","inLanguage":"zh-CN","datePublished":"2026-12-01T05:10:38.000Z","dateModified":"2026-12-01T05:10:38.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/develop/reference/client-side-caching/","https://redis.io/docs/latest/commands/client-tracking/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"旧 GET 来晚了，Redis 客户端缓存为什么又变旧？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/" selected>zh-CN</option><option value="/en/2026/12/01/redis-client-tracking-late-read-invalidation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/" selected>zh-CN</option><option value="/en/2026/12/01/redis-client-tracking-late-read-invalidation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-01T05:10:38.000Z">2026-12-01</time>
+    </div>
+
+    <h1>旧 GET 来晚了，Redis 客户端缓存为什么又变旧？</h1>
+
+    
+      <p class="post-hero__summary">用双连接时序和可运行的状态模拟，防止 Redis CLIENT TRACKING 的失效被迟到的 GET 回填覆盖。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T05:10:38.000Z">2026-12-01</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/redis-client-tracking-late-read-invalidation/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/redis-client-tracking-late-read-invalidation/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>让失效同时清除缓存和在途资格</li><li>用两个标识验证在途交错</li><li>防止复用后一轮占位</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>应用把 Redis 数据读取与客户端缓存失效通知分在两条连接。商品价格先读到一百分，另一个写入者随后改成一百二十分。缓存线程先看到失效通知，旧的 GET 回复却在那之后才交给回填代码。如果回填无条件写入，已经清掉的旧价格会重新进入缓存。发读请求时记录待回填的身份，收到失效时一并撤销，才能挡住这份迟来的回复。</p>
+<h2 id="两条连接各有自己的交付顺序"><a href="#两条连接各有自己的交付顺序" class="headerlink" title="两条连接各有自己的交付顺序"></a>两条连接各有自己的交付顺序</h2><p>Redis 从 6.0 起提供 <code>CLIENT TRACKING</code>。在普通追踪模式中，服务器记下连接读取过的键，后续用失效消息通知客户端。使用 RESP3 可以把读取和失效交给同一连接；也可以把失效重定向到另一条连接，RESP2 可通过 Pub/Sub 接收。讨论的竞态是重定向后的两个消息到达应用处理器的先后。即使 Redis 先处理 GET、再处理写入，应用也可能先处理另一个连接送来的失效。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/client-tracking/">CLIENT TRACKING 选项</a> <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/client-side-caching/#avoiding-race-conditions">两条连接的竞态与处理</a></p>
+<p>这种反序不必绕过任何协议。两个 socket 的读任务可能一次只处理其中一个，应用处理器也可能在回调后用不同任务交给缓存。删除现有条目只能证明删除动作运行过，不能取消正在等回复的读取。只要客户端允许跨事件源的更新，就应该把快取中的旧值和待填充状态放到同一份状态机里。失效按键清除两者，网络调用返回后只在自己的待填充身份还成立时写入。</p>
+<h2 id="同一个键的下一次读取也需要新身份"><a href="#同一个键的下一次读取也需要新身份" class="headerlink" title="同一个键的下一次读取也需要新身份"></a>同一个键的下一次读取也需要新身份</h2><p>Redis 参考文档建议先放待缓存占位，收到失效再清除。实现时，给每次读取一个独立标识。假设第一次读取已经被撤销，但第二次读取在旧回复到来前启动。若回填只检查此键有占位，就会误把为第二次读取留下的占位当成自己的。检查唯一标识化解了这种错配。代码将比较、删除占位和写值放进同一互斥区，或把它们与失效集中交给同一个串行所有者。否则线程可以在比较通过与写入之间处理失效，原问题依然存在。</p>
+<p>下面的 Python 片段只模拟回调顺序，未连接 Redis。它用既定事件排列检查第一次回复被拒绝、第二次回复可以填入。模拟中的两个金额仅代表不同版本，不代表生产环境的延迟或命中率。</p>
+<pre><code class="python">class LocalCache:
+    def __init__(self):
+        self.pending = {}
+        self.values = {}
+
+    def begin_read(self, key):
+        token = object()
+        self.pending[key] = token
+        return token
+
+    def invalidate(self, key):
+        self.pending.pop(key, None)
+        self.values.pop(key, None)
+
+    def complete_read(self, key, token, value):
+        if self.pending.get(key) is not token:
+            return False
+        self.pending.pop(key)
+        self.values[key] = value
+        return True
+
+cache = LocalCache()
+key = &quot;product:42&quot;
+first = cache.begin_read(key)
+cache.invalidate(key)
+second = cache.begin_read(key)
+assert not cache.complete_read(key, first, 100)
+assert key not in cache.values
+assert cache.complete_read(key, second, 120)
+assert cache.values[key] == 120
+</code></pre>
+<p>若客户端允许并行读取同一键，需要明确是合并在途请求，还是像示例这样把待填充位置交给最近一次发出的读取。示例只选择谁能更新共享缓存。旧请求的业务调用者是否还可使用自己的回复，要由上层的新鲜度约定决定。需要获取更新版本的请求可以重新读远端。避免让请求直接等待布尔值之外的隐式状态，否则读者很难判断是读取失败还是缓存填充被拒绝。</p>
+<h2 id="接收失效的一侧失联时，先清缓存再启用"><a href="#接收失效的一侧失联时，先清缓存再启用" class="headerlink" title="接收失效的一侧失联时，先清缓存再启用"></a>接收失效的一侧失联时，先清缓存再启用</h2><p>参考文档建议在失效的连接丢失后清掉本地缓存，避免继续使用其间可能过期的条目。应用还需要撤销未完成的回填，或给每轮连接建立不同的世代标记，让旧连接上的回调不写入新一轮缓存。若失效渠道重建，等监听建立并更新数据连接的重定向设置之后，再允许新请求填充。只清除已缓存值会漏掉旧的在途请求。若客户端无法确认失效渠道正常，可以在这段时间绕开本地缓存读远端。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/client-side-caching/#what-to-do-when-losing-connection-with-the-server">文档中的失联清除与健康检查</a></p>
+<p>验收时可以抓住第三条独立路径。读取尚在等待时，触发失联清理，再建立新的接收通道，随后让旧回调送达。断言缓存仍为空或只保存新轮次读取的价格。再检查已有条目在断线前后无法被继续使用。若客户端库已经实现服务器辅助缓存，应该优先测试库提供的失联语义，而不是在应用旁边叠加第二套难以同步的读缓存。另有一条与缓存本身无关的边界：Redis 上的原始数据是否允许被服务器驱逐，仍要由数据职责决定。参考<a href="/zh-CN/2026/11/08/redis-eviction-authoritative-state/">缓存与业务权威数据的放置</a>。</p>
+<p>缓存还有两种应单独覆盖的异步状态。第一种是读请求失败，失败的回调只应撤销自己的待填充身份，不能删除之后为另一个请求登记的新身份。用旧请求超时、新请求成功的顺序验证这一点。第二种是一批失效同时到达。重定向在 RESP2 下可以收到键数组，数据库刷新时也可收到空值消息。对于全量信号，应清掉这段缓存和对应待填充状态，避免把它误解为没有需要处理的键。测试可以先安排两个不同键正在读，其中一个已有缓存，收到全量失效后让两个旧回复陆续到达，确认已缓存与未完成两类状态都能撤销。连接池里多条读取连接若共用一个失效接收器，要明确该接收器负责的所有本地条目。只清理触发断线报警的那条读取连接会留下同样失去失效渠道的其他条目。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/client-side-caching/#two-connections-mode">两条连接模式的消息形状</a></p>
+<h2 id="开了-NOLOOP，写完本地值还需要重新读吗？"><a href="#开了-NOLOOP，写完本地值还需要重新读吗？" class="headerlink" title="开了 NOLOOP，写完本地值还需要重新读吗？"></a>开了 NOLOOP，写完本地值还需要重新读吗？</h2><p>默认追踪模式下，即使 <code>NOLOOP</code> 抑制了当前连接自己写入产生的失效，Redis 仍会从追踪表移除该键。想接收这个键的后续失效，当前连接需要再次读取以重新建立追踪。直接把自己的写入值放进本地缓存，却没有重新追踪，下一次其他连接更新时就可能没有对应通知。可以在受控环境中用同一连接读取、写入、再由第二条连接写入，验证开启这个选项后的具体路径。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/client-tracking/">NOLOOP 与重新追踪</a></p>
+<p>最实用的回归断言是下面这一条。让失效先到，再把旧回复交给回填代码，下一次命中本地缓存时绝不能读到刚撤销的值。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/develop/reference/client-side-caching/" rel="noopener">Redis · Client-side caching reference, race conditions and connection loss</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/client-tracking/" rel="noopener">Redis · CLIENT TRACKING</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fredis-client-tracking-late-read-invalidation%2F&text=%E6%97%A7%20GET%20%E6%9D%A5%E6%99%9A%E4%BA%86%EF%BC%8CRedis%20%E5%AE%A2%E6%88%B7%E7%AB%AF%E7%BC%93%E5%AD%98%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%88%E5%8F%98%E6%97%A7%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fredis-client-tracking-late-read-invalidation%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E6%97%A7%20GET%20%E6%9D%A5%E6%99%9A%E4%BA%86%EF%BC%8CRedis%20%E5%AE%A2%E6%88%B7%E7%AB%AF%E7%BC%93%E5%AD%98%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%88%E5%8F%98%E6%97%A7%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fredis-client-tracking-late-read-invalidation%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/tree-test-first-branch-recovery/">
+              <span>上一篇</span>
+              <strong>用树测试的第一跳，决定下一步先改哪层导航</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/page-visibility-visible-duration/">
+              <span>下一篇</span>
+              <strong>让网页的可见时长保留每一次开停</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两条连接各有自己的交付顺序">两条连接各有自己的交付顺序</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一个键的下一次读取也需要新身份">同一个键的下一次读取也需要新身份</a>
+          
+            <a class="toc-link toc-link--h2" href="#接收失效的一侧失联时，先清缓存再启用">接收失效的一侧失联时，先清缓存再启用</a>
+          
+            <a class="toc-link toc-link--h2" href="#开了-NOLOOP，写完本地值还需要重新读吗？">开了 NOLOOP，写完本地值还需要重新读吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>225</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>201</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/redis-xautoclaim-empty-page-cursor/">Redis XAUTOCLAIM 领回零条消息，还要继续扫吗？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/27/redis-wait-ack-is-not-durability/">Redis WAIT 返回 2，为什么仍不能说写入已经耐久？</a></h3>
+          <p>2026-11-27</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/22/redis-zinter-weights-aggregate-score/">ZINTER 里的 a 原分一和二，为什么结果变八？</a></h3>
+          <p>2026-11-22</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
