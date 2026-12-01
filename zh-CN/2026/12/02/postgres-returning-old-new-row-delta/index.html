@@ -1,0 +1,414 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 PostgreSQL 18 RETURNING 的 OLD 和 NEW 拿到实际修改前后值，分辨空值、无更新和事务回滚。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,postgres returning old new">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/02/postgres-returning-old-new-row-delta/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？ | Midnight blog">
+    <meta property="og:description" content="用 PostgreSQL 18 RETURNING 的 OLD 和 NEW 拿到实际修改前后值，分辨空值、无更新和事务回滚。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/","name":"PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？ | Midnight blog","description":"用 PostgreSQL 18 RETURNING 的 OLD 和 NEW 拿到实际修改前后值，分辨空值、无更新和事务回滚。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/","headline":"PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？","description":"用 PostgreSQL 18 RETURNING 的 OLD 和 NEW 拿到实际修改前后值，分辨空值、无更新和事务回滚。","inLanguage":"zh-CN","datePublished":"2026-12-01T19:16:26.000Z","dateModified":"2026-12-01T19:16:26.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/dml-returning.html","https://www.postgresql.org/docs/18/release-18.html","https://www.postgresql.org/docs/18/sql-update.html","https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/" selected>zh-CN</option><option value="/en/2026/12/02/postgres-returning-old-new-row-delta/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/" selected>zh-CN</option><option value="/en/2026/12/02/postgres-returning-old-new-row-delta/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-01T19:16:26.000Z">2026-12-02</time>
+    </div>
+
+    <h1>PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？</h1>
+
+    
+      <p class="post-hero__summary">用 PostgreSQL 18 RETURNING 的 OLD 和 NEW 拿到实际修改前后值，分辨空值、无更新和事务回滚。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T19:16:26.000Z">2026-12-02</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/02/postgres-returning-old-new-row-delta/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>用同语句观测真实更新前后值</li><li>以空旧值区分空结果</li><li>单独验收更新缺失</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>调价接口想回传原价和新价，旧代码先查出当前价格，再在另一条语句里更新。两句之间如果有别的事务改价，先前查到的值就可能与本次真正覆盖的值不同。PostgreSQL 18 的 <code>RETURNING</code> 可以在同一条修改语句中引用 <code>OLD</code> 与 <code>NEW</code>，让回执对应实际修改的那一行及前后值。</p>
+<h2 id="先前的查询回答的是当时看见什么"><a href="#先前的查询回答的是当时看见什么" class="headerlink" title="先前的查询回答的是当时看见什么"></a>先前的查询回答的是当时看见什么</h2><p>在默认的 Read Committed 隔离级别下，普通 SELECT 看到查询开始时已提交的数据。如果它先看到一千分，随后另一个事务改成一千一百并提交，本事务之后的无条件价格更新仍可能修改一千一百这版行。把预先查询的一千分当成实际旧价，会让审计日志记录出并未发生的那次变化。遇到并发更新时，PostgreSQL 会在条件仍满足时处理更新后的行版本。如果业务规定只能替换使用者刚看到的那一版，应把版本比较加入更新条件，遇到不匹配就按冲突处理。返回前后值提供了观察证据，本身没有开启这个业务限制。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED">PostgreSQL 18 的 Read Committed</a></p>
+<p>PostgreSQL 18 在 INSERT、UPDATE、DELETE 和 MERGE 的 RETURNING 中新增显式旧值与新值支持。对 UPDATE 而言，普通未限定列名返回新值。显式使用旧行或新行引用，可以按审计需要决定输出哪些列，还能用两边的金额计算差额。这里假设报表用整数分表示价格，接口只公开货号、变更前后价格和差额。整行旧值和新值通常不需要同时送给客户端，尤其当表还有内部成本或其他调用者不应见的列。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/release-18.html">版本 18 发布说明</a> <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/dml-returning.html">修改行的 RETURNING</a></p>
+<h2 id="一次修改，分别验收两行结果"><a href="#一次修改，分别验收两行结果" class="headerlink" title="一次修改，分别验收两行结果"></a>一次修改，分别验收两行结果</h2><p>下列 SQL 使用合成价格，在本机隔离的 PostgreSQL 18.7 容器中执行。一个商品有原价，一个商品尚无报价。用显式别名投影两边的数据，并另留一条不存在的货号请求。</p>
+<pre><code class="sql">CREATE TEMP TABLE price_sample (
+  sku text PRIMARY KEY,
+  cents integer
+);
+INSERT INTO price_sample VALUES (&#39;A17&#39;, 1000), (&#39;B26&#39;, NULL);
+
+BEGIN;
+UPDATE price_sample
+SET cents = 1250
+WHERE sku IN (&#39;A17&#39;, &#39;B26&#39;)
+RETURNING WITH (OLD AS before_row, NEW AS after_row)
+  after_row.sku,
+  before_row.cents AS before_cents,
+  after_row.cents AS after_cents,
+  after_row.cents - before_row.cents AS delta_cents;
+ROLLBACK;
+
+SELECT sku, cents FROM price_sample ORDER BY sku;
+
+UPDATE price_sample
+SET cents = 1250
+WHERE sku = &#39;missing&#39;
+RETURNING sku, OLD.cents AS before_cents, NEW.cents AS after_cents;
+</code></pre>
+<p>本机试验中，A17 返回原价一千、新价一千二百五十、差额二百五十。B26 也返回一行，它原来的价格为空，新价为一千二百五十，差额由于空值为 NULL。最后一条不存在货号的操作返回零行。收到一个字段为空，表示行被返回且那个字段无值；收到空结果集，表示此次没有更新行。调用方不要把两者都转换成零元差额。批量更新的回执也应按主键关联两条记录，别拿结果集顺序与本地输入位置做绑定。</p>
+<p>此外，第一条语句在显式事务里返回，随后回滚。那两行回执表达了语句执行过的前后值，不代表事务最终写入持久状态。回滚后的读取应仍为原来的两条记录和原价，本机试验也验证了这一点。对外发消息时，可使用与变更同事务持久化的待发送记录，或等事务确定提交以后才对外说已完成。事务外的调用方应使用明确的成功路径，不要看到驱动第一次返回行就发送通知。此处的区别在站内已有专门的<a href="/zh-CN/2026/10/16/postgres-returning-commit-boundary/">RETURNING 与提交边界</a>。</p>
+<h2 id="对前后差额设计真正要用的断言"><a href="#对前后差额设计真正要用的断言" class="headerlink" title="对前后差额设计真正要用的断言"></a>对前后差额设计真正要用的断言</h2><p>如果审计只想记录变化过的商品，返回了一行还不够。没有改变列值的更新也可能被计入更新结果。可在业务查询中另设条件，例如比较传入金额是否与当前不同，或在回执后按业务字段判断是否变化。价格允许为空时，要显式决定从无报价变更为有报价应记录为哪类事件。将空值一律视为零的算法会改变以前报价为零的语义。迁移接口要把旧价空与请求没有更新行分开测试，并保留重复提交相同值的样本。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-update.html">UPDATE 输出条件</a></p>
+<p>如果表使用触发器将输入金额统一到某个精度，回执还需要验证实际的新值。PostgreSQL 的文档说明 RETURNING 可以看到触发器修改过的行。可构造一条输入金额与最终写入不同的记录，再比对调用者看到的新金额和事后查询的最终值。若还有另一条语句在同一事务里再次修改该商品，最后一次提交的状态可能和第一条回执不同。因此接口如何组织一项业务操作，应先确定哪条语句的前后值代表它对外承诺的变化。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/dml-returning.html">触发器与 RETURNING 可见值</a></p>
+<p>以下双连接验证步骤未执行。若需要专门对照并发导致的差异，使用一次性测试库的普通表，让两个连接都能访问。先让连接 A 在默认的读已提交隔离级别查询初始价格一千分，再让 B 把价格改为一千一百并提交。最后在 A 上用只匹配货号的更新改到一千二百五十分。应验证 A 最初读到的是一千，而 UPDATE 返回的旧值是一千一百。再把条件换成要求当前价格等于 A 初次读取的价格，重新准备相同初态，确认该次请求没有修改任何行。后一个回归在业务上说明条件生效，前一个则说明返回旧值来自语句修改的版本。两次测试共享并发路径，但期望结果不同。临时表只在各自的连接里可见，不适合作为这个双连接实验的共享表。</p>
+<p>客户端处理这一类回执时，也别把差额直接传给依赖固定数值的下游。调用方可以将原价为空的情形标为首次定价，并在下游明确是否参与统计。若调价包含多个步骤，可把某一条 UPDATE 的回执用作内部证据，再由事务最终成功的业务路径生成响应。序列在中间失败时，验收应确认接收方没有得到持久的成功记录。</p>
+<h2 id="表已经用了-old-这个别名怎么办？"><a href="#表已经用了-old-这个别名怎么办？" class="headerlink" title="表已经用了 old 这个别名怎么办？"></a>表已经用了 old 这个别名怎么办？</h2><p>使用 <code>RETURNING WITH (OLD AS before_row, NEW AS after_row)</code> 显式改名。给旧行、新行指定输出别名后，要用新的名字引用，对应的默认名字不再可用。接口迁移前还应检查实际数据库主版本，避免先把依赖 18 语法的查询发给旧实例。数据验证可以安排一条确实改价、一条原价为空、一条未命中，以及一次回滚，分别核对返回值、行数和提交状态。等四条路径的含义清楚后，再决定对外回执包含哪些字段。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-update.html">UPDATE 的 output_alias 参数</a></p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/dml-returning.html" rel="noopener">PostgreSQL 18 · Returning Data from Modified Rows</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/release-18.html" rel="noopener">PostgreSQL · Release 18</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-update.html" rel="noopener">PostgreSQL 18 · UPDATE</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED" rel="noopener">PostgreSQL 18 · Transaction Isolation, Read Committed</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F02%2Fpostgres-returning-old-new-row-delta%2F&text=PostgreSQL%20%E4%B8%80%E6%9D%A1%20UPDATE%20%E8%83%BD%E5%90%8C%E6%97%B6%E8%BF%94%E5%9B%9E%E6%97%A7%E4%BB%B7%E5%92%8C%E6%96%B0%E4%BB%B7%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F02%2Fpostgres-returning-old-new-row-delta%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E4%B8%80%E6%9D%A1%20UPDATE%20%E8%83%BD%E5%90%8C%E6%97%B6%E8%BF%94%E5%9B%9E%E6%97%A7%E4%BB%B7%E5%92%8C%E6%96%B0%E4%BB%B7%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F02%2Fpostgres-returning-old-new-row-delta%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/02/protobuf-closed-enum-repeated-roundtrip-order/">
+              <span>上一篇</span>
+              <strong>旧 Protobuf 中继会把新枚举值挪到哪里？</strong>
+              <small>2026-12-02</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">
+              <span>下一篇</span>
+              <strong>上游逐条发事件，为什么经过 NGINX 后成批到达？</strong>
+              <small>2026-12-02</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先前的查询回答的是当时看见什么">先前的查询回答的是当时看见什么</a>
+          
+            <a class="toc-link toc-link--h2" href="#一次修改，分别验收两行结果">一次修改，分别验收两行结果</a>
+          
+            <a class="toc-link toc-link--h2" href="#对前后差额设计真正要用的断言">对前后差额设计真正要用的断言</a>
+          
+            <a class="toc-link toc-link--h2" href="#表已经用了-old-这个别名怎么办？">表已经用了 old 这个别名怎么办？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>203</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/">PostgreSQL 写了冲突谓词，为什么归档行仍被更新？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/pg18-pgstat-io-measurement-context/">pg_stat_io 有读写计数，为什么还不能直接说磁盘慢？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

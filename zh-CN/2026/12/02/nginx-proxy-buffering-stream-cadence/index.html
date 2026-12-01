@@ -1,0 +1,431 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>上游逐条发事件，为什么经过 NGINX 后成批到达？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 NGINX 1.28.0 容器的四条路径辨别响应缓冲，并区分上游写入、代理转发、客户端显示。">
+  
+  
+    <meta name="keywords" content="NGINX,proxy_buffering,X-Accel-Buffering">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/02/nginx-proxy-buffering-stream-cadence/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="上游逐条发事件，为什么经过 NGINX 后成批到达？ | Midnight blog">
+    <meta property="og:description" content="用 NGINX 1.28.0 容器的四条路径辨别响应缓冲，并区分上游写入、代理转发、客户端显示。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/","name":"上游逐条发事件，为什么经过 NGINX 后成批到达？ | Midnight blog","description":"用 NGINX 1.28.0 容器的四条路径辨别响应缓冲，并区分上游写入、代理转发、客户端显示。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/","headline":"上游逐条发事件，为什么经过 NGINX 后成批到达？","description":"用 NGINX 1.28.0 容器的四条路径辨别响应缓冲，并区分上游写入、代理转发、客户端显示。","inLanguage":"zh-CN","datePublished":"2026-12-01T19:16:26.000Z","dateModified":"2026-12-01T19:16:26.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering"],"keywords":"NGINX response proxy, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"上游逐条发事件，为什么经过 NGINX 后成批到达？","item":"https://www.zyweb.vip/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/" selected>zh-CN</option><option value="/en/2026/12/02/nginx-proxy-buffering-stream-cadence/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/" selected>zh-CN</option><option value="/en/2026/12/02/nginx-proxy-buffering-stream-cadence/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--nginx-response-proxy">NGINX response proxy</span>
+      <time datetime="2026-12-01T19:16:26.000Z">2026-12-02</time>
+    </div>
+
+    <h1>上游逐条发事件，为什么经过 NGINX 后成批到达？</h1>
+
+    
+      <p class="post-hero__summary">用 NGINX 1.28.0 容器的四条路径辨别响应缓冲，并区分上游写入、代理转发、客户端显示。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T19:16:26.000Z">2026-12-02</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/02/nginx-proxy-buffering-stream-cadence/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>默认响应缓冲可以改变到达节奏。</li><li>用相同客户端对照直连、配置和控制头。</li><li>独立检查客户端解析与慢连接。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>在源站能每秒看到一条消息，同一条流走代理后，几条消息有时挤在一起。NGINX 的响应缓冲是其中一个可验证的原因。先用同一个客户端比较源站直连和代理路径，再只改变响应缓冲选项。这样能看清分批是在源站写入、代理传递，还是消费端显示时出现的。</p>
+<h2 id="代理已经开始收，客户端仍可能没收到这批数据"><a href="#代理已经开始收，客户端仍可能没收到这批数据" class="headerlink" title="代理已经开始收，客户端仍可能没收到这批数据"></a>代理已经开始收，客户端仍可能没收到这批数据</h2><p>NGINX 的 <code>proxy_buffering</code> 默认开启。启用时，代理尽快读取上游响应，并在配置的缓冲区暂存数据，必要时使用临时文件。关闭时，它会在收到数据时同步向客户端传递，不尝试先读完整个上游响应。前者并非任何响应都要等全部读完，是否批量送达与响应大小等条件有关。不要用本地一个小文本样本概括所有响应。这里讨论的是响应体；上游何时收到客户端上传数据属于请求缓冲，是另一个方向。<a target="_blank" rel="noopener" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering">NGINX ngx_http_proxy_module</a></p>
+<p>上游也可以用 <code>X-Accel-Buffering: no</code> 关闭这份响应的代理缓冲，前提是 NGINX 没有通过 <code>proxy_ignore_headers</code> 忽略该字段。这让同一个代理位置可以按响应调整，不过排查时必须核对实际从上游返回的头和生效配置。如果由代理维护者统一管理流式接口，可以在该位置明确关闭响应缓冲。 若同一个位置由不同应用返回不同类型的回复，而且上游团队希望自己选择，可通过响应头把决定留在每一份响应里。相反，若该位置只提供一种流式协议且缓冲从来不适合，位置配置更容易通过审查与复现。遇到规则看似正确却未生效时，先核对请求实际匹配了哪个 location，再查上游头是否到达。浏览器收到的查看者响应头与上游交给代理的头属于两个观察点，不能只在开发者工具里找一个名字就确认代理没见过它。保留常规下载位置的现有策略，不必为一个流去改变所有请求的读取方式。</p>
+<h2 id="同一回复，四条路径"><a href="#同一回复，四条路径" class="headerlink" title="同一回复，四条路径"></a>同一回复，四条路径</h2><p>编辑测试使用本地已有的 NGINX 1.28.0 Alpine 镜像在无外部网络的容器里做了四组对照。上游只发十二字节的普通文本，三行之间各暂停一秒。这是可控的逐段回复，不是完整的浏览器事件流。下面是简化后的复现文件。先准备一个可执行脚本 <code>origin.sh</code>，让 BusyBox 的 nc 为每个连接启动它：</p>
+<pre><code class="sh">#!/bin/sh
+IFS= read -r request
+cr=$(printf &#39;\r&#39;)
+while IFS= read -r line &amp;&amp; [ &quot;$line&quot; != &quot;$cr&quot; ]; do :; done
+printf &#39;HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 12\r\nConnection: close\r\n&#39;
+case &quot;$request&quot; in
+  *&#39; /override &#39;*) printf &#39;X-Accel-Buffering: no\r\n&#39; ;;
+esac
+printf &#39;\r\none\n&#39;
+sleep 1
+printf &#39;two\n&#39;
+sleep 1
+printf &#39;end\n&#39;
+</code></pre>
+<p>再写 <code>nginx.conf</code>，将三个位置指向同一个本地上游，保留一个由上游返回控制头的路径：</p>
+<pre><code class="nginx">pid /tmp/lab-nginx.pid;
+error_log stderr;
+events {}
+http {
+  access_log off;
+  gzip off;
+  upstream laboratory { server 127.0.0.1:8000; }
+  server {
+    listen 8080;
+    location /buffered { proxy_pass http://laboratory/; proxy_buffering on; }
+    location /stream { proxy_pass http://laboratory/; proxy_buffering off; }
+    location /override { proxy_pass http://laboratory/override; proxy_buffering on; }
+  }
+}
+</code></pre>
+<p>在测试容器中仅使用回环地址，把前面两个文件挂在 <code>/lab</code>，然后运行下面的采样。 如果需要完整复跑，把下面的采样存为第三个文件，与配置放在同一临时目录。新容器只挂这份目录并关闭网络，无须发布任何端口。上游和代理都在同一容器中，客户端也在其中运行。运行前先确认配置文件路径、脚本可执行和镜像含有 nc、wget。每条路径应当完整读出三个标记；如果有任何一条没读完，先检查客户端退出状态与代理错误日志，不能把丢失的行按照最后一次收到的时间补上。烟雾检查通过后再报告节奏差异。每次相对于各请求开始时刻取一个整秒读数：</p>
+<pre><code class="sh">address=127.0.0.1
+nc -s &quot;$address&quot; -lk -p 8000 -e /lab/origin.sh &amp;
+nginx -c /lab/nginx.conf
+for path in direct buffered stream override; do
+  url=&quot;http://$address:8080/$path&quot;
+  if [ &quot;$path&quot; = direct ]; then url=&quot;http://$address:8000/&quot;; fi
+  start=$(date +%s)
+  wget -T 10 -q -O - &quot;$url&quot; | while IFS= read -r body; do
+    now=$(date +%s)
+    printf &#39;%s %s %s\n&#39; &quot;$path&quot; &quot;$((now - start))&quot; &quot;$body&quot;
+  done
+done
+</code></pre>
+<p>单次实际试验中，直连、配置关闭、响应头关闭三组分别在零、一、二秒读到三行；开启缓冲的三个读数都落在二秒。以每次请求消耗的整秒为单位，不能从这些数字计算毫秒级的延迟，也不应把一个镜像配置的观测当成生产环境性能。</p>
+<p>如果实际工单要求证明是代理持有数据，在相同请求标识下再保留源站每次写入时间以及代理出口的读取时间。给直连和缓冲两组标同样的假数据顺序，更容易看出先来后到。如果换了回复内容、压缩模式或客户端，不能再用时间差单独归给代理。读整行的客户端只能在看到行结束符时报告一条记录；若服务一次拆开发送一行，半行已经到客户端也不会立刻显示。协议有自己的交付单位时，应把等待完整消息的时间与等待出站字节的时间分开。验收这里只问一件事：三行是逐秒到达，还是在读完小响应时集中出现。所有路径在禁止外网的容器回环中完成，未做并发测试。</p>
+<h2 id="上游关了缓冲，客户端就一定即时显示吗？"><a href="#上游关了缓冲，客户端就一定即时显示吗？" class="headerlink" title="上游关了缓冲，客户端就一定即时显示吗？"></a>上游关了缓冲，客户端就一定即时显示吗？</h2><p>还要看其他组件。拿同样的回复同时比较两个层次：终端每条完整的数据，浏览器页面或应用每次处理后的显示。若终端能逐条读到，而界面仍批处理，就需要查客户端解析、刷新和渲染。若直连也成批，先检查上游是否真的逐段写出并完成刷新。若只有经过某个代理层之后才出现分批，逐层对照缓冲选项、压缩和连接上的其他中间件。关于上游服务因管道失败提前关闭响应，可参考<a href="/zh-CN/2026/11/01/node-pipeline-http-destroy-boundary/">Node.js 管道与 HTTP 响应销毁</a>。这类失败与代理改变到达节奏要分别验证。</p>
+<p>上线前记录代理的版本和匹配位置、上游回传的控制头、终端行读数和应用观察。改变这个位置的响应缓冲后，应继续验证慢客户端或长连接时资源占用能否接受。只看首行更快到了，不能说明更慢的一批客户端也获得了同样结果。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering" rel="noopener">NGINX ngx_http_proxy_module — proxy_buffering and proxy_request_buffering</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--nginx-response-proxy" href="/zh-CN/tags/NGINX-response-proxy/">NGINX response proxy</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F02%2Fnginx-proxy-buffering-stream-cadence%2F&text=%E4%B8%8A%E6%B8%B8%E9%80%90%E6%9D%A1%E5%8F%91%E4%BA%8B%E4%BB%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E7%BB%8F%E8%BF%87%20NGINX%20%E5%90%8E%E6%88%90%E6%89%B9%E5%88%B0%E8%BE%BE%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F02%2Fnginx-proxy-buffering-stream-cadence%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E4%B8%8A%E6%B8%B8%E9%80%90%E6%9D%A1%E5%8F%91%E4%BA%8B%E4%BB%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E7%BB%8F%E8%BF%87%20NGINX%20%E5%90%8E%E6%88%90%E6%89%B9%E5%88%B0%E8%BE%BE%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F02%2Fnginx-proxy-buffering-stream-cadence%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/">
+              <span>上一篇</span>
+              <strong>PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？</strong>
+              <small>2026-12-02</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/02/css-anchor-position-fallback-fit/">
+              <span>下一篇</span>
+              <strong>用三种空间测试锚定菜单的位置备选</strong>
+              <small>2026-12-02</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#代理已经开始收，客户端仍可能没收到这批数据">代理已经开始收，客户端仍可能没收到这批数据</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一回复，四条路径">同一回复，四条路径</a>
+          
+            <a class="toc-link toc-link--h2" href="#上游关了缓冲，客户端就一定即时显示吗？">上游关了缓冲，客户端就一定即时显示吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>203</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/02/gnu-timeout-exit-status-attribution/">GNU timeout 返回 124，能断定命令超时吗？</a></h3>
+          <p>2026-12-02</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/">systemd 已经拉长重启间隔，为什么仍撞上启动限速？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/pg18-transaction-timeout-scope/">PostgreSQL 18 事务超时，为什么会把连接一起结束？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
