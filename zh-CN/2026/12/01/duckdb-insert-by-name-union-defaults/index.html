@@ -1,0 +1,412 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 按名插入时，旧批次的默认值去哪了？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="先合并再按名插入时，DuckDB 可以在合并处把缺列补成 NULL。用四行样本判断应拆分写入还是明确映射。">
+  
+  
+    <meta name="keywords" content="INSERT BY NAME,UNION ALL BY NAME,DuckDB DEFAULT">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/duckdb-insert-by-name-union-defaults/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 按名插入时，旧批次的默认值去哪了？ | Midnight blog">
+    <meta property="og:description" content="先合并再按名插入时，DuckDB 可以在合并处把缺列补成 NULL。用四行样本判断应拆分写入还是明确映射。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/","name":"DuckDB 按名插入时，旧批次的默认值去哪了？ | Midnight blog","description":"先合并再按名插入时，DuckDB 可以在合并处把缺列补成 NULL。用四行样本判断应拆分写入还是明确映射。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/","headline":"DuckDB 按名插入时，旧批次的默认值去哪了？","description":"先合并再按名插入时，DuckDB 可以在合并处把缺列补成 NULL。用四行样本判断应拆分写入还是明确映射。","inLanguage":"zh-CN","datePublished":"2026-12-01T04:49:35.000Z","dateModified":"2026-12-01T04:49:35.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/2.0/sql/statements/insert","https://duckdb.org/docs/2.0/sql/query_syntax/setops","https://duckdb.org/docs/2.0/sql/data_types/nulls"],"keywords":"DuckDB, 数据导入, 数据库"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 按名插入时，旧批次的默认值去哪了？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/" selected>zh-CN</option><option value="/en/2026/12/01/duckdb-insert-by-name-union-defaults/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/" selected>zh-CN</option><option value="/en/2026/12/01/duckdb-insert-by-name-union-defaults/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-01T04:49:35.000Z">2026-12-01</time>
+    </div>
+
+    <h1>DuckDB 按名插入时，旧批次的默认值去哪了？</h1>
+
+    
+      <p class="post-hero__summary">先合并再按名插入时，DuckDB 可以在合并处把缺列补成 NULL。用四行样本判断应拆分写入还是明确映射。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T04:49:35.000Z">2026-12-01</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/duckdb-insert-by-name-union-defaults/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>按名插入根据最终查询的列形状补默认值</li><li>合并补出的 NULL 会作为现有值交给插入</li><li>用输入版本恢复历史来源规则</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>旧版结算文件只有记录编号和金额。把它单独用 <code>INSERT BY NAME</code> 写进 DuckDB，目标表给来源列补上 <code>legacy</code>。在一次导入改造中，新旧文件先用 <code>UNION ALL BY NAME</code> 整成同一个查询，再执行按名插入。旧记录的来源这回成了 SQL 空值。改变发生在合并查询里，合并已造出一个带空值的来源列，插入语句收到的是值为 NULL 的现有列。</p>
+<h2 id="先检查插入实际收到什么"><a href="#先检查插入实际收到什么" class="headerlink" title="先检查插入实际收到什么"></a>先检查插入实际收到什么</h2><p>以 DuckDB 2.0 LTS 手册为准，按名插入把源查询的输出列名与目标表列名匹配。源查询没提供的列填入目标列的声明默认值；目标没有声明默认值时填入空值。拼错别名或提供目标表没有的列，会在匹配时出错。源投影显式包含一个可空列且值为 NULL 时，那个值可以直接存进表里。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/2.0/sql/statements/insert">插入列匹配和默认值</a> <a target="_blank" rel="noopener" href="https://duckdb.org/docs/2.0/sql/data_types/nulls">DuckDB NULL 值</a></p>
+<p>查询合并所做的是另一件事。两侧投影的列名集合不一致时，按名合并让查询结果包含这些列，为缺少对应列的一侧填入 NULL。负责插入的语句只接收最终查询的列和行，它不会逐条去追某个空值是哪份输入产生的。即使原始文件确实少一列，经过查询合并之后这条记录已经有了来源列。于是回看原始文件的表头还不够，排查时要查看紧邻写入的那层查询。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/2.0/sql/query_syntax/setops">按名合并的列补齐规则</a></p>
+<p>下面使用假设数据，示例 SQL 未在本机执行。几条记录用不同编号，便于在结果里区分单独插入、合并补空、合并保留真实来源和输入显式报空。金额列在第二条插入的左支排在编号前面，方便顺手验证别名而非位置控制落列。</p>
+<pre><code class="sql">CREATE TABLE settlement (
+  row_id INTEGER PRIMARY KEY,
+  cents INTEGER NOT NULL,
+  source VARCHAR DEFAULT &#39;legacy&#39;
+);
+
+INSERT INTO settlement BY NAME
+SELECT 1 AS row_id, 550 AS cents;
+
+INSERT INTO settlement BY NAME
+SELECT 550 AS cents, 2 AS row_id
+UNION ALL BY NAME
+SELECT 3 AS row_id, 770 AS cents, &#39;partner&#39; AS source;
+
+INSERT INTO settlement BY NAME
+SELECT 4 AS row_id, 990 AS cents, NULL::VARCHAR AS source;
+
+SELECT row_id, cents, source, source IS NULL AS missing_source
+FROM settlement
+ORDER BY row_id;
+</code></pre>
+<p>根据两条语法各自的定义，第一条记录应读到 <code>legacy</code>，第二条为空，第三条为 <code>partner</code>，第四条也为空。第二、四条在目标表里的值一样，来源含义却可能不同。第二条的发布者用了旧契约，没有机会发送来源字段；第四条的发布者用了新契约，给了一个没有可用来源值的记录。测试可以先把第二条插入改成只跑查询，查看表达式输出列和每行的来源；这样数据库落盘之前就能看见差异。另跑一条把别名改成 <code>soruce</code> 的插入，期望它报错，并验证试验记录未写入。</p>
+<h2 id="在输入还保有字段形状时作业务决定"><a href="#在输入还保有字段形状时作业务决定" class="headerlink" title="在输入还保有字段形状时作业务决定"></a>在输入还保有字段形状时作业务决定</h2><p>如果旧格式确实定义为旧版来源，而新格式允许显式报未知，可让两种格式分别写入同一张表，在同一笔事务中完成。旧支在投影中省掉来源列，新支把来源列带到插入语句。调用方将两条写入以及批次状态的更新放在同一个提交边界内，任一写入出错时回滚这一批。将两条独立提交时，第一条成功后第二条可能失败，重跑就要先核对已有数据和批次标识，不能把第二次执行整个批次当成天然安全。</p>
+<p>若导入系统已经按要求把多个来源合成一种模式，另一个做法是在仍能区分输入格式的位置判定旧记录的来源，给旧支显式投影 <code>legacy</code>，而让新支照原值通过。数据保留原文件或契约版本时，可以在后面的转换依据这些标记重建规则。可空值是有效业务状态时，避免对合并结果一概套用 <code>COALESCE(source, &#39;legacy&#39;)</code>，因为它会同时改写来自新版本的显式 NULL。合并已丢失输入版本而两个空值有不同含义时，从目标表独自反推原意已经缺少证据，只能回看原始文件或其他记录。</p>
+<p>上线前可把两份历史格式各做一份小而可信的样本，再补一个显式空值和一个无法映射的列名。验证导入的下一层需要按格式或批次分组检查实际来源分布。只比总行数，这类问题会通过，因为按名合并一条记录也没有丢，变的是落进来源列的值。把来源列改成非空后，合并产生的空值会使写入失败。这样能较快发现空值流入，但前提是业务已经决定不接受来源未知，约束的任务是守住契约而非代替契约。可以另存被拒绝记录的批次和字段，供维护人员辨认真正需要补的是来源值还是投影逻辑。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/2.0/sql/data_types/nulls">空值及非空约束边界</a></p>
+<p>切换导入方式时，可以先将相同样本写入两张结构相同的临时目标表，分别保留旧规则与拟议规则，再按记录编号比较。对照时显式检查一边为空另一边不为空的记录，避免使用普通不等比较漏掉空值。审核人可以把对照结果分成两类，预期改变的行附上迁移规则，余下行回查到具体输入版本和最终列值。确认旧支真的应继续使用旧标签后，再允许合并方案替换原来的任务。PostgreSQL 场景里的省略与显式空值有同样值得核对的边界，站内另有直接插入的对照示例。<a href="/zh-CN/2026/10/18/postgres-default-explicit-null/">列有 DEFAULT 时的显式 NULL</a></p>
+<h2 id="半年后改了-DEFAULT，旧批次怎样重跑？"><a href="#半年后改了-DEFAULT，旧批次怎样重跑？" class="headerlink" title="半年后改了 DEFAULT，旧批次怎样重跑？"></a>半年后改了 DEFAULT，旧批次怎样重跑？</h2><p>如果业务要求同一输入和同一转换版本重跑时得到相同来源，应把旧版本映射作为版本化规则，并使用原始文件版本来选规则。数据库默认值适合作为装载时当前策略。仅靠当前 DDL 来重放历史文件，会在默认值修改后得到新的标签。对来源用于追责或审计的记录，备份原始表头和版本信息的成本通常小于事后区分未知与旧格式记录的成本。能从一行结果追到当时使用的转换版本，才足以解释为何这行被归为旧版来源。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/2.0/sql/statements/insert" rel="noopener">DuckDB 2.0 LTS · INSERT Statement, Insert Column Order</a></li><li><a target="_blank" href="https://duckdb.org/docs/2.0/sql/query_syntax/setops" rel="noopener">DuckDB 2.0 LTS · Set Operations, UNION [ALL] BY NAME</a></li><li><a target="_blank" href="https://duckdb.org/docs/2.0/sql/data_types/nulls" rel="noopener">DuckDB 2.0 LTS · NULL Values</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E6%95%B0%E6%8D%AE%E5%AF%BC%E5%85%A5/">数据导入</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E6%95%B0%E6%8D%AE%E5%BA%93/">数据库</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fduckdb-insert-by-name-union-defaults%2F&text=DuckDB%20%E6%8C%89%E5%90%8D%E6%8F%92%E5%85%A5%E6%97%B6%EF%BC%8C%E6%97%A7%E6%89%B9%E6%AC%A1%E7%9A%84%E9%BB%98%E8%AE%A4%E5%80%BC%E5%8E%BB%E5%93%AA%E4%BA%86%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fduckdb-insert-by-name-union-defaults%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E6%8C%89%E5%90%8D%E6%8F%92%E5%85%A5%E6%97%B6%EF%BC%8C%E6%97%A7%E6%89%B9%E6%AC%A1%E7%9A%84%E9%BB%98%E8%AE%A4%E5%80%BC%E5%8E%BB%E5%93%AA%E4%BA%86%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fduckdb-insert-by-name-union-defaults%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">
+              <span>上一篇</span>
+              <strong>PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/cloudfront-stale-while-revalidate-max-ttl/">
+              <span>下一篇</span>
+              <strong>CloudFront 已配置 stale-while-revalidate，旧响应为什么提前消失？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先检查插入实际收到什么">先检查插入实际收到什么</a>
+          
+            <a class="toc-link toc-link--h2" href="#在输入还保有字段形状时作业务决定">在输入还保有字段形状时作业务决定</a>
+          
+            <a class="toc-link toc-link--h2" href="#半年后改了-DEFAULT，旧批次怎样重跑？">半年后改了 DEFAULT，旧批次怎样重跑？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>199</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/">SQLite data_version 为什么只能在同一连接上比较？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/20/python-gzip-concatenated-members/">两个 gzip 字节串接起来，解压为什么得到两段内容？</a></h3>
+          <p>2026-11-20</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

@@ -1,0 +1,417 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用门店日报说明 PostgreSQL 18 物化视图的首刷顺序、唯一索引门槛和普通查询在两种刷新锁下的行为。">
+  
+  
+    <meta name="keywords" content="REFRESH MATERIALIZED VIEW,CONCURRENTLY,唯一索引">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/postgres-materialized-view-refresh-concurrently/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？ | Midnight blog">
+    <meta property="og:description" content="用门店日报说明 PostgreSQL 18 物化视图的首刷顺序、唯一索引门槛和普通查询在两种刷新锁下的行为。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/","name":"PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？ | Midnight blog","description":"用门店日报说明 PostgreSQL 18 物化视图的首刷顺序、唯一索引门槛和普通查询在两种刷新锁下的行为。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/","headline":"PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？","description":"用门店日报说明 PostgreSQL 18 物化视图的首刷顺序、唯一索引门槛和普通查询在两种刷新锁下的行为。","inLanguage":"zh-CN","datePublished":"2026-12-01T04:49:35.000Z","dateModified":"2026-12-01T04:49:35.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html","https://www.postgresql.org/docs/18/explicit-locking.html"],"keywords":"PostgreSQL, 物化视图, 数据库"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/" selected>zh-CN</option><option value="/en/2026/12/01/postgres-materialized-view-refresh-concurrently/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/" selected>zh-CN</option><option value="/en/2026/12/01/postgres-materialized-view-refresh-concurrently/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-01T04:49:35.000Z">2026-12-01</time>
+    </div>
+
+    <h1>PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？</h1>
+
+    
+      <p class="post-hero__summary">用门店日报说明 PostgreSQL 18 物化视图的首刷顺序、唯一索引门槛和普通查询在两种刷新锁下的行为。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T04:49:35.000Z">2026-12-01</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/postgres-materialized-view-refresh-concurrently/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>先用普通刷新填充视图</li><li>检查覆盖所有行的列名唯一索引</li><li>分开验证读可用性与刷新结果</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>准备上线一张按门店与日期汇总的 PostgreSQL 物化视图。迁移用 <code>WITH NO DATA</code> 建视图，又创建了符合要求的唯一索引。上线脚本第一轮直接用 <code>REFRESH MATERIALIZED VIEW CONCURRENTLY</code>，数据库仍会拒绝。PostgreSQL 18 要求视图已填充且有合格唯一索引。用普通刷新完成首轮填充，再把并发刷新交给定时作业。</p>
+<h2 id="从一行报表的身份选索引"><a href="#从一行报表的身份选索引" class="headerlink" title="从一行报表的身份选索引"></a>从一行报表的身份选索引</h2><p>定义物化视图时，先说明一行数据代表什么。假设每天同一门店只有一行。门店编号和报表日期一起组成结果的身份，销售额是随底表变化的聚合值。给门店编号单独建唯一索引，会在同一门店有两天数据时出现冲突。给销售额单独建索引，同额的两个门店又会相撞。写视图的人应在提交里写出结果粒度，方便以后加维度时同时重新审查索引。</p>
+<p>并发刷新至少需要一个覆盖所有结果行、只以视图列名为索引键的唯一索引。带 <code>WHERE</code> 的部分索引或表达式索引不满足要求。如果报表的业务身份需要按类别标准化，可以在视图查询里产生一个命名结果列，再评估它能否和其他结果列组成全量唯一键。只调整索引的写法无法修好查询所产生的重复行，建索引前应先拿可能使聚合粒度失真的输入验证定义。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html">版本 18 刷新命令参数</a></p>
+<p>下面是用于一次性测试库的 PostgreSQL 18 示例，结果和错误路径依据手册推导，SQL 未在本机运行。初始化把同一店的两个日期都放入底表，接下来只修改其中一天，能同时检查键的粒度与刷新边界。</p>
+<pre><code class="sql">CREATE TABLE sale_sample (
+  store_id integer NOT NULL,
+  sold_on date NOT NULL,
+  cents integer NOT NULL
+);
+
+INSERT INTO sale_sample VALUES
+  (7, DATE &#39;2026-11-28&#39;, 500),
+  (7, DATE &#39;2026-11-29&#39;, 800);
+
+CREATE MATERIALIZED VIEW store_day AS
+SELECT store_id, sold_on, sum(cents) AS total_cents
+FROM sale_sample
+GROUP BY store_id, sold_on
+WITH NO DATA;
+
+CREATE UNIQUE INDEX store_day_key ON store_day (store_id, sold_on);
+REFRESH MATERIALIZED VIEW store_day;
+
+INSERT INTO sale_sample VALUES (7, DATE &#39;2026-11-29&#39;, 200);
+SELECT * FROM store_day ORDER BY store_id, sold_on;
+REFRESH MATERIALIZED VIEW CONCURRENTLY store_day;
+SELECT * FROM store_day ORDER BY store_id, sold_on;
+</code></pre>
+<p>按命令语义，首刷使视图可读。新增二百之后，第一条查询仍应显示旧的八百，第二条在并发刷新完成后才应显示一千，另一日仍是五百。若要验证首刷失败，把普通刷新的那一行先换成并发刷新，单独执行并捕获错误，再重新按顺序走一遍。另一个反例是在已经填充的视图上把全量唯一索引替换成相同列的部分唯一索引，保留其他条件相同，并发刷新仍会缺少资格。视图被 <code>WITH NO DATA</code> 清空后也要重新走普通填充。负责执行刷新的专用角色还需要该视图上的 <code>MAINTAIN</code> 权限。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html">命令说明与权限</a></p>
+<h2 id="读者可以继续查，第二轮刷新仍会等待"><a href="#读者可以继续查，第二轮刷新仍会等待" class="headerlink" title="读者可以继续查，第二轮刷新仍会等待"></a>读者可以继续查，第二轮刷新仍会等待</h2><p>PostgreSQL 18 对并发刷新使用 <code>EXCLUSIVE</code> 锁，对普通刷新使用 <code>ACCESS EXCLUSIVE</code> 锁。普通读取只取得 <code>ACCESS SHARE</code> 锁，前一种刷新锁允许它并行，后一种刷新锁会与它冲突。同一物化视图同时只允许一个刷新运行。两条定时任务撞在一起时，第二条请求仍可能在等锁，把第二个定时器开得更早并不能提高这张表的刷新频率。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/explicit-locking.html">表级锁兼容性</a></p>
+<p>可以在前述测试库再开两个会话。会话 A 执行 <code>BEGIN</code> 和并发刷新，暂时不结束事务。会话 B 先对物化视图执行一条普通查询，接着在自动提交模式下设置较短的 <code>lock_timeout</code>，对同一视图再发一次并发刷新。前者应得到结果，后者应因等待锁而超时。让 A 提交后，B 再重试刷新。只用一次普通刷新来做同样实验时，预计 B 的普通查询就会在 A 未提交时等待。这里刻意延长事务只是为了把锁窗口留出来，线上刷新作业应尽快结束自己的事务。遇到已有其他请求排队的库，应通过锁和活动会话检查等待来源。</p>
+<p>报表允许短维护窗口、刷新影响的行又多时，普通刷新值得在代表性数据上测一次用时和资源开销。在线查询必须继续时，可以先测并发刷新能否在数据新鲜度预算内完成，再决定作业调度。手册给出的是负载取舍，不能据此给一个固定的速度比例。作业重复触发时可以合并重复刷新请求，并各自记录发起、取得锁、结束及超时。这样收到报表陈旧告警时，能区分任务没开始、等待上一轮、执行过慢或底表本身尚未收到新数据。</p>
+<p>对定时任务还要约定失败后的重试时机。如果同一条视图正在刷新，超时可以只标记为一次等待失败，继续跟踪已经在跑的作业。若第一轮失败的原因是唯一索引不合格，自动补发同一条 SQL 仍会失败，应先把错误交给迁移负责人。新鲜度可以用一笔专为验证准备的底表记录来核对，但线上要使用与报表数据同一来源的业务时间或处理水位。若写入迟到，最近一次命令运行成功也可能展示不了读者正在等的那笔业务。维护界面适合分别展示最后一次刷新结束的时刻和报表当前覆盖的时间段，让值班人员看出下一步要查调度还是数据。</p>
+<h2 id="定义里有排序，读取时还要写-ORDER-BY-吗？"><a href="#定义里有排序，读取时还要写-ORDER-BY-吗？" class="headerlink" title="定义里有排序，读取时还要写 ORDER BY 吗？"></a>定义里有排序，读取时还要写 ORDER BY 吗？</h2><p>需要稳定展示顺序时，应由最终读取查询显式排序。物化视图定义中的 <code>ORDER BY</code> 不能保证刷新后的顺序，因此不能单靠某一次测试看到的排列来确定导出页面。分页也应带上能打破相同值的排序列，例如按总额和门店编号再加日期排序，保证同一个结果集中的行有明确相对次序。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html">排序规则备注</a></p>
+<p>报表的上线验收可以交给两组断言。一组检查刷新时普通读能否按约定继续，另一组用已知源记录核对结果是否更新。第一轮装填、读取可用性和刷新后数据各有自己的证据，任何一个环节都无法只靠调度器一条成功日志确认。</p>
+<p>如果问题出在刷新查询的读取成本，可以先用<a href="/zh-CN/2026/10/09/postgres-explain-evidence/">PostgreSQL 执行计划取证</a>检查实际行数和选择率，再返回并发刷新策略。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html" rel="noopener">PostgreSQL 18 · REFRESH MATERIALIZED VIEW</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/explicit-locking.html" rel="noopener">PostgreSQL 18 · 13.3 Explicit Locking</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E7%89%A9%E5%8C%96%E8%A7%86%E5%9B%BE/">物化视图</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E6%95%B0%E6%8D%AE%E5%BA%93/">数据库</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fpostgres-materialized-view-refresh-concurrently%2F&text=PostgreSQL%20%E7%89%A9%E5%8C%96%E8%A7%86%E5%9B%BE%E7%AC%AC%E4%B8%80%E6%AC%A1%E5%88%B7%E6%96%B0%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E8%83%BD%E7%94%A8%20CONCURRENTLY%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fpostgres-materialized-view-refresh-concurrently%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E7%89%A9%E5%8C%96%E8%A7%86%E5%9B%BE%E7%AC%AC%E4%B8%80%E6%AC%A1%E5%88%B7%E6%96%B0%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E8%83%BD%E7%94%A8%20CONCURRENTLY%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fpostgres-materialized-view-refresh-concurrently%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/systemd-watchdog-worker-progress/">
+              <span>上一篇</span>
+              <strong>systemd 看门狗还在收心跳，为什么队列已经不动了？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/">
+              <span>下一篇</span>
+              <strong>DuckDB 按名插入时，旧批次的默认值去哪了？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#从一行报表的身份选索引">从一行报表的身份选索引</a>
+          
+            <a class="toc-link toc-link--h2" href="#读者可以继续查，第二轮刷新仍会等待">读者可以继续查，第二轮刷新仍会等待</a>
+          
+            <a class="toc-link toc-link--h2" href="#定义里有排序，读取时还要写-ORDER-BY-吗？">定义里有排序，读取时还要写 ORDER BY 吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>199</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/">DuckDB 按名插入时，旧批次的默认值去哪了？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/">SQLite data_version 为什么只能在同一连接上比较？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/pg18-pgstat-io-measurement-context/">pg_stat_io 有读写计数，为什么还不能直接说磁盘慢？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

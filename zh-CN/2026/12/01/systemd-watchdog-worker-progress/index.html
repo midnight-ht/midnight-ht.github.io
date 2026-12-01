@@ -1,0 +1,402 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>systemd 看门狗还在收心跳，为什么队列已经不动了？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用队列消费者的故障演练解释 WatchdogSec 的检测条件、独立心跳为何会漏报、本地冻结与依赖故障何时需要不同处置。">
+  
+  
+    <meta name="keywords" content="WatchdogSec,服务心跳,队列消费者">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/systemd-watchdog-worker-progress/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="systemd 看门狗还在收心跳，为什么队列已经不动了？ | Midnight blog">
+    <meta property="og:description" content="用队列消费者的故障演练解释 WatchdogSec 的检测条件、独立心跳为何会漏报、本地冻结与依赖故障何时需要不同处置。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/","name":"systemd 看门狗还在收心跳，为什么队列已经不动了？ | Midnight blog","description":"用队列消费者的故障演练解释 WatchdogSec 的检测条件、独立心跳为何会漏报、本地冻结与依赖故障何时需要不同处置。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/","headline":"systemd 看门狗还在收心跳，为什么队列已经不动了？","description":"用队列消费者的故障演练解释 WatchdogSec 的检测条件、独立心跳为何会漏报、本地冻结与依赖故障何时需要不同处置。","inLanguage":"zh-CN","datePublished":"2026-12-01T04:49:35.000Z","dateModified":"2026-12-01T04:49:35.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html","https://www.freedesktop.org/software/systemd/man/latest/sd_watchdog_enabled.html","https://raw.githubusercontent.com/systemd/systemd/v262/man/sd_notify.xml"],"keywords":"systemd, 运维, 消息队列"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"systemd 看门狗还在收心跳，为什么队列已经不动了？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-watchdog-worker-progress/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/systemd-watchdog-worker-progress/" selected>zh-CN</option><option value="/en/2026/12/01/systemd-watchdog-worker-progress/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/systemd-watchdog-worker-progress/" selected>zh-CN</option><option value="/en/2026/12/01/systemd-watchdog-worker-progress/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--systemd">systemd</span>
+      <time datetime="2026-12-01T04:49:35.000Z">2026-12-01</time>
+    </div>
+
+    <h1>systemd 看门狗还在收心跳，为什么队列已经不动了？</h1>
+
+    
+      <p class="post-hero__summary">用队列消费者的故障演练解释 WatchdogSec 的检测条件、独立心跳为何会漏报、本地冻结与依赖故障何时需要不同处置。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T04:49:35.000Z">2026-12-01</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/systemd-watchdog-worker-progress/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/systemd-watchdog-worker-progress/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>看门狗判断通报是否逾期，各业务阶段需要自己的证据。</li><li>在本地冻结、空队列和依赖失败间做对照。</li><li>以原消息的持久记录和确认状态验证重启恢复。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>消费者的心跳仍然按时到达，待处理消息的最老等待时间却在增长。systemd 的服务看门狗可以发现通报超时，具体能不能发现工作线程卡住，取决于应用在什么条件下继续通报。负责发心跳的代码如果不检查工作线程，即使消息早已停止提交，服务也可能继续喂狗。</p>
+<h2 id="启动完成、收到心跳、产生业务结果"><a href="#启动完成、收到心跳、产生业务结果" class="headerlink" title="启动完成、收到心跳、产生业务结果"></a>启动完成、收到心跳、产生业务结果</h2><p><code>WatchdogSec=</code> 在服务完成启动后启用看门狗。服务要定期发 <code>WATCHDOG=1</code>，逾期后 systemd 把服务标记为失败并终止它，默认使用 <code>SIGABRT</code>，也可通过 <code>WatchdogSignal=</code> 配置。适用的 <code>Restart=</code> 策略接着决定是否尝试重启。用 <code>Type=notify</code> 的服务还需要在初始化完成时自己发 <code>READY=1</code>。假设队列订阅逻辑消费正常，启动确认能够证明程序走到了约定的准备阶段，后面的每次任务提交仍要看运行期证据。各项行为见 <a target="_blank" rel="noopener" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html">systemd.service 手册</a>和 <a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/systemd/systemd/v262/man/sd_notify.xml">sd_notify 手册</a>。</p>
+<p>实际配置换掉了看门狗超时后，程序不应继续用写死的旧间隔。主进程可以用 <code>sd_watchdog_enabled()</code> 确认是否启用并获取微秒间隔，手册建议约每半个间隔发送一次。二十秒超时对应十秒左右的一次通报尝试。下面选用同一主进程内的定时检查，<code>NotifyAccess=main</code> 允许主进程通报。若把发送动作转移到另起的短命进程，还需检查通知能否被管理器正确归属；辅助进程刚发送就退出可能让消息被忽略。返回的间隔及归属限制分别见 <a target="_blank" rel="noopener" href="https://www.freedesktop.org/software/systemd/man/latest/sd_watchdog_enabled.html">sd_watchdog_enabled 手册</a>和前述通报接口。</p>
+<h2 id="给测试队列放一条会卡住的消息"><a href="#给测试队列放一条会卡住的消息" class="headerlink" title="给测试队列放一条会卡住的消息"></a>给测试队列放一条会卡住的消息</h2><p>下面是未运行的演练设计。准备独立队列和假消息，把一个消费者限制为一次只处理一条；测试程序能在领取目标消息后、写入持久检查点前冻结工作线程。喂狗和诊断还可运行，便于构造误判。测试服务使用以下设置，示例二进制路径由实现方替换，程序需要自行实现启动通知及下述检查逻辑。</p>
+<pre><code class="ini">[Unit]
+Description=Demo queue consumer
+
+[Service]
+Type=notify
+ExecStart=/opt/demo/queue-worker
+NotifyAccess=main
+WatchdogSec=20s
+Restart=on-watchdog
+RestartSec=2s
+</code></pre>
+<p>第一轮让定时检查无条件通报。先用正常消息确认任务领取、提交和确认能走完，再送入会冻结的消息。记录每次通报尝试、已领取的消息号和持久检查点。预期后两者会脱节：消息已领取，检查点停在上一条，管理器仍能收到通报。故障已被构造出来，但看门狗计时还一直重置。即使此时采集到进程和工作循环分别有日志，也要检查成功提交计数来自哪一步；把日志打在领取之前，会把频繁领取看成已经消费。</p>
+<p>第二轮只修改喂狗条件。工作线程把领取时间、当前阶段、最后一次推进的单调时钟时间和最近的可解释错误写入有同步保障的快照。定时检查读取快照，超过阶段约定上限且没有合理等待原因时停止通报。比如教学设置允许一条本地转换记录最多停留十五秒；定时检查看到记录冻结后，在下一次检查到达时开始停发。看门狗的期限从最近一次被接受的通报算起，演练时不要用冻结时刻加二十秒预测重启。再把退出和新进程启动分别记下，重启延迟及限速配置也可能改变后续事件。预期是一次可解释的看门狗超时，与是否随后重试成功分开核对。 取证时把发送尝试与管理器的状态拆开记录。程序日志出现“准备发送”不能确认管理器收到了通知。如果在正常消息对照中也出现了超时，先检查通知套接字是否可用、发送者是否属于该单元和是否匹配访问设置，再调工作阶段的上限。同理，故障注入后仍有通报时，按记录查定时器实际读到的是旧快照、别的工作线程，还是冻结点选在了本轮没有约束的阶段。</p>
+<p>要跑空队列对照。没有消息时，消费者可以持续完成健康的轮询或等待步骤，检查点自然保持旧值。有效条件可以是单步轮询近期完成、当前确实无未完成工作，或明确的可唤醒等待有受控超期处理。连自己的等待逻辑也冻结时，应有独立的进度证据暴露这种情况。只用上次成功时间作为健康信号，会在低流量时不断重启。相反，外部数据库不可达时，如果请求会按期超时、工作循环在退避，而且重启也无法让数据库恢复，可以继续通报并独立告警。此时查看错误分类、队列积压与最老消息等待时间，能判断需要恢复的是哪一侧。</p>
+<h2 id="收到重启证据，怎样知道旧任务安全恢复？"><a href="#收到重启证据，怎样知道旧任务安全恢复？" class="headerlink" title="收到重启证据，怎样知道旧任务安全恢复？"></a>收到重启证据，怎样知道旧任务安全恢复？</h2><p>检查冻结处前后留下的持久记录和消息确认方式。就拿写入业务行和确认消息分属两个系统的例子来说，某条消息可能已经写入成功，进程却死在确认之前。重新投递时，用稳定的消息标识或业务幂等键查询已提交的结果，按事务边界决定补确认还是补写。不要只根据进程重启后打印的第一条成功日志就签收旧任务；那可能来自后来的一条消息。只有看到同一条教学消息发生预期的重投、持久结果符合预期、最终被正确确认，才能对这个案例给出恢复结论。</p>
+<p>上线前把故障注入按四个时间点记录：领取，最后一次持久提交，管理器判定超时，新进程对原消息的处理。给值班表再留一列写外部依赖状态。这样复演空闲、本地冻结和数据库失败时，团队有一组可以各自检查的答案，也能避免为了让告警转绿去缩短看门狗间隔。</p>
+<p>启动阶段的就绪顺序单独验收，可对照<a href="/zh-CN/2026/11/05/systemd-notify-startup-readiness/">systemd 服务启动就绪</a>。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html" rel="noopener">systemd.service(5) — WatchdogSec and Restart</a></li><li><a target="_blank" href="https://www.freedesktop.org/software/systemd/man/latest/sd_watchdog_enabled.html" rel="noopener">sd_watchdog_enabled(3) — Description</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/systemd/systemd/v262/man/sd_notify.xml" rel="noopener">sd_notify(3) — Description and READY=1</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--systemd" href="/zh-CN/tags/systemd/">systemd</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E8%BF%90%E7%BB%B4/">运维</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E6%B6%88%E6%81%AF%E9%98%9F%E5%88%97/">消息队列</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsystemd-watchdog-worker-progress%2F&text=systemd%20%E7%9C%8B%E9%97%A8%E7%8B%97%E8%BF%98%E5%9C%A8%E6%94%B6%E5%BF%83%E8%B7%B3%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E9%98%9F%E5%88%97%E5%B7%B2%E7%BB%8F%E4%B8%8D%E5%8A%A8%E4%BA%86%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsystemd-watchdog-worker-progress%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=systemd%20%E7%9C%8B%E9%97%A8%E7%8B%97%E8%BF%98%E5%9C%A8%E6%94%B6%E5%BF%83%E8%B7%B3%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E9%98%9F%E5%88%97%E5%B7%B2%E7%BB%8F%E4%B8%8D%E5%8A%A8%E4%BA%86%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsystemd-watchdog-worker-progress%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/trial-conversion-right-censoring/">
+              <span>上一篇</span>
+              <strong>周报里的新试用账号，为什么还不能算作未转化？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">
+              <span>下一篇</span>
+              <strong>PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#启动完成、收到心跳、产生业务结果">启动完成、收到心跳、产生业务结果</a>
+          
+            <a class="toc-link toc-link--h2" href="#给测试队列放一条会卡住的消息">给测试队列放一条会卡住的消息</a>
+          
+            <a class="toc-link toc-link--h2" href="#收到重启证据，怎样知道旧任务安全恢复？">收到重启证据，怎样知道旧任务安全恢复？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>199</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/08/systemd-restart-start-limit-recovery/">启动限流窗口过了，systemd不一定会再自动重启</a></h3>
+          <p>2026-11-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/08/systemd-execcondition-skip-failure/">ExecCondition 返回 1，systemd 为什么没把服务判失败？</a></h3>
+          <p>2026-11-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/22/systemd-restart-prevent-exit-status-result/">RestartPreventExitStatus 阻止重启，会把失败也改成成功吗？</a></h3>
+          <p>2026-11-22</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
