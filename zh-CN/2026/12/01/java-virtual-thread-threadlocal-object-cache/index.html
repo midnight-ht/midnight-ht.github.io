@@ -1,0 +1,426 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Java 改用虚拟线程后，ThreadLocal 为什么不再跨请求复用对象？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用六个顺序任务定位每任务一个虚拟线程怎样改变 ThreadLocal 初始化次数，再按对象所有权选择替换方式。">
+  
+  
+    <meta name="keywords" content="ThreadLocal,虚拟线程,跨任务复用">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Java 改用虚拟线程后，ThreadLocal 为什么不再跨请求复用对象？ | Midnight blog">
+    <meta property="og:description" content="用六个顺序任务定位每任务一个虚拟线程怎样改变 ThreadLocal 初始化次数，再按对象所有权选择替换方式。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/","name":"Java 改用虚拟线程后，ThreadLocal 为什么不再跨请求复用对象？ | Midnight blog","description":"用六个顺序任务定位每任务一个虚拟线程怎样改变 ThreadLocal 初始化次数，再按对象所有权选择替换方式。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/","headline":"Java 改用虚拟线程后，ThreadLocal 为什么不再跨请求复用对象？","description":"用六个顺序任务定位每任务一个虚拟线程怎样改变 ThreadLocal 初始化次数，再按对象所有权选择替换方式。","inLanguage":"zh-CN","datePublished":"2026-12-01T04:52:09.000Z","dateModified":"2026-12-01T04:52:09.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html","https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html","https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ThreadLocal.html","https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html"],"keywords":"Java, 虚拟线程, 并发"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Java 改用虚拟线程后，ThreadLocal 为什么不再跨请求复用对象？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/" selected>zh-CN</option><option value="/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/" selected>zh-CN</option><option value="/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--java">Java</span>
+      <time datetime="2026-12-01T04:52:09.000Z">2026-12-01</time>
+    </div>
+
+    <h1>Java 改用虚拟线程后，ThreadLocal 为什么不再跨请求复用对象？</h1>
+
+    
+      <p class="post-hero__summary">用六个顺序任务定位每任务一个虚拟线程怎样改变 ThreadLocal 初始化次数，再按对象所有权选择替换方式。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T04:52:09.000Z">2026-12-01</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>复用取决于多个任务是否在同一线程取值。</li><li>每个虚拟线程任务仍可在本任务内重用对象。</li><li>区分共享对象、任务局部状态与外部资源配额。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>服务只换了执行器，原来保存在 ThreadLocal 里的对象还能正常工作，却可能在每个请求里重新创建。原因在于缓存跟线程走。固定线程池曾把多个任务交给同一个线程，改成每个任务一个虚拟线程后，这些任务各自拿到自己的初始值。同一任务里重复取得对象，仍可以复用它。</p>
+<h2 id="缓存有用时，究竟是谁在复用？"><a href="#缓存有用时，究竟是谁在复用？" class="headerlink" title="缓存有用时，究竟是谁在复用？"></a>缓存有用时，究竟是谁在复用？</h2><p>设想一个把报表内容拼成文本的接口。原先固定大小的平台线程池会不断从队列取任务。每个工作线程第一次用到格式器时才创建自己的那份，此后接到别的任务也继续使用它。负责串行处理的线程既提供了相同对象的归属，又避免两个任务同时修改同一份对象。换成 <code>Executors.newVirtualThreadPerTaskExecutor()</code> 后，一个任务启动一个虚拟线程。任务里第一次访问会照常初始化，只是下一次独立提交不再落入上一任务所属的线程。两个任务即使由同一底层载体线程调度，也持有各自的线程局部值。语义见 <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html">Oracle Java 虚拟线程采用指南</a>与 <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html">Executors API</a>。</p>
+<p>排查可以从初始化函数入手，而不是从缓存字段名入手。它创建的是可共享的不可变对象、需要独占的可变工作区，还是需要归还的外部资源？看起来都是一个 <code>get()</code>，退出路径却不同。原来的缓存也可能是在请求第一步显式写入，结束时立刻清理；这类代码本来就没有跨请求复用。只有确认对象创建位置、线程归属、清理时刻和依赖调用后，才有理由把变更后的分配归因到执行器。</p>
+<h2 id="用六个顺序任务分辨初始化与重复取用"><a href="#用六个顺序任务分辨初始化与重复取用" class="headerlink" title="用六个顺序任务分辨初始化与重复取用"></a>用六个顺序任务分辨初始化与重复取用</h2><p>下面是未执行的演练，使用 Java 二十一或以上。在每次独立试验里创建一个新 ThreadLocal，第一次取值顺带增加计数。每个任务访问两次，检查拿到的是同一个可变文本缓冲区，并清空前一次任务可能留下的文本。使用轻量的 StringBuilder 当教学占位对象，只计初始化次数，不把它视为值得池化的资源。</p>
+<pre><code class="java">import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+class ThreadLocalReuseDemo {
+    static void run(String label, boolean virtual) throws Exception {
+        var initialized = new AtomicInteger();
+        var cache = ThreadLocal.withInitial(() -&gt; {
+            initialized.incrementAndGet();
+            return new StringBuilder();
+        });
+        try (var executor = virtual ? Executors.newVirtualThreadPerTaskExecutor()
+                                    : Executors.newSingleThreadExecutor()) {
+            for (int i = 0; i &lt; 6; i++) {
+                int job = i;
+                executor.submit(() -&gt; {
+                    var buffer = cache.get();
+                    if (buffer != cache.get()) {
+                        throw new IllegalStateException(&quot;local object changed&quot;);
+                    }
+                    buffer.setLength(0);
+                    buffer.append(&quot;job=&quot;).append(job);
+                }).get();
+            }
+        }
+        System.out.println(label + &quot;: &quot; + initialized.get());
+    }
+
+    public static void main(String[] args) throws Exception {
+        run(&quot;single worker&quot;, false);
+        run(&quot;virtual thread per task&quot;, true);
+    }
+}
+</code></pre>
+<p>把文件存为 <code>ThreadLocalReuseDemo.java</code>，用 <code>java ThreadLocalReuseDemo.java</code> 运行。假设没有任务报错或工作线程更换，单线程执行器预期初始化一次，每任务虚拟线程的执行器预期初始化六次。两组任务都是六次，每个任务都取两次。结果如果都等于六，先确认平台组是否额外调用过 <code>remove()</code> 或每次提交是否另建执行器。结果如果虚拟线程组只有一次，先核对实际任务是否都包在同一次提交里。将小程序作为所有权验收，再另做有代表性的负载测量。初始化次数变化无法告诉你累计字节数、峰值存活对象数量或延迟分位数。</p>
+<p>还可以反过来改造这个夹具，用同一次虚拟线程任务包住六次访问，得到一个能推翻错误归因的对照。此时如果六次仍然分别初始化，应查测试代码有没有每次都新建一个线程局部变量，或者显式清除了已有值。另一项对照是在平台线程的每次任务结束时调用 <code>remove()</code>，然后再提交下一个任务。这两项对照各只改一个条件，让读数分别受任务边界和清理时刻支配，避免把差异全算在调度器头上。</p>
+<h2 id="按共享条件决定替换方式"><a href="#按共享条件决定替换方式" class="headerlink" title="按共享条件决定替换方式"></a>按共享条件决定替换方式</h2><p>格式器若不可变且线程安全，可以将其作为共享值持有。比如 <code>DateTimeFormatter</code> 提供这两项保证，但替换应用原先的日期格式器时，还得用参考输出核对时区、区域和格式细节。若对象可变且只能由一个任务使用，先直接在任务内创建并传给需要它的方法。这样创建次数和释放责任都清楚。一次任务内部跨好几层函数频繁访问的场景，还能保留线程局部对象，代价是并发任务的数量关系到同时在用的对象数。是否值得留，要看实际初始化成本以及是否有更清楚的参数传递方式。</p>
+<p>需要占用外部配额的资源不能靠线程寿命管理。例如数据库连接以驱动或连接池规定的生命周期获取和归还，任务结束前按约定关闭句柄。只限制能够同时开始的受限操作，避免因为虚拟线程数量可以更大，就让数据库承接同样数量的并发调用。切换之前，以相同流量与相同下游配额观察初始化次数、分配字节、等待时间和错误率，各项改善或退化要分别报告。</p>
+<p>容量评估时还应把累计创建与同时占用分开。假设有一批报告任务经过格式化后卡在受限的下游调用，而每个任务引用的工作区暂时仍然存在。即使创建函数已经返回，内存也未必随着它的返回就能回收。若能够在等待之前结束工作区的使用，可检查是否还有线程局部或其他引用持有它，再决定把对象留在任务作用域还是将初始化移到后续阶段。把空载微型试验和有下游等待的对照并排看，才能知道迁移审查关注的是分配流量还是存活时间。</p>
+<h2 id="ThreadLocal-还适合保存请求编号吗？"><a href="#ThreadLocal-还适合保存请求编号吗？" class="headerlink" title="ThreadLocal 还适合保存请求编号吗？"></a>ThreadLocal 还适合保存请求编号吗？</h2><p>适合考虑，前提是生命周期就是这条线程上的任务，使用方也从同一线程读取。请求编号和工作区分别对应上下文的可见性与跨任务的创建成本。在使用线程池的旧路径，还需要在请求结束时清理上下文，免得下一个任务读取遗留值。主动派生新的异步任务时，则要独立确认上下文传递规则。 可以参照<a href="/zh-CN/2026/11/28/node-asynclocalstorage-snapshot-scope/">异步任务如何确定读取哪份上下文</a>中的测试思路；那篇讲的是 Node.js，这里借用边界测试方法，传递规则仍需按 Java API 验证。迁移评审可以逐个标注 ThreadLocal 是缓存、业务上下文还是外部句柄，并为不同用途写下可检查的生命周期。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html" rel="noopener">Virtual Threads — Virtual Threads: An Adoption Guide (Oracle Java SE 25)</a></li><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html" rel="noopener">Executors API — newVirtualThreadPerTaskExecutor (Java SE 25 &amp; JDK 25)</a></li><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ThreadLocal.html" rel="noopener">ThreadLocal API — Class behavior (Java SE 25 &amp; JDK 25)</a></li><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html" rel="noopener">DateTimeFormatter API — Implementation Requirements (Java SE 25 &amp; JDK 25)</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--java" href="/zh-CN/tags/Java/">Java</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E8%99%9A%E6%8B%9F%E7%BA%BF%E7%A8%8B/">虚拟线程</a>
+          
+            <a class="tag tag--ai-agent" href="/zh-CN/tags/%E5%B9%B6%E5%8F%91/">并发</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fjava-virtual-thread-threadlocal-object-cache%2F&text=Java%20%E6%94%B9%E7%94%A8%E8%99%9A%E6%8B%9F%E7%BA%BF%E7%A8%8B%E5%90%8E%EF%BC%8CThreadLocal%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E5%86%8D%E8%B7%A8%E8%AF%B7%E6%B1%82%E5%A4%8D%E7%94%A8%E5%AF%B9%E8%B1%A1%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fjava-virtual-thread-threadlocal-object-cache%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Java%20%E6%94%B9%E7%94%A8%E8%99%9A%E6%8B%9F%E7%BA%BF%E7%A8%8B%E5%90%8E%EF%BC%8CThreadLocal%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E5%86%8D%E8%B7%A8%E8%AF%B7%E6%B1%82%E5%A4%8D%E7%94%A8%E5%AF%B9%E8%B1%A1%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fjava-virtual-thread-threadlocal-object-cache%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/last-synced-timestamp-comprehension/">
+              <span>上一篇</span>
+              <strong>测试「上次同步」时，让用户据此做下一步</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/interview-stop-untested-failure-modes/">
+              <span>下一篇</span>
+              <strong>访谈主题开始重复，哪种失败仍然没有见过？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#缓存有用时，究竟是谁在复用？">缓存有用时，究竟是谁在复用？</a>
+          
+            <a class="toc-link toc-link--h2" href="#用六个顺序任务分辨初始化与重复取用">用六个顺序任务分辨初始化与重复取用</a>
+          
+            <a class="toc-link toc-link--h2" href="#按共享条件决定替换方式">按共享条件决定替换方式</a>
+          
+            <a class="toc-link toc-link--h2" href="#ThreadLocal-还适合保存请求编号吗？">ThreadLocal 还适合保存请求编号吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>199</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/junit-tempdir-invocation-isolation/">JUnit 参数化测试可以共用一个临时目录吗？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/22/python-redirect-stdout-global-thread-scope/">只想抓当前函数，为什么另一个线程的 print 也进来了？</a></h3>
+          <p>2026-11-22</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/18/python-asyncio-bounded-semaphore-overrelease/">并发上限设成 1，为什么 Semaphore 后来可以进两次？</a></h3>
+          <p>2026-11-18</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

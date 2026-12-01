@@ -1,0 +1,426 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Why a ThreadLocal cache stops reusing objects across requests with virtual threads | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Count object initializations when Java moves from one reusable worker to a virtual thread per task, then choose an owner for the cached resource.">
+  
+  
+    <meta name="keywords" content="ThreadLocal,virtual threads,object reuse">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Why a ThreadLocal cache stops reusing objects across requests with virtual threads | Midnight blog">
+    <meta property="og:description" content="Count object initializations when Java moves from one reusable worker to a virtual thread per task, then choose an owner for the cached resource.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/#webpage","url":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/","name":"Why a ThreadLocal cache stops reusing objects across requests with virtual threads | Midnight blog","description":"Count object initializations when Java moves from one reusable worker to a virtual thread per task, then choose an owner for the cached resource.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/","headline":"Why a ThreadLocal cache stops reusing objects across requests with virtual threads","description":"Count object initializations when Java moves from one reusable worker to a virtual thread per task, then choose an owner for the cached resource.","inLanguage":"en","datePublished":"2026-12-01T04:52:09.000Z","dateModified":"2026-12-01T04:52:09.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html","https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html","https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ThreadLocal.html","https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html"],"keywords":"Java, Virtual threads, Concurrency"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"Why a ThreadLocal cache stops reusing objects across requests with virtual threads","item":"https://www.zyweb.vip/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">zh-CN</option><option value="/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/">zh-CN</option><option value="/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--java">Java</span>
+      <time datetime="2026-12-01T04:52:09.000Z">2026-12-01</time>
+    </div>
+
+    <h1>Why a ThreadLocal cache stops reusing objects across requests with virtual threads</h1>
+
+    
+      <p class="post-hero__summary">Count object initializations when Java moves from one reusable worker to a virtual thread per task, then choose an owner for the cached resource.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-01T04:52:09.000Z">2026-12-01</time> · Estimated read 13 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/01/java-virtual-thread-threadlocal-object-cache/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/01/java-virtual-thread-threadlocal-object-cache/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>Reuse depends on the lifetime of the thread that owns the value.</li><li>Repeated lookups inside one virtual-thread task can reuse its object.</li><li>Choose separate lifetimes for shareable objects, scratch state and quota-bound resources.</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>The service changed its executor. Its ThreadLocal still works, but the object it caches may now be created on every request. The cache belongs to a thread. A platform thread pool let multiple tasks share that owner over time. An executor that starts a virtual thread for each task gives each task its own initial value. Repeated accesses within one task can still reuse it.</p>
+<h2 id="Who-was-sharing-the-cache"><a href="#Who-was-sharing-the-cache" class="headerlink" title="Who was sharing the cache?"></a>Who was sharing the cache?</h2><p>Imagine a report endpoint assembling a text response. Its fixed platform thread pool used to pull one task after another off the queue. Each worker initialized a formatter the first time it needed one. Later work on that thread could reuse the same object without sharing mutable state concurrently with workers on other threads. With <code>Executors.newVirtualThreadPerTaskExecutor()</code>, each submission starts a virtual thread. Its first lookup still initializes a value, and the next independently submitted task has a different owner. Two virtual threads can run on the same carrier at different times and still have separate thread-local values. <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html">Oracle&#39;s virtual thread adoption guide</a> and <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html">Executors API</a></p>
+<p>When reviewing the change, inspect the initializer before assuming the field is a cache. It may create an immutable formatter, a mutable scratch buffer, or an external resource that must be returned. Each needs a different lifetime. Some code explicitly sets the value at request entry and removes it at exit. That code was already giving up reuse across requests. Trace allocation, ownership, cleanup and call sites before attributing an observed change to the executor.</p>
+<h2 id="Count-initializations-across-six-sequential-tasks"><a href="#Count-initializations-across-six-sequential-tasks" class="headerlink" title="Count initializations across six sequential tasks"></a>Count initializations across six sequential tasks</h2><p>This demonstration was not run. It requires Java 21 or newer and creates a fresh ThreadLocal for each trial. The initializer increments a counter. Each of six sequential tasks checks that two lookups give it the same mutable buffer, then clears the buffer and writes a task label. The buffer is a stand-in so that the experiment counts initialization without trying to benchmark an expensive operation.</p>
+<pre><code class="java">import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+class ThreadLocalReuseDemo {
+    static void run(String label, boolean virtual) throws Exception {
+        var initialized = new AtomicInteger();
+        var cache = ThreadLocal.withInitial(() -&gt; {
+            initialized.incrementAndGet();
+            return new StringBuilder();
+        });
+        try (var executor = virtual ? Executors.newVirtualThreadPerTaskExecutor()
+                                    : Executors.newSingleThreadExecutor()) {
+            for (int i = 0; i &lt; 6; i++) {
+                int job = i;
+                executor.submit(() -&gt; {
+                    var buffer = cache.get();
+                    if (buffer != cache.get()) {
+                        throw new IllegalStateException(&quot;local object changed&quot;);
+                    }
+                    buffer.setLength(0);
+                    buffer.append(&quot;job=&quot;).append(job);
+                }).get();
+            }
+        }
+        System.out.println(label + &quot;: &quot; + initialized.get());
+    }
+
+    public static void main(String[] args) throws Exception {
+        run(&quot;single worker&quot;, false);
+        run(&quot;virtual thread per task&quot;, true);
+    }
+}
+</code></pre>
+<p>Save the file as <code>ThreadLocalReuseDemo.java</code> and run <code>java ThreadLocalReuseDemo.java</code>. With no task failure or platform worker replacement, expect one initialization for the single-worker executor and six for the virtual-thread executor. Each variant still runs six tasks, with two lookups per task. If the platform case prints six, check for a call to <code>remove()</code> between tasks or a new executor for each submission. If the virtual-thread case prints one, make sure the six jobs haven&#39;t been wrapped in a single submission. This test gives you an ownership check. Initialization counts alone cannot tell you allocated bytes, the peak live object count or tail latency.</p>
+<p>Try two one-change controls. Run all six lookups inside one virtual-thread task and check whether they now use the same value. Then restore the original submissions and add <code>remove()</code> at the end of each platform-thread task. That should cause the platform trial to reinitialize the value for each task as well. These controls check that the observation follows the task boundary and the cleanup decision.</p>
+<h2 id="Choose-a-lifetime-for-the-object-itself"><a href="#Choose-a-lifetime-for-the-object-itself" class="headerlink" title="Choose a lifetime for the object itself"></a>Choose a lifetime for the object itself</h2><p>An immutable, thread-safe formatter can be kept as a shared value. <code>DateTimeFormatter</code> has both properties, but verify time zones, locale and output formatting when switching from a previous formatter. For a mutable helper that must belong to one task, start by creating it locally and passing it to the code that needs it. Its creation and cleanup then have clear owners. When one task uses the helper repeatedly through several layers, holding it in thread-local storage can still be reasonable. Concurrent tasks drive the number that can be live at once, so compare the initialization cost with the cost of passing the helper explicitly.</p>
+<p>Manage quota-bound resources by their own lifetime. For example, obtain and return a database connection according to the driver&#39;s or pool&#39;s contract and close the handle before the task exits. Limit concurrent use of the scarce dependency as needed. A larger budget for virtual threads doesn&#39;t give the database a larger concurrency budget. With equivalent workload and downstream limits, compare allocations, initialization counts, wait times and failures separately.</p>
+<p>Separate cumulative allocation from peak occupancy. If a batch of tasks formats their reports and then waits for a downstream call, their buffers may remain reachable while the call is suspended. When the buffer is finished before the wait, verify whether thread-local storage or another reference still retains it. The small test cannot expose that lifetime. Include downstream waits in the load test before deciding whether to narrow the scratch buffer&#39;s scope.</p>
+<h2 id="Is-ThreadLocal-still-appropriate-for-a-request-ID"><a href="#Is-ThreadLocal-still-appropriate-for-a-request-ID" class="headerlink" title="Is ThreadLocal still appropriate for a request ID?"></a>Is ThreadLocal still appropriate for a request ID?</h2><p>It can be when its lifetime is the task on that thread and the consumers read from that same thread. A request ID asks a context-visibility question. The scratch buffer asks an object-reuse question. In the old pooled path, clear request context at the end so the next task can&#39;t pick up a stale ID. When you deliberately start another asynchronous task, verify that path&#39;s context propagation separately. The <a href="/en/2026/11/28/node-asynclocalstorage-snapshot-scope/">async context selection example</a> illustrates the testing approach in Node.js. Use the Java API’s own propagation contract to set expectations for Java. During migration review, mark each ThreadLocal as a cache, request context or external handle and specify what should own it.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html" rel="noopener">Virtual Threads — Virtual Threads: An Adoption Guide (Oracle Java SE 25)</a></li><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Executors.html" rel="noopener">Executors API — newVirtualThreadPerTaskExecutor (Java SE 25 &amp; JDK 25)</a></li><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ThreadLocal.html" rel="noopener">ThreadLocal API — Class behavior (Java SE 25 &amp; JDK 25)</a></li><li><a target="_blank" href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html" rel="noopener">DateTimeFormatter API — Implementation Requirements (Java SE 25 &amp; JDK 25)</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--java" href="/en/tags/Java/">Java</a>
+          
+            <a class="tag tag--virtual-threads" href="/en/tags/Virtual-threads/">Virtual threads</a>
+          
+            <a class="tag tag--concurrency" href="/en/tags/Concurrency/">Concurrency</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fjava-virtual-thread-threadlocal-object-cache%2F&text=Why%20a%20ThreadLocal%20cache%20stops%20reusing%20objects%20across%20requests%20with%20virtual%20threads" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fjava-virtual-thread-threadlocal-object-cache%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Why%20a%20ThreadLocal%20cache%20stops%20reusing%20objects%20across%20requests%20with%20virtual%20threads&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F01%2Fjava-virtual-thread-threadlocal-object-cache%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/01/last-synced-timestamp-comprehension/">
+              <span>Previous Post</span>
+              <strong>Test the next action someone takes after reading “last synced”</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/01/interview-stop-untested-failure-modes/">
+              <span>Next Post</span>
+              <strong>The interviews are repeating. Which failure has nobody had a chance to encounter?</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#Who-was-sharing-the-cache">Who was sharing the cache?</a>
+          
+            <a class="toc-link toc-link--h2" href="#Count-initializations-across-six-sequential-tasks">Count initializations across six sequential tasks</a>
+          
+            <a class="toc-link toc-link--h2" href="#Choose-a-lifetime-for-the-object-itself">Choose a lifetime for the object itself</a>
+          
+            <a class="toc-link toc-link--h2" href="#Is-ThreadLocal-still-appropriate-for-a-request-ID">Is ThreadLocal still appropriate for a request ID?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>199</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>121</b></a>
+          
+            <a class="series-row" href="/en/tags/Quality/"><span>Quality</span><b>90</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/01/junit-tempdir-invocation-isolation/">Should JUnit parameterized tests share a temporary directory?</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/11/28/go-waitgroup-go-panic-contract/">Why must a Go 1.25 WaitGroup.Go function still not panic?</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/11/28/python314-executor-map-buffersize-order/">Python 3.14 buffersize bounds submissions without changing result order</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
