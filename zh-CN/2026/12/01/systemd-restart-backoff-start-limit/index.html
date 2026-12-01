@@ -1,0 +1,404 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>systemd 已经拉长重启间隔，为什么仍撞上启动限速？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="将 RestartSteps 的几何间隔和 StartLimitBurst 的准入时间线分别演算，并用固定间隔与不同窗口隔离差异。">
+  
+  
+    <meta name="keywords" content="RestartSteps,StartLimitBurst,重启退避">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/systemd-restart-backoff-start-limit/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="systemd 已经拉长重启间隔，为什么仍撞上启动限速？ | Midnight blog">
+    <meta property="og:description" content="将 RestartSteps 的几何间隔和 StartLimitBurst 的准入时间线分别演算，并用固定间隔与不同窗口隔离差异。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/","name":"systemd 已经拉长重启间隔，为什么仍撞上启动限速？ | Midnight blog","description":"将 RestartSteps 的几何间隔和 StartLimitBurst 的准入时间线分别演算，并用固定间隔与不同窗口隔离差异。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/","headline":"systemd 已经拉长重启间隔，为什么仍撞上启动限速？","description":"将 RestartSteps 的几何间隔和 StartLimitBurst 的准入时间线分别演算，并用固定间隔与不同窗口隔离差异。","inLanguage":"zh-CN","datePublished":"2026-12-01T05:07:11.000Z","dateModified":"2026-12-01T05:07:11.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html","https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html"],"keywords":"systemd, Operations, Recovery"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"systemd 已经拉长重启间隔，为什么仍撞上启动限速？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/" selected>zh-CN</option><option value="/en/2026/12/01/systemd-restart-backoff-start-limit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/" selected>zh-CN</option><option value="/en/2026/12/01/systemd-restart-backoff-start-limit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--systemd">systemd</span>
+      <time datetime="2026-12-01T05:07:11.000Z">2026-12-01</time>
+    </div>
+
+    <h1>systemd 已经拉长重启间隔，为什么仍撞上启动限速？</h1>
+
+    
+      <p class="post-hero__summary">将 RestartSteps 的几何间隔和 StartLimitBurst 的准入时间线分别演算，并用固定间隔与不同窗口隔离差异。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T05:07:11.000Z">2026-12-01</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/systemd-restart-backoff-start-limit/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/systemd-restart-backoff-start-limit/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>递增等待时间独立于启动窗口和次数。</li><li>初始手工启动也受窗口约束。</li><li>分别记录启动排队、被拒和实际执行。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>运维配置看起来会把重启一次次推迟，服务却在推迟到最大值前停止了。systemd 的递增延迟决定什么时候提出下一次自动重启。单元的启动限速决定那次启动请求还能不能通过。前一项算出了计划时间，后一项仍可能拦住它。</p>
+<h2 id="先排重启间隔，再数实际启动"><a href="#先排重启间隔，再数实际启动" class="headerlink" title="先排重启间隔，再数实际启动"></a>先排重启间隔，再数实际启动</h2><p>对于支持这些选项的管理器，<code>RestartSec=</code> 是首个等待值，<code>RestartSteps=</code> 与 <code>RestartMaxDelaySec=</code> 一起决定递增和封顶。增长是几何插值。比如初始四秒、三步、上限三十二秒，连续计划间隔会是四、八、十六、三十二秒，之后保持三十二秒。最大间隔是第四个值。这些间隔只在重启策略实际安排后续尝试时才适用；如果策略没有触发，计算出再长的表也不会创建新进程。选项从 systemd 二五四引入，核对的是服务管理器版本及它加载的单元。<a target="_blank" rel="noopener" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html">systemd.service 手册</a></p>
+<p>启动限速看的是请求进入单元的次数。二者可以配合：较疏的调度可能让下一次请求落在计数窗口外，但递增延迟不会直接修改窗口和次数。首次手工启动也适用该限制。排障过程中临时敲一次启动命令，可能改变接下来能通过的启动次数。失败样本最好让每个测试单元有自己的身份，提前确认没有外部自动化或人工在测量过程中向同一单元发启动请求。<a target="_blank" rel="noopener" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html">systemd.unit 手册</a></p>
+<h2 id="三次通过，第四次被拦"><a href="#三次通过，第四次被拦" class="headerlink" title="三次通过，第四次被拦"></a>三次通过，第四次被拦</h2><p>下面是未执行的教学单元。在 Linux 隔离环境以独立测试单元加载，确认 <code>/bin/false</code> 可用。每次启动预计立即失败；计算为忽略故障处理耗时的理想时间轴。不要把时间表拿去判断真实队列消费者的退出是否够快。</p>
+<pre><code class="ini">[Unit]
+Description=Demo restart backoff and rate limit
+StartLimitIntervalSec=30s
+StartLimitBurst=3
+
+[Service]
+Type=exec
+ExecStart=/bin/false
+Restart=on-failure
+RestartSec=4s
+RestartSteps=3
+RestartMaxDelaySec=32s
+</code></pre>
+<p>假设首次启动为零秒，之后四秒和十二秒两次重启获准。三次开始都消耗同一个窗口内的名额。第三次失败后按照十六秒等待算出来的候选点是第二十八秒，仍在三十秒窗口内，应被启动限速拒绝。此时没看到三十二秒的等待并非递增功能异常，而是未进入需要该等待的下一轮。不能把一次排队后的启动请求和实际启动都数成一次进程执行。</p>
+<p>保持限速不变，再用不同单元仅保留固定的四秒重启间隔。理想情况下，在零、四、八秒允许三次启动，下一次在十二秒被拒。两组都可以进入限速，但被拦的时间点不同。想观察速率策略本身的作用，则在隔离单元缩短限速窗口至二十秒，保持递增间隔。第二十八秒这次候选已越过初始窗口，与三十秒条件形成对照。需要以管理器日志核对两次开始的边界；演算从最初启动建立一个理想窗口，避免人为启动或计时漂移让样本失真。 如果某次失败的耗时把候选点推过窗口，就不能用那一轮来证明三十秒条件下理应被拦。给演练选一个远离边界的组合，或者将进程开始、结束和请求被审查三个时刻并列，以实际进入窗口的位置重新计算。还可做单元对照：先保持同样的递增参数，确认某次失败退出耗时变长，然后比较两次请求是否跨过限速区间。仅通过提高窗口来让某个例子重现，并不能证明部署中触发的是相同机制。</p>
+<p>用 <code>journalctl -u backoff-demo.service -o short-monotonic</code> 对照同一启动实例的开始、退出和安排重启消息，再记下失败结果及启动拒绝。一次日志里可能有多条与重启相关的消息，先逐个配对实际进程执行。独立记录启动次数和等待时间。如果看不到工作进程的开始消息，却看到反复尝试，先确认是在限速、等待、执行路径错误，还是采样缺项。观察拒绝后的恢复可参看<a href="/zh-CN/2026/11/08/systemd-restart-start-limit-recovery/">启动限速后的重新触发</a>；那个问题要在确认服务需要重新启动后再处理。</p>
+<p>配置决策也有两项证据。希望防止大量依赖故障瞬间带来的重连时，先把重试间隔和外部重试预算写清。希望几次明显失败后停止自动启动并交给人员时，再给单元定义有限的启动次数。比如某个服务允许在依赖短暂拒绝时等上一分钟，业务上不允许后台无限重试。把允许尝试的次数、期限和告警责任写入运行说明，再用独立测试验证。默认停在哪里需要明确，避免把告警送达时间留给一次偶然撞上的窗口。</p>
+<h2 id="为什么实际两次启动间隔更长？"><a href="#为什么实际两次启动间隔更长？" class="headerlink" title="为什么实际两次启动间隔更长？"></a>为什么实际两次启动间隔更长？</h2><p>从开始到开始时，进程本身的运行时间也需要计入；重启延迟是处理上一次结束之后的等待。某次失败路径还可能经历清理或停止操作。举例来说，业务进程运行了约三秒再失败，之后才等待四秒，不能用两次启动间隔约七秒证明四秒的起始配置失效。看上一轮退出、下一轮计划与下一轮执行的三个时间点。若管理器支持并启用了随机重启延迟，配置中的等待值还会叠加随机量。上述演练不设置它，也未声称精确地测到了任何秒数。</p>
+<p>把最终验收写成一条具体问题：某次启动计划是按哪一段间隔生成的，提出请求时还剩几个名额，管理器最后有没有真正执行。三个答案分开留存，才能知道应改重启节奏，还是改启动预算。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html" rel="noopener">systemd.service(5) — RestartSteps and RestartMaxDelaySec</a></li><li><a target="_blank" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html" rel="noopener">systemd.unit(5) — StartLimitIntervalSec and StartLimitBurst</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--systemd" href="/zh-CN/tags/systemd/">systemd</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+            <a class="tag tag--recovery" href="/zh-CN/tags/Recovery/">Recovery</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsystemd-restart-backoff-start-limit%2F&text=systemd%20%E5%B7%B2%E7%BB%8F%E6%8B%89%E9%95%BF%E9%87%8D%E5%90%AF%E9%97%B4%E9%9A%94%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%92%9E%E4%B8%8A%E5%90%AF%E5%8A%A8%E9%99%90%E9%80%9F%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsystemd-restart-backoff-start-limit%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=systemd%20%E5%B7%B2%E7%BB%8F%E6%8B%89%E9%95%BF%E9%87%8D%E5%90%AF%E9%97%B4%E9%9A%94%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%92%9E%E4%B8%8A%E5%90%AF%E5%8A%A8%E9%99%90%E9%80%9F%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fsystemd-restart-backoff-start-limit%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/wcag-focus-appearance-state-pixels/">
+              <span>上一篇</span>
+              <strong>怎样量出焦点环真正达标的面积？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/resizeobserver-depth-feedback-loop/">
+              <span>下一篇</span>
+              <strong>用两层探针找到 ResizeObserver 引出的布局回写</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先排重启间隔，再数实际启动">先排重启间隔，再数实际启动</a>
+          
+            <a class="toc-link toc-link--h2" href="#三次通过，第四次被拦">三次通过，第四次被拦</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么实际两次启动间隔更长？">为什么实际两次启动间隔更长？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>225</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>200</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/systemd-watchdog-worker-progress/">systemd 看门狗还在收心跳，为什么队列已经不动了？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/eventbridge-archive-replay-idempotency/">EventBridge Archive 重放历史事件，为什么副作用可能再发生？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/pg18-transaction-timeout-scope/">PostgreSQL 18 事务超时，为什么会把连接一起结束？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
