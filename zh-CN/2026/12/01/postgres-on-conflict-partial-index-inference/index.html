@@ -1,0 +1,414 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 写了冲突谓词，为什么归档行仍被更新？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用同一条 UPSERT 对照部分唯一索引和全量唯一索引并存，检查 PostgreSQL 18 的冲突目标、动作条件与迁移顺序。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,postgres on conflict partial index inference">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/01/postgres-on-conflict-partial-index-inference/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 写了冲突谓词，为什么归档行仍被更新？ | Midnight blog">
+    <meta property="og:description" content="用同一条 UPSERT 对照部分唯一索引和全量唯一索引并存，检查 PostgreSQL 18 的冲突目标、动作条件与迁移顺序。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/","name":"PostgreSQL 写了冲突谓词，为什么归档行仍被更新？ | Midnight blog","description":"用同一条 UPSERT 对照部分唯一索引和全量唯一索引并存，检查 PostgreSQL 18 的冲突目标、动作条件与迁移顺序。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/","headline":"PostgreSQL 写了冲突谓词，为什么归档行仍被更新？","description":"用同一条 UPSERT 对照部分唯一索引和全量唯一索引并存，检查 PostgreSQL 18 的冲突目标、动作条件与迁移顺序。","inLanguage":"zh-CN","datePublished":"2026-12-01T05:02:11.000Z","dateModified":"2026-12-01T05:02:11.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/sql-insert.html","https://www.postgresql.org/docs/18/indexes-partial.html","https://www.postgresql.org/docs/18/ddl-constraints.html#DDL-CONSTRAINTS-UNIQUE-CONSTRAINTS"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 写了冲突谓词，为什么归档行仍被更新？","item":"https://www.zyweb.vip/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/" selected>zh-CN</option><option value="/en/2026/12/01/postgres-on-conflict-partial-index-inference/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/" selected>zh-CN</option><option value="/en/2026/12/01/postgres-on-conflict-partial-index-inference/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-01T05:02:11.000Z">2026-12-01</time>
+    </div>
+
+    <h1>PostgreSQL 写了冲突谓词，为什么归档行仍被更新？</h1>
+
+    
+      <p class="post-hero__summary">用同一条 UPSERT 对照部分唯一索引和全量唯一索引并存，检查 PostgreSQL 18 的冲突目标、动作条件与迁移顺序。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-01T05:02:11.000Z">2026-12-01</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/01/postgres-on-conflict-partial-index-inference/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>目标谓词帮助识别索引</li><li>检查索引并存时的实际目标行</li><li>覆盖推断失败路径</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>订阅表原来规定每个账号最多一行。新规则允许保留已归档的订阅，只要求同一个账号最多有一条活跃订阅。迁移加了部分唯一索引，应用也把 <code>WHERE NOT archived</code> 写进 PostgreSQL 的冲突目标。只要原先的全量唯一索引仍然存在且符合其他推断条件，它依然能参与冲突判定，归档行也可能走更新路径。</p>
+<h2 id="两个-WHERE-分别在什么时候生效"><a href="#两个-WHERE-分别在什么时候生效" class="headerlink" title="两个 WHERE 分别在什么时候生效"></a>两个 WHERE 分别在什么时候生效</h2><p><code>ON CONFLICT (account_id) WHERE NOT archived</code> 中的条件是冲突目标的一部分，帮助数据库推断处理冲突时可用哪些唯一索引。它跟在目标列之后。推断成功后，数据库再按索引规则判断试图写入的那一行有没有遇到冲突。写在 <code>DO UPDATE SET ... WHERE ...</code> 里的条件则晚得多，数据库已经找到冲突候选行，然后才看这个更新条件。加一道更新条件可以拒绝修改归档行，却无法把已经遇到的冲突改成插入成功。这种条件拒绝会影响返回的行，站内有单独的<a href="/zh-CN/2026/10/20/postgres-onconflict-where-returning/">条件更新与空 RETURNING 示例</a>。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-insert.html">PostgreSQL 18 INSERT 冲突目标与动作</a></p>
+<p>部分唯一索引仅约束满足其谓词的行。这里活跃行受账号唯一约束，归档行可以拥有相同账号。为冲突目标写上与索引定义一致的谓词，可以让数据库识别这个部分索引。但冲突目标有谓词，并不排除全量索引。只要另一条全量唯一索引在同一组键上，也满足其余推断条件，它就能作为仲裁者。索引建得早或者晚，都无法通过名称顺序选择想要的那条。评审时应列出整张表的有效约束，再对照应用送出的完整 SQL。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/indexes-partial.html">部分索引的覆盖行</a></p>
+<h2 id="保持写入相同，只改变现有索引"><a href="#保持写入相同，只改变现有索引" class="headerlink" title="保持写入相同，只改变现有索引"></a>保持写入相同，只改变现有索引</h2><p>以下是一次性测试库里的假设示例，SQL 未在本机执行。分两次在空表运行，第一次保持注释，第二次启用全量唯一索引语句。先写入一条归档行，再用相同的账号写一条活跃行。返回列包含原始行身份和归档状态，可直接检查程序实际更新或插入了什么。</p>
+<pre><code class="sql">CREATE TABLE subscription (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  account_id integer NOT NULL,
+  archived boolean NOT NULL,
+  label text NOT NULL
+);
+CREATE UNIQUE INDEX active_subscription
+  ON subscription (account_id) WHERE NOT archived;
+
+INSERT INTO subscription (account_id, archived, label)
+VALUES (42, true, &#39;old&#39;);
+
+-- Enable only for the case with both indexes:
+-- CREATE UNIQUE INDEX all_subscription ON subscription (account_id);
+
+INSERT INTO subscription (account_id, archived, label)
+VALUES (42, false, &#39;new&#39;)
+ON CONFLICT (account_id) WHERE NOT archived
+DO UPDATE SET label = excluded.label
+RETURNING id, account_id, archived, label;
+
+SELECT id, account_id, archived, label
+FROM subscription ORDER BY id;
+</code></pre>
+<p>只有部分索引时，归档行不参与活跃索引的唯一性检查。预期原归档行保持原标签，新行以活跃状态插入，所以最终两行并存。两条索引并存时，归档行已占用全量唯一键。预期语句会更新旧归档行的标签，归档状态仍为真，因为更新动作没动这一列。检查脚本若只断言语句成功，或只比对返回标签为 <code>new</code>，两次都会通过。测试还要断言归档行 ID 是否保留、是否有新的活跃行，以及返回值里实际写入了哪一个 ID。</p>
+<p>还可以清空测试环境后保留部分索引，去掉冲突目标里的谓词，单独试运行同一个写入语句。此时先判断数据库能否推断到合格索引，再判断是否会写数据。若推断无法成立，数据库报错，不会把所有索引都当作可随意尝试的候选。测试也应给新活跃行换一个标签，再写同一账号一次，确认唯一性会让第二条活跃请求更新现有活跃行。仅证明能容纳一条归档和一条活跃，无法确认重复活跃提交已经被预期规则处理。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-insert.html">推断失败和候选条件</a></p>
+<h2 id="让运行版本和约束一起变化"><a href="#让运行版本和约束一起变化" class="headerlink" title="让运行版本和约束一起变化"></a>让运行版本和约束一起变化</h2><p>迁移前先确认全量唯一性是否还支撑别的场景。有下游表引用这组旧键、或查询依赖账号最多一行时，改动将改变这些调用者的约定。先确定哪些读写仍以账号当全表身份，哪些需要新的订阅 ID 或仅想找到活跃行。等这些调用方适配后，再在临时库复现索引共存、移除旧索引、旧版本回滚三个阶段。旧版本如果仍发送无谓词的冲突目标，旧索引移除之后，这条写入也要重新测试。</p>
+<p>回滚窗口还要用已经产生的一活跃一归档数据演练。要恢复全量唯一性，数据库会先面对两行同键的问题。迁移人员应该提前决定，哪些数据能由业务归并，哪些必须保留在符合原契约的独立存储，或者是否要把回滚限定在尚未生成这类记录的阶段。一次全新数据库部署能够成功，只能说明从空表走的顺序可行。真实迁移中的存量记录、现有约束与仍在运行的旧客户端应各有一项具体核对结果。</p>
+<p>还有一个并发场景值得在切换前明确。当两笔活跃写入同时提交，业务可能允许它们各自更新同一条活跃订阅，也可能需要只接受某个版本的更新。唯一索引只决定某个账号最多保留一条活跃行。若更新还需按事件顺序决定，动作条件必须单独建模，测试时同时查看返回行和最终持久数据。把索引检查当成顺序控制，会漏掉旧事件抵达在后的情况。可以先用顺序执行的两个反向版本请求写回归，再开启并发测试，避免把索引资格错误跟更新竞争混在一起。</p>
+<h2 id="可以用-ON-CONSTRAINT-点名那个部分唯一索引吗？"><a href="#可以用-ON-CONSTRAINT-点名那个部分唯一索引吗？" class="headerlink" title="可以用 ON CONSTRAINT 点名那个部分唯一索引吗？"></a>可以用 ON CONSTRAINT 点名那个部分唯一索引吗？</h2><p>该子句接受约束名。仅覆盖部分行的唯一性在这里靠部分唯一索引表示，直接把索引名填进去并不能把它变成唯一约束。对于业务确实要求全表唯一的写入，可以使用实际存在的唯一约束名，但那也会把 SQL 绑定到这个名字。同一冲突目标要继续依靠部分索引时，应保留清晰的目标表达式和谓词，并检查迁移阶段是否还有额外索引入选。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/ddl-constraints.html#DDL-CONSTRAINTS-UNIQUE-CONSTRAINTS">唯一约束与部分唯一索引</a></p>
+<p>发布验收最后看两件事。先用一组账号验证历史归档行保持原样，再用相同账号提交两次活跃写入，核对它们最终只对应同一个活跃 ID。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-insert.html" rel="noopener">PostgreSQL 18 · INSERT, ON CONFLICT</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/indexes-partial.html" rel="noopener">PostgreSQL 18 · Partial Indexes</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/ddl-constraints.html#DDL-CONSTRAINTS-UNIQUE-CONSTRAINTS" rel="noopener">PostgreSQL 18 · Unique Constraints</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fpostgres-on-conflict-partial-index-inference%2F&text=PostgreSQL%20%E5%86%99%E4%BA%86%E5%86%B2%E7%AA%81%E8%B0%93%E8%AF%8D%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%BD%92%E6%A1%A3%E8%A1%8C%E4%BB%8D%E8%A2%AB%E6%9B%B4%E6%96%B0%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fpostgres-on-conflict-partial-index-inference%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E5%86%99%E4%BA%86%E5%86%B2%E7%AA%81%E8%B0%93%E8%AF%8D%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%BD%92%E6%A1%A3%E8%A1%8C%E4%BB%8D%E8%A2%AB%E6%9B%B4%E6%96%B0%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F01%2Fpostgres-on-conflict-partial-index-inference%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/01/helm-pre-upgrade-hook-job-retention/">
+              <span>上一篇</span>
+              <strong>Helm 升级重试前，失败的 pre-upgrade Job 会被保留吗？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/01/mcp-tool-structured-content-compatibility/">
+              <span>下一篇</span>
+              <strong>MCP 工具已经返回 structuredContent，为什么还要返回文本？</strong>
+              <small>2026-12-01</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两个-WHERE-分别在什么时候生效">两个 WHERE 分别在什么时候生效</a>
+          
+            <a class="toc-link toc-link--h2" href="#保持写入相同，只改变现有索引">保持写入相同，只改变现有索引</a>
+          
+            <a class="toc-link toc-link--h2" href="#让运行版本和约束一起变化">让运行版本和约束一起变化</a>
+          
+            <a class="toc-link toc-link--h2" href="#可以用-ON-CONSTRAINT-点名那个部分唯一索引吗？">可以用 ON CONSTRAINT 点名那个部分唯一索引吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>200</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/postgres-materialized-view-refresh-concurrently/">PostgreSQL 物化视图第一次刷新，为什么不能用 CONCURRENTLY？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/pg18-pgstat-io-measurement-context/">pg_stat_io 有读写计数，为什么还不能直接说磁盘慢？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/pg18-transaction-timeout-scope/">PostgreSQL 18 事务超时，为什么会把连接一起结束？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
