@@ -1,0 +1,410 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>kubectl wait 能一次等待创建和就绪吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 kubectl 1.36.1 帮助和源码核对 create-first、串行条件、最终退出与 UID 验收。">
+  
+  
+    <meta name="keywords" content="kubectl wait,Ready,for=create">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/03/kubectl-wait-create-sequential-conditions/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="kubectl wait 能一次等待创建和就绪吗？ | Midnight blog">
+    <meta property="og:description" content="用 kubectl 1.36.1 帮助和源码核对 create-first、串行条件、最终退出与 UID 验收。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/","name":"kubectl wait 能一次等待创建和就绪吗？ | Midnight blog","description":"用 kubectl 1.36.1 帮助和源码核对 create-first、串行条件、最终退出与 UID 验收。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/","headline":"kubectl wait 能一次等待创建和就绪吗？","description":"用 kubectl 1.36.1 帮助和源码核对 create-first、串行条件、最终退出与 UID 验收。","inLanguage":"zh-CN","datePublished":"2026-12-02T19:18:48.000Z","dateModified":"2026-12-02T19:18:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/","https://raw.githubusercontent.com/kubernetes/kubectl/v0.36.1/pkg/cmd/wait/wait.go"],"keywords":"Kubernetes, Delivery"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"kubectl wait 能一次等待创建和就绪吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/" selected>zh-CN</option><option value="/en/2026/12/03/kubectl-wait-create-sequential-conditions/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/" selected>zh-CN</option><option value="/en/2026/12/03/kubectl-wait-create-sequential-conditions/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--kubernetes">Kubernetes</span>
+      <time datetime="2026-12-02T19:18:48.000Z">2026-12-03</time>
+    </div>
+
+    <h1>kubectl wait 能一次等待创建和就绪吗？</h1>
+
+    
+      <p class="post-hero__summary">用 kubectl 1.36.1 帮助和源码核对 create-first、串行条件、最终退出与 UID 验收。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-02T19:18:48.000Z">2026-12-03</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/03/kubectl-wait-create-sequential-conditions/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>create 存在时先执行等待。</li><li>多个条件串行验证。</li><li>核对最终状态和对象 UID。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>部署脚本先启动，Pod 稍后才由另一个进程创建。支持多个 <code>--for</code> 的 kubectl 可以用一条命令先等对象存在，再等 Ready。两个判断是在时间上依次完成的，不能把它们当成对某一份快照同时求值。写发布门禁时，先决定需要验证的是一串事件，还是某个时刻的状态组合。</p>
+<h2 id="为什么只等-Ready-容易漏掉还没创建的对象"><a href="#为什么只等-Ready-容易漏掉还没创建的对象" class="headerlink" title="为什么只等 Ready 容易漏掉还没创建的对象"></a>为什么只等 Ready 容易漏掉还没创建的对象</h2><p>等待条件需要有对象供客户端查询。若流水线先启动等待器、另一个调度动作稍后写资源，可以显式给出 <code>--for=create</code>。官方参考规定，只要传了 create 就会先等待创建，即使命令行上把 Ready 写在前面。接下来客户端逐项检查剩余条件。当前支持的多个条件是串行合取：每项都需要成功，但可以在不同时间满足。<a target="_blank" rel="noopener" href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/">kubectl wait 命令参考</a></p>
+<p>本地编辑核对了 kubectl <code>v1.36.1</code> 的客户端帮助，多条件和 create-first 都有明确说明。下面的集群练习未执行，建议在独立测试集群的新命名空间验证。先创建命名空间，不要先创建 Pod。启动等待命令时，为后续的调度和探针留出合理时间：</p>
+<pre><code class="sh">kubectl create namespace waiter-lab
+kubectl -n waiter-lab wait pod/gate-demo \
+  --for=condition=Ready --for=create --timeout=90s
+</code></pre>
+<p>在另一个终端用下段创建 Pod。容器要先运行一段时间才建立探针测试用的文件。如果测试集群不能拉到指定镜像，应先处理镜像准备，避免把镜像错误当作 Ready 等待能力的问题。命令适用于独立测试命名空间：</p>
+<pre><code class="yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: gate-demo
+  namespace: waiter-lab
+spec:
+  restartPolicy: Never
+  containers:
+    - name: marker
+      image: busybox:1.36
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;sleep 12; touch /tmp/lab-ready; sleep 120&quot;]
+      readinessProbe:
+        exec:
+          command: [&quot;test&quot;, &quot;-f&quot;, &quot;/tmp/lab-ready&quot;]
+        periodSeconds: 2
+</code></pre>
+<p>预期是对象出现后先满足创建条件，直到探针成功，Ready 才满足。 创建者把 YAML 存为 gate-demo.yaml，运行 <code>kubectl create -f gate-demo.yaml</code>，并保留这个动作的返回值。在操作期间，从另一个只读终端查看 Pod 的实际状态；如果一开始对象不存在，先记下创建动作和第一次可查询的时刻。若测试的是同一份配置之前的运行，不要让那只已有 Pod 留在这次命名空间里。否则所谓等待创建的第一项会立刻满足，夹具并没有观察到先等后创建。要对照有无此选项，分别使用全新 Pod 名称和相同的启动延迟，用退出码判断只等状态的命令是否在本机版本上直接结束。查询对象 UID、状态条件和转换时间，以配对等待器实际观察的对象与时间。再用一个新测试名字构造反向控制，在 YAML 中让标记永不出现。命令仍能看到创建完成，但最终应在就绪门槛失败。编辑核对的客户端源码在每个成功条件后调用输出函数，并随后继续检查其他条件。因此不要从标准输出出现任意一条成功文字推断整个等待已经完成；把最终退出状态和随后读取的对象都纳入验收。 写成脚本时可以用当次命令的退出状态决定下一步，并另外保留标准错误作为诊断。超时、没有权限或参数不被支持都不能统一解释成 Pod 不可用。若输出只证明已创建但最终失败，就查询事件、条件及容器启动状态，确认是预先设计的反例还是测试准备错误。缺少拉取权限的镜像即使也能使探针没有通过，仍不能验证这次特意设计的文件探针。<a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/kubernetes/kubectl/v0.36.1/pkg/cmd/wait/wait.go">固定版本的 wait 源码</a></p>
+<h2 id="多条件都成功，是否能代表它们同时成立？"><a href="#多条件都成功，是否能代表它们同时成立？" class="headerlink" title="多条件都成功，是否能代表它们同时成立？"></a>多条件都成功，是否能代表它们同时成立？</h2><p>可以把同一项条件设成先为假、再为真来理解。对一份新创建的教学 Pod，在还没出现之前启动下列等待；如果先观察到 Ready=False，再观察到 Ready=True，这一串条件可以完成，Pod 不必在同一份状态里同时是 True 与 False。要确保反例成立，测试需要给客户端足够机会看见 False。若镜像启动和探针很快、该条件从未被捕获，不能把超时解释为语义变化。</p>
+<pre><code class="sh">kubectl -n waiter-lab wait pod/gate-demo \
+  --for=create --for=condition=Ready=False --for=condition=Ready --timeout=90s
+</code></pre>
+<p>这类等待适合检查过程中的多个里程碑。若部署门禁需要证明同一个版本同时满足两个状态，就取得单次 API 读取的响应，并在同一份对象上判断两项约束。需要保持稳定一段时间时，还应有独立的稳定性检查。 例如迁移门禁要求某次探针成功还要服务端持续接受请求，单次 Ready 读数只满足其中一项。把探测请求的时间、是否成功、是否仍命中预期对象或版本记入窗口收据。若团队还希望区分创建花了多久与探针花了多久，可以分别记录两个里程碑，或者把它们拆成两个有清楚期限的命令。这样停在哪一段更容易查明，也能明确后一段是在何时开始。重复执行等待命令本身无法证明两次之间的状态没有变化。Ready 条件的来源与业务要求也不同，相关状态可参见 <a href="/zh-CN/2026/10/18/kubernetes-readiness-gates-unknown/">Kubernetes Pod readiness gates</a>。</p>
+<h2 id="同名资源在等待结束前后被替换怎么办？"><a href="#同名资源在等待结束前后被替换怎么办？" class="headerlink" title="同名资源在等待结束前后被替换怎么办？"></a>同名资源在等待结束前后被替换怎么办？</h2><p>先明确发布验收需要的是服务名称，还是刚创建那一份对象。如果要关联到那一份，获取并保存 UID。等待结束后重新读取，核对对象没有被替换，状态也仍符合要求。若发生重建，记录新的对象和它自己的验收结果。 可以用独立测试名字模拟重建场景，并把创建命令、第一次读取的 UID 和等待后读取的 UID 放在同一份记录。如果最初的对象已经不存在，就报告无法给它签收；不要用新对象的健康状态去填补旧收据。这个对照只处理对象身份，实际流量路径还需另行确认。另一个同名对象成功不能代替之前对象的收据。命令帮助可以证明当前客户端接受参数，真实资源是否按预期转变，还要由集群记录证实。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/" rel="noopener">Kubernetes kubectl wait — --for conditions</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/kubernetes/kubectl/v0.36.1/pkg/cmd/wait/wait.go" rel="noopener">kubectl v0.36.1 wait.go — RunWaitContext</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--kubernetes" href="/zh-CN/tags/Kubernetes/">Kubernetes</a>
+          
+            <a class="tag tag--delivery" href="/zh-CN/tags/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Fkubectl-wait-create-sequential-conditions%2F&text=kubectl%20wait%20%E8%83%BD%E4%B8%80%E6%AC%A1%E7%AD%89%E5%BE%85%E5%88%9B%E5%BB%BA%E5%92%8C%E5%B0%B1%E7%BB%AA%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Fkubectl-wait-create-sequential-conditions%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=kubectl%20wait%20%E8%83%BD%E4%B8%80%E6%AC%A1%E7%AD%89%E5%BE%85%E5%88%9B%E5%BB%BA%E5%92%8C%E5%B0%B1%E7%BB%AA%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Fkubectl-wait-create-sequential-conditions%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/03/alertmanager-inhibition-empty-equal-labels/">
+              <span>上一篇</span>
+              <strong>Alertmanager 的 equal 标签两边都缺失，为什么仍触发抑制？</strong>
+              <small>2026-12-03</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">
+              <span>下一篇</span>
+              <strong>journalctl 游标已经前进，为什么重跑仍找不到事故日志？</strong>
+              <small>2026-12-03</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#为什么只等-Ready-容易漏掉还没创建的对象">为什么只等 Ready 容易漏掉还没创建的对象</a>
+          
+            <a class="toc-link toc-link--h2" href="#多条件都成功，是否能代表它们同时成立？">多条件都成功，是否能代表它们同时成立？</a>
+          
+            <a class="toc-link toc-link--h2" href="#同名资源在等待结束前后被替换怎么办？">同名资源在等待结束前后被替换怎么办？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/01/kubernetes-nonpreempting-priority-queue/">Kubernetes preemptionPolicy Never，为什么仍排在低优先级Pod前？</a></h3>
+          <p>2026-11-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/10/31/kubernetes-limitrange-default-admission/">清单没写CPU请求，Pod为什么自己多出requests？</a></h3>
+          <p>2026-10-31</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/10/28/kubernetes-optional-secret-missing-key/">Secret 对象存在，Pod 为什么还起不来？</a></h3>
+          <p>2026-10-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

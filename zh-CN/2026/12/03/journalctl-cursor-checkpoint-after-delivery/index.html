@@ -1,0 +1,395 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>journalctl 游标已经前进，为什么重跑仍找不到事故日志？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照 journalctl 读取游标和下游确认位置，演练跳过未交付记录、重复和源数据不可读的三种故障。">
+  
+  
+    <meta name="keywords" content="journalctl,cursor-file,delivery checkpoint">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="journalctl 游标已经前进，为什么重跑仍找不到事故日志？ | Midnight blog">
+    <meta property="og:description" content="对照 journalctl 读取游标和下游确认位置，演练跳过未交付记录、重复和源数据不可读的三种故障。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/","name":"journalctl 游标已经前进，为什么重跑仍找不到事故日志？ | Midnight blog","description":"对照 journalctl 读取游标和下游确认位置，演练跳过未交付记录、重复和源数据不可读的三种故障。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/","headline":"journalctl 游标已经前进，为什么重跑仍找不到事故日志？","description":"对照 journalctl 读取游标和下游确认位置，演练跳过未交付记录、重复和源数据不可读的三种故障。","inLanguage":"zh-CN","datePublished":"2026-12-02T19:18:48.000Z","dateModified":"2026-12-02T19:18:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.freedesktop.org/software/systemd/man/latest/journalctl.html","https://www.freedesktop.org/software/systemd/man/latest/systemd.journal-fields.html"],"keywords":"journald, Logging, Observability"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"journalctl 游标已经前进，为什么重跑仍找不到事故日志？","item":"https://www.zyweb.vip/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/" selected>zh-CN</option><option value="/en/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/" selected>zh-CN</option><option value="/en/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--journald">journald</span>
+      <time datetime="2026-12-02T19:18:48.000Z">2026-12-03</time>
+    </div>
+
+    <h1>journalctl 游标已经前进，为什么重跑仍找不到事故日志？</h1>
+
+    
+      <p class="post-hero__summary">对照 journalctl 读取游标和下游确认位置，演练跳过未交付记录、重复和源数据不可读的三种故障。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-02T19:18:48.000Z">2026-12-03</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/03/journalctl-cursor-checkpoint-after-delivery/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>读取游标可以在下游交付前前进。</li><li>持久确认后再推进交付检查点。</li><li>源记录保留与重放去重独立验证。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>采集器看到了日志，保存的游标也移动了，下游却没收到同一批。用 <code>journalctl --cursor-file</code> 读日志时，读取器在结束时将最后一条的游标写入文件。若这份文件直接充当重试检查点，读完之后、交付之前的故障可能让下一轮越过尚未送达的记录。</p>
+<h2 id="游标保存的是此前读到哪里"><a href="#游标保存的是此前读到哪里" class="headerlink" title="游标保存的是此前读到哪里"></a>游标保存的是此前读到哪里</h2><p><code>journalctl --cursor-file=FILE</code> 会在已有游标时从该位置之后读，否则按其他查询选项决定起点。在读取结束时，将最后一条记录的游标写回文件。它适合连续调用时只看后续记录。文档定义的是读取器的位置，并没有要求下游存储参与这个动作。管道中另一个命令写入远端失败时，不能由此推断读取器能把前进撤回。<a target="_blank" rel="noopener" href="https://www.freedesktop.org/software/systemd/man/latest/journalctl.html">journalctl 手册</a></p>
+<p>游标本身是系统给出的不透明文本，定位 journal 中的一条记录。结构化输出中的 <code>__CURSOR</code> 可以用来关联该条记录。不要拆解它的文字，然后自己计算应该读下一条的位置；由 journal 解释这个标记。交接问题还需要知道读的是哪一份来源、使用了哪些匹配条件。两份不同日志或不同过滤范围下的游标不可只靠时间看起来相同就当成同一个检查点。<a target="_blank" rel="noopener" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.journal-fields.html">journal 字段参考</a></p>
+<h2 id="用两个不同的故障位置演练"><a href="#用两个不同的故障位置演练" class="headerlink" title="用两个不同的故障位置演练"></a>用两个不同的故障位置演练</h2><p>以下是未执行的独立 Linux 测试设计，只对已确认写入该测试机 journal 的合成标签取样。先用 logger 发送两条标记，查询能找到两条后再进入采集步骤。临时目录中的游标文件初始不存在，期间不投递更多同标签记录：</p>
+<pre><code class="sh">tag=&quot;journal-lab-$$&quot;
+work=$(mktemp -d)
+logger -t &quot;$tag&quot; &#39;fixture 51&#39;
+logger -t &quot;$tag&quot; &#39;fixture 52&#39;
+
+journalctl --no-pager -t &quot;$tag&quot; -o json \
+  --cursor-file=&quot;$work/reader.cursor&quot; &gt; &quot;$work/read.jsonl&quot;
+</code></pre>
+<p>练习的第一次故障可以设置在读取命令完成之后、任何下游写入之前。检查三个独立结果：本地文件中两条记录都在，读取游标已指向最后一条，下游仍没有这两条。此时使用刚写出的读取游标重跑同一查询，预期不会再列出这两条。它们仍在源日志并且过滤条件相同，所以缺席的原因是重跑起点推进了。这个故障演练不需要删除源日志，也不能把标准输出里的存在签收成下游存储成功。 在同一次演练中，还可以复制首次读取文件，但不修改任何游标，直接用合成标签再查一遍。若无游标条件时两条仍可读取，而使用新游标时两条都不见，这是起点变化的反证。若无游标查询也缺少记录，先查过滤范围、主机身份和日志保留，不能拿这轮结果判断检查点设计。调试输出只需要记录测试标记和对应位置，不必把整份日志另存到不受控的附件。</p>
+<p>再设计一个不同的故障位置。先把源游标保存在同一条记录旁边，并在下游确认持久接收后再推进交付检查点。假设记录五十一已确认、五十二还未确认，检查点只能到五十一。若程序在两次确认之间停止，使用五十一执行 <code>--after-cursor</code> 可以重读五十二，前提是源数据仍可用。反过来，如果五十二已经写入下游但确认还没返回，重跑可能读到一份重复记录。接收端应使用来源标识和记录游标等稳定标记识别重复，而不是靠消息正文相同就删除一条。</p>
+<h2 id="谁负责推进交付检查点？"><a href="#谁负责推进交付检查点？" class="headerlink" title="谁负责推进交付检查点？"></a>谁负责推进交付检查点？</h2><p>让读取位置与交付位置拥有不同用途。读取器可以记录自己读到的最后位置以便诊断；真正用来恢复的值应该只来自下游确认到哪一条。一次批量送出时，把批内最后一个已连续确认的游标当成候选。若第五条先确认、第四条仍失败，不能跳过第四条保存第五条。对于用文件保存的实现，写入新的检查点后还要考虑进程中断时旧值或新值能否完整恢复。这取决于选定的持久化方式。</p>
+<p>如果接收器只确认「接到了请求」，要先确认这相当于已经持久保存，还是还会继续进入下一条内部队列。这两种答复不能用同一个时刻签收。可以用合成记录做一次强制重启后的查询验证，看看重启后的服务还能否按相同标识读到它。只有明确确认的含义，才知道哪个事件可以允许推进检查点。 采集器上报的成功计数也应按动作区分。文件中读到两条可增加读取计数，下游已持久记录一条只增加一条交付计数。即使工作进程后来成功退出，两项数字也应保持各自含义。演练可以让下游在第二条处理时暂停，查看运维面板是否仍把第一条确认和第二条缺席呈现出来。只保留批次成功或失败的布尔值，会让部分写入和全部未写入失去区分。</p>
+<h2 id="游标落后很久，是否一定还可以补读？"><a href="#游标落后很久，是否一定还可以补读？" class="headerlink" title="游标落后很久，是否一定还可以补读？"></a>游标落后很久，是否一定还可以补读？</h2><p>不能保证。收集范围、日志保留、轮转与可访问权限都可能影响当前有哪些记录。先做一条只读查询确认所选日志来源和过滤条件，若找不到检查点附近的数据，应记录缺口并按既定恢复方案查询归档。不要以读取余量伪造完整时间线。若问题发生在进入 journal 之前，例如限速，重读本身也无法恢复未存储的消息。可参看 <a href="/zh-CN/2026/11/05/journald-rate-limit-missing-events/">journald 限速造成的缺失记录</a>，把源端未接收与采集器未完成交付分别归因。</p>
+<p>复盘表上留下最后读取游标、最后已确认的交付游标，以及再次观察到的日志来源。三者不同时先解释差异，再决定能安全地从哪一点恢复。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.freedesktop.org/software/systemd/man/latest/journalctl.html" rel="noopener">journalctl(1) — --cursor-file and --after-cursor</a></li><li><a target="_blank" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.journal-fields.html" rel="noopener">systemd.journal-fields(7) — __CURSOR</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--journald" href="/zh-CN/tags/journald/">journald</a>
+          
+            <a class="tag tag--logging" href="/zh-CN/tags/Logging/">Logging</a>
+          
+            <a class="tag tag--observability" href="/zh-CN/tags/Observability/">Observability</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Fjournalctl-cursor-checkpoint-after-delivery%2F&text=journalctl%20%E6%B8%B8%E6%A0%87%E5%B7%B2%E7%BB%8F%E5%89%8D%E8%BF%9B%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E9%87%8D%E8%B7%91%E4%BB%8D%E6%89%BE%E4%B8%8D%E5%88%B0%E4%BA%8B%E6%95%85%E6%97%A5%E5%BF%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Fjournalctl-cursor-checkpoint-after-delivery%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=journalctl%20%E6%B8%B8%E6%A0%87%E5%B7%B2%E7%BB%8F%E5%89%8D%E8%BF%9B%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E9%87%8D%E8%B7%91%E4%BB%8D%E6%89%BE%E4%B8%8D%E5%88%B0%E4%BA%8B%E6%95%85%E6%97%A5%E5%BF%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Fjournalctl-cursor-checkpoint-after-delivery%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/03/kubectl-wait-create-sequential-conditions/">
+              <span>上一篇</span>
+              <strong>kubectl wait 能一次等待创建和就绪吗？</strong>
+              <small>2026-12-03</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#游标保存的是此前读到哪里">游标保存的是此前读到哪里</a>
+          
+            <a class="toc-link toc-link--h2" href="#用两个不同的故障位置演练">用两个不同的故障位置演练</a>
+          
+            <a class="toc-link toc-link--h2" href="#谁负责推进交付检查点？">谁负责推进交付检查点？</a>
+          
+            <a class="toc-link toc-link--h2" href="#游标落后很久，是否一定还可以补读？">游标落后很久，是否一定还可以补读？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/alertmanager-inhibition-empty-equal-labels/">Alertmanager 的 equal 标签两边都缺失，为什么仍触发抑制？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/30/python-queuehandler-full-queue-policy/">Python QueueHandler 队列满了，日志会去哪？</a></h3>
+          <p>2026-11-30</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/27/otel-exemplars-metric-trace-link/">指标图上看到尖峰，却找不到请求：OpenTelemetry exemplar 连接了什么？</a></h3>
+          <p>2026-11-27</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
