@@ -1,0 +1,403 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>只加一个 Response.clone，为什么慢分支会积压正文？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="从 WHATWG Fetch 和 Streams 解释响应克隆的消费进度，用本地对照区分积压与实际内存。">
+  
+  
+    <meta name="keywords" content="Response.clone,ReadableStream tee,backpressure">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/03/fetch-response-clone-slow-branch/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="只加一个 Response.clone，为什么慢分支会积压正文？ | Midnight blog">
+    <meta property="og:description" content="从 WHATWG Fetch 和 Streams 解释响应克隆的消费进度，用本地对照区分积压与实际内存。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/","name":"只加一个 Response.clone，为什么慢分支会积压正文？ | Midnight blog","description":"从 WHATWG Fetch 和 Streams 解释响应克隆的消费进度，用本地对照区分积压与实际内存。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/","headline":"只加一个 Response.clone，为什么慢分支会积压正文？","description":"从 WHATWG Fetch 和 Streams 解释响应克隆的消费进度，用本地对照区分积压与实际内存。","inLanguage":"zh-CN","datePublished":"2026-12-02T19:09:01.000Z","dateModified":"2026-12-02T19:09:01.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://fetch.spec.whatwg.org/#dom-response-clone","https://fetch.spec.whatwg.org/#concept-body-clone","https://streams.spec.whatwg.org/#model","https://streams.spec.whatwg.org/#rs-tee"],"keywords":"Fetch, Streams"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"只加一个 Response.clone，为什么慢分支会积压正文？","item":"https://www.zyweb.vip/zh-CN/2026/12/03/fetch-response-clone-slow-branch/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/03/fetch-response-clone-slow-branch/" selected>zh-CN</option><option value="/en/2026/12/03/fetch-response-clone-slow-branch/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/03/fetch-response-clone-slow-branch/" selected>zh-CN</option><option value="/en/2026/12/03/fetch-response-clone-slow-branch/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--fetch">Fetch</span>
+      <time datetime="2026-12-02T19:09:01.000Z">2026-12-03</time>
+    </div>
+
+    <h1>只加一个 Response.clone，为什么慢分支会积压正文？</h1>
+
+    
+      <p class="post-hero__summary">从 WHATWG Fetch 和 Streams 解释响应克隆的消费进度，用本地对照区分积压与实际内存。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-02T19:09:01.000Z">2026-12-03</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/03/fetch-response-clone-slow-branch/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/03/fetch-response-clone-slow-branch/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>响应克隆让两个消费者共享一次上游读取。</li><li>一端持续读取时，另一端仍可能积压数据。</li><li>先决定诊断能否丢弃，再选限长采样或有界暂存。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>给转发中的 Fetch 响应加一个克隆，可能让诊断路径留下整份尚未读取的正文。克隆在正文被读取或加锁之前把同一份正文分成两路。转发端持续拉取时，慢的一路即使还没开始读，也会收到待消费的数据。如果诊断只需要前几千字节，沿转发路径顺手保留有限的样本，可以避免维护一份等待后续处理的完整副本。</p>
+<h2 id="两个读者共享一次上游读取"><a href="#两个读者共享一次上游读取" class="headerlink" title="两个读者共享一次上游读取"></a>两个读者共享一次上游读取</h2><p>有正文的响应被克隆时，Fetch 会对原有正文流执行分流。原响应改用第一路，克隆使用第二路。两者仍从同一条上游流得到数据，没有另外发起一次请求。在这一步之前若流已经被读取或锁定，响应即使还没有把正文读完，也可能已经不能克隆。读取状态和流锁是两件事，判断副本能否创建时须检查使用者何时拿走了读者。<a target="_blank" rel="noopener" href="https://fetch.spec.whatwg.org/#dom-response-clone">WHATWG Fetch 的响应克隆与正文模型</a></p>
+<p>分流之后，两条分支各自排队。持续读取的一端会推动上游继续供给，另一端收到相应的数据块。两端都停止消费时，分流会把背压传到源头，但一端的暂停不会自动让另一端跟着停。因此把诊断放到一个稍后启动的任务里，可能改变积压开始的位置，却不能用这个任务的队列上限约束分流内部的队列。应用要区分自己持有的诊断任务和流机制为未消费分支保留的数据。<a target="_blank" rel="noopener" href="https://streams.spec.whatwg.org/#model">WHATWG Streams 的分流与背压</a></p>
+<h2 id="先观察哪一路推进，再解释内存"><a href="#先观察哪一路推进，再解释内存" class="headerlink" title="先观察哪一路推进，再解释内存"></a>先观察哪一路推进，再解释内存</h2><p>下面用十二个小块模拟正文。先创建副本，原响应读完后才读副本。编辑测试在 Node.js v24.21.0 运行了这段无网络代码。原响应得到三千零七十二字节时，源已经生成十二块，副本仍未使用。副本随后读得完整的三千零七十二字节。这个观测说明后读的分支能够接收较早发出的内容，测不出引擎的缓冲分配、连接占用或生产内存。</p>
+<pre><code class="javascript">let produced = 0;
+const bytesPerChunk = 256;
+const original = new Response(new ReadableStream({
+  pull(controller) {
+    if (produced === 12) controller.close();
+    else controller.enqueue(new Uint8Array(bytesPerChunk).fill(produced++));
+  },
+}));
+const copy = original.clone();
+const forwarded = await original.arrayBuffer();
+console.log(produced, forwarded.byteLength, copy.bodyUsed);
+console.log((await copy.arrayBuffer()).byteLength);
+</code></pre>
+<p>这里用把原路读至末尾的操作制造明确先后关系。真实转发可能每次只写一个块。假设下游按块写入而诊断分支要等后台存储可用才启动，只要前者继续读，副本就可能获得远多于一次写入大小的待处理内容。单看下游的写入缓冲、样本任务数或进程请求数，无法知道每个慢分支已经落后多少。可以在同一个假设响应里分别统计推送给原路的字节与诊断实际读取的字节，记录两路何时完成以及取消是由哪一端发起。差值是应用视角的进度线索，不能直接用作某个进程的内存测量。</p>
+<h2 id="从是否允许丢弃诊断决定设计"><a href="#从是否允许丢弃诊断决定设计" class="headerlink" title="从是否允许丢弃诊断决定设计"></a>从是否允许丢弃诊断决定设计</h2><p>如果诊断只负责让值班者辨认文本格式，可以在原路读取时顺手复制一个固定长度的前缀，继续把完整块交给下游。达到样本上限后停止复制，同时写清存在截断，避免把样本当作完整响应。这个方案要复制所需的字节。例如只是截取一个引用原大块的视图，保留它仍可能让整块底层空间无法释放。样本应该有自己的小型所有权和短生命周期，回写观察系统失败时也需要明确丢弃规则。</p>
+<p>有时另一路必须看到全部字节，例如要生成可重试的归档交付。此时要决定两边谁可以限制上游速度。能接受同步写入时，直到两个目标都接收当前块才取下一块，任一目标失败后按产品契约结束或降级。若交付仍需相互独立，可以写入有明确容量、过期时间与清理规则的暂存，再由独立读取方追赶。暂存满时应该明确暂停、拒绝或按契约放弃哪一路。两个任务同时启动并不能替代容量规则，偶发的慢目标依然会与高速路径拉大差距。对于跨代理层改变交付节奏的另一类问题，参见<a href="/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">上游逐条发送而代理成批交付</a>。</p>
+<h2 id="不需要克隆时，为什么取消它会等另一端？"><a href="#不需要克隆时，为什么取消它会等另一端？" class="headerlink" title="不需要克隆时，为什么取消它会等另一端？"></a>不需要克隆时，为什么取消它会等另一端？</h2><p>Streams 的分流规则允许各分支分别取消。某一分支可以停止获取更多数据，但它的取消结果可能要等另一分支结束或源完成。如果把等待副本的取消写在原路开始读取之前，原路又正等该步骤通过，就可能制造额外的等待环。应安排原路读写能够继续推进，并明确处理两边何时结束、错误如何暴露。要求终止整份工作时，还应通过请求或源的真实所有者停止源头，别把取消一个观察分支当作请求已经中止。<a target="_blank" rel="noopener" href="https://streams.spec.whatwg.org/#rs-tee">WHATWG Streams 的 tee 接口与取消</a></p>
+<p>验证时先用小正文确定功能，再给一次转发的诊断端加入受控停顿，并分别覆盖诊断被丢弃、转发失败以及两路都成功的结果。对于有限样本方案，应断言上限可观察、原路字节保持完整、诊断关闭后原路仍可完成。归档方案则应证明有界积压之外的失败确实可恢复，并核对什么时点对外声称归档成功。再做一个会失败的对照。把样本上限设为十字节，输入三个各有八字节的块，在第二块收齐后暂停诊断。正确的样本只再接纳第二块的头两字节，转发累计仍要交付全部二十四字节。若实现每次保留整块再检查上限，样本会走到十六字节；若误把原路也截断，下游则少了十四字节。给这两类错误分别记录断言，可以查出错误发生在限长策略还是转发通路。这组诊断验收数字是假设，未在上面的编辑测试里执行。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://fetch.spec.whatwg.org/#dom-response-clone" rel="noopener">WHATWG Fetch — Response clone()</a></li><li><a target="_blank" href="https://fetch.spec.whatwg.org/#concept-body-clone" rel="noopener">WHATWG Fetch — Bodies</a></li><li><a target="_blank" href="https://streams.spec.whatwg.org/#model" rel="noopener">WHATWG Streams — Stream model and backpressure</a></li><li><a target="_blank" href="https://streams.spec.whatwg.org/#rs-tee" rel="noopener">WHATWG Streams — ReadableStream tee()</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--fetch" href="/zh-CN/tags/Fetch/">Fetch</a>
+          
+            <a class="tag tag--streams" href="/zh-CN/tags/Streams/">Streams</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Ffetch-response-clone-slow-branch%2F&text=%E5%8F%AA%E5%8A%A0%E4%B8%80%E4%B8%AA%20Response.clone%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E6%85%A2%E5%88%86%E6%94%AF%E4%BC%9A%E7%A7%AF%E5%8E%8B%E6%AD%A3%E6%96%87%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Ffetch-response-clone-slow-branch%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E5%8F%AA%E5%8A%A0%E4%B8%80%E4%B8%AA%20Response.clone%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E6%85%A2%E5%88%86%E6%94%AF%E4%BC%9A%E7%A7%AF%E5%8E%8B%E6%AD%A3%E6%96%87%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F03%2Ffetch-response-clone-slow-branch%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/03/python-zoneinfo-fold-elapsed-time/">
+              <span>上一篇</span>
+              <strong>两个 01:30 为什么相差零秒？Python 同时区减法的陷阱</strong>
+              <small>2026-12-03</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/03/curl-http-error-preserve-body/">
+              <span>下一篇</span>
+              <strong>curl 收到 HTTP 422 却退出 0，脚本该怎么看？</strong>
+              <small>2026-12-03</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两个读者共享一次上游读取">两个读者共享一次上游读取</a>
+          
+            <a class="toc-link toc-link--h2" href="#先观察哪一路推进，再解释内存">先观察哪一路推进，再解释内存</a>
+          
+            <a class="toc-link toc-link--h2" href="#从是否允许丢弃诊断决定设计">从是否允许丢弃诊断决定设计</a>
+          
+            <a class="toc-link toc-link--h2" href="#不需要克隆时，为什么取消它会等另一端？">不需要克隆时，为什么取消它会等另一端？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>203</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>119</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>85</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/cors-preflight-max-age-cache/">CORS 权限改了，浏览器为什么还会沿用旧预检结果？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/01/node-pipeline-http-destroy-boundary/">Node.js pipeline 失败后，为什么 res.end 也发不出错误？</a></h3>
+          <p>2026-11-01</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/10/16/fetch-body-single-consumer/">Fetch 的 bodyUsed 还是 false，为什么读不了正文？</a></h3>
+          <p>2026-10-16</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
