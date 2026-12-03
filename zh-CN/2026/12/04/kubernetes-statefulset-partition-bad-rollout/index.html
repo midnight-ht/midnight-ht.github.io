@@ -1,0 +1,403 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>StatefulSet 模板改回旧版，坏 Pod 为什么还卡着？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="限定有序滚动更新中的坏配置回退，逐个核对分区序号、模板与 Pod 身份，并把应用数据恢复另作判断。">
+  
+  
+    <meta name="keywords" content="StatefulSet partition,OrderedReady,坏模板回退">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/04/kubernetes-statefulset-partition-bad-rollout/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="StatefulSet 模板改回旧版，坏 Pod 为什么还卡着？ | Midnight blog">
+    <meta property="og:description" content="限定有序滚动更新中的坏配置回退，逐个核对分区序号、模板与 Pod 身份，并把应用数据恢复另作判断。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/","name":"StatefulSet 模板改回旧版，坏 Pod 为什么还卡着？ | Midnight blog","description":"限定有序滚动更新中的坏配置回退，逐个核对分区序号、模板与 Pod 身份，并把应用数据恢复另作判断。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/","headline":"StatefulSet 模板改回旧版，坏 Pod 为什么还卡着？","description":"限定有序滚动更新中的坏配置回退，逐个核对分区序号、模板与 Pod 身份，并把应用数据恢复另作判断。","inLanguage":"zh-CN","datePublished":"2026-12-03T19:14:45.000Z","dateModified":"2026-12-03T19:14:45.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/"],"keywords":"Kubernetes, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"StatefulSet 模板改回旧版，坏 Pod 为什么还卡着？","item":"https://www.zyweb.vip/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/" selected>zh-CN</option><option value="/en/2026/12/04/kubernetes-statefulset-partition-bad-rollout/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/" selected>zh-CN</option><option value="/en/2026/12/04/kubernetes-statefulset-partition-bad-rollout/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--kubernetes">Kubernetes</span>
+      <time datetime="2026-12-03T19:14:45.000Z">2026-12-04</time>
+    </div>
+
+    <h1>StatefulSet 模板改回旧版，坏 Pod 为什么还卡着？</h1>
+
+    
+      <p class="post-hero__summary">限定有序滚动更新中的坏配置回退，逐个核对分区序号、模板与 Pod 身份，并把应用数据恢复另作判断。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-03T19:14:45.000Z">2026-12-04</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/04/kubernetes-statefulset-partition-bad-rollout/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/04/kubernetes-statefulset-partition-bad-rollout/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>分区按序号选择更新范围。</li><li>恢复模板未必解除坏副本等待。</li><li>模板回退不等于数据回滚。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>改回 StatefulSet 的 Pod 模板，不一定能让卡住的有序滚动更新继续。官方文档指出，在默认有序策略下，新配置始终无法就绪时，控制器可能仍等待那个坏 Pod；只恢复模板并不足以完成回退。处置时要分别确认目标模板、已经生成的 Pod 和应用数据，不能把一次对象更新成功当成服务恢复。</p>
+<h2 id="分区先决定哪些序号接收新模板"><a href="#分区先决定哪些序号接收新模板" class="headerlink" title="分区先决定哪些序号接收新模板"></a>分区先决定哪些序号接收新模板</h2><p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#partitioned-rolling-updates">StatefulSet 官方指南</a>说明，滚动更新可以按 partition 分区：序号大于或等于分区值的 Pod 接收新模板，小于它的保持旧版，后者即使被删除也会按旧版重新创建。本文依据二〇二六年十二月四日打开的滚动文档，限定 RollingUpdate 与默认 OrderedReady 路径，没有执行集群变更。</p>
+<p>假设一个无真实业务数据的教学集合有三个副本，序号从零开始，原模板版本甲都已就绪。把 partition 设为二，再把模板改成版本乙，预期只有序号二进入更新范围；零和一继续保持甲。这是一个按身份选择的分界，不是“随机挑三分之一”或把流量百分比交给控制器。</p>
+<p>下列片段只表达策略，需要放进已有教学 StatefulSet 的 spec；它不是完整可运行清单。教学镜像、选择器、Service、就绪检查和命名空间必须另行准备，不能把片段直接套到生产状态服务：</p>
+<pre><code class="yaml">updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    partition: 2
+</code></pre>
+<p>版本甲和乙应各自对应可核对的镜像摘要或不可变构建标识，并记录采用的非敏感配置版本。只写一个可以重新指向其他镜像的标签，可能让“恢复为甲”拿到不同内容。先固定这些身份，再进行坏版本对照；记录无需复制凭据或完整环境变量。</p>
+<p>正常对照要逐个读取三个 Pod 的序号、实际镜像或应用版本、就绪状态与创建身份。只看集合当前的 template 内容，只能说明希望以后创建什么，不能证明每个现存进程都已经采用它。集合汇总也不能替代副本明细；金丝雀是否真的承接了预期流量，还需要服务路由和业务观测。</p>
+<h2 id="失败路径要保留控制器正在等谁"><a href="#失败路径要保留控制器正在等谁" class="headerlink" title="失败路径要保留控制器正在等谁"></a>失败路径要保留控制器正在等谁</h2><p>接着在同样的隔离输入中，计划让版本乙的教学就绪检查持续不通过。可以用受控配置让教学应用返回未就绪，不需要破坏真实数据或制造节点故障。预期序号二无法成为正常的就绪副本，发布停在等待状态。记录事件、Pod 当前状态和应用报告的原因，不能把任何 Pending 或不Ready都归因于同一个坏模板；调度、镜像拉取和依赖失败也需要区分。</p>
+<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback">指南的 Forced rollback 章节</a>特别说明，这种有序滚动更新可能进入需要人工介入的坏状态。即使把模板恢复为正确配置，控制器仍可能继续等待坏 Pod 就绪，因而不去替换它。文档给出的处理顺序是先恢复模板，再删除已经尝试采用坏配置的 Pod，使其按恢复后的模板重建。</p>
+<p>这不是建议看到发布慢就删除整个集合。只有确认符合这个状态、找出受坏配置影响的 Pod，并评估应用可用性和恢复后模板，才有相应处置依据。本教学计划没有给出批量删除命令，也没有执行单个删除；真实操作还需要状态服务负责人确认数据与成员关系，避免把一个配置卡顿扩成数据恢复事件。</p>
+<p>顺序尤其关键。若目标模板仍是坏版本，单纯让 Pod 重建，可能又得到同一错误输入。若误删分区以下的旧副本，也不意味着它会越过 partition 采用新版。应该先保存观察与版本身份，核实模板回到甲，再决定是否只处理那一个实际受影响的教学 Pod；重建后还要重新读取版本、就绪状态与应用结果。</p>
+<h2 id="三副本例子的验收不止一盏绿灯"><a href="#三副本例子的验收不止一盏绿灯" class="headerlink" title="三副本例子的验收不止一盏绿灯"></a>三副本例子的验收不止一盏绿灯</h2><p>这份未执行方案可以形成三组记录：全甲的基线；模板乙且分区为二时，只有序号二进入更新；乙不就绪后模板回到甲，以及条件式人工恢复后的明细。每组都使用同一个教学集合，但记录新的 Pod 身份，防止把已经消失的旧对象状态当作当前事实。日志和事件应与这些身份相连，不只按容易重复的 Pod 名字拼接。</p>
+<p>成功条件也要分层。控制器不再卡住，只回答编排状态；每个进程读取正确配置，回答运行版本；应用能按预期服务，才接近用户恢复。若它曾接触持久数据，还需另外检查读写、成员健康和兼容性。本例不使用真实数据，因此不提供任何数据回滚或数据库集群恢复结论。</p>
+<p><a href="/zh-CN/2026/10/13/kubernetes-pdb-disruption-scope/">中断预算的适用范围</a>讨论驱逐路径与控制器更新的区别。存在一个 PDB 不能替这次人工删除或应用恢复批准背书。发布策略、操作路径与剩余副本能力都要分别判断，不能因为对象上有预算就假定任何处置都有相同保护。</p>
+<h2 id="partition-是副本比例吗？"><a href="#partition-是副本比例吗？" class="headerlink" title="partition 是副本比例吗？"></a>partition 是副本比例吗？</h2><p>不是。这份例子中的二是序号边界，不是百分之二，也不是始终保留一个金丝雀的动态比例。如果副本数量或序号方案改变，应重新列出哪些身份落在边界两侧。官方还指出，分区值大于副本数量时，模板更新不会传播到 Pod；因此“模板已经变了但没有副本更新”也可能是策略本身，而非控制器故障。</p>
+<h2 id="模板回退会回滚卷数据吗？"><a href="#模板回退会回滚卷数据吗？" class="headerlink" title="模板回退会回滚卷数据吗？"></a>模板回退会回滚卷数据吗？</h2><p>不能把它理解为数据时间旅行。恢复 Pod 模板改变重建使用的配置，并没有在该步骤定义应用已写入内容的逆操作。若乙已经迁移数据格式，甲能否再读、是否需要独立恢复，都属于应用兼容与备份方案。发布评审应在开始前就确定这些条件；等坏副本卡住以后，控制器的一个更新字段无法替团队补出数据恢复依据。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/" rel="noopener">StatefulSets — Partitioned rolling updates and Forced rollback</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--kubernetes" href="/zh-CN/tags/Kubernetes/">Kubernetes</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fkubernetes-statefulset-partition-bad-rollout%2F&text=StatefulSet%20%E6%A8%A1%E6%9D%BF%E6%94%B9%E5%9B%9E%E6%97%A7%E7%89%88%EF%BC%8C%E5%9D%8F%20Pod%20%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E5%8D%A1%E7%9D%80%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fkubernetes-statefulset-partition-bad-rollout%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=StatefulSet%20%E6%A8%A1%E6%9D%BF%E6%94%B9%E5%9B%9E%E6%97%A7%E7%89%88%EF%BC%8C%E5%9D%8F%20Pod%20%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E5%8D%A1%E7%9D%80%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fkubernetes-statefulset-partition-bad-rollout%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/04/survey-agree-disagree-acquiescence/">
+              <span>上一篇</span>
+              <strong>把赞同题改成直接问题，先说明要测什么</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/04/avro-enum-reader-default-unknown-symbol/">
+              <span>下一篇</span>
+              <strong>Avro 枚举增加 PAUSED 后，旧读者会得到 UNKNOWN 吗？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#分区先决定哪些序号接收新模板">分区先决定哪些序号接收新模板</a>
+          
+            <a class="toc-link toc-link--h2" href="#失败路径要保留控制器正在等谁">失败路径要保留控制器正在等谁</a>
+          
+            <a class="toc-link toc-link--h2" href="#三副本例子的验收不止一盏绿灯">三副本例子的验收不止一盏绿灯</a>
+          
+            <a class="toc-link toc-link--h2" href="#partition-是副本比例吗？">partition 是副本比例吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#模板回退会回滚卷数据吗？">模板回退会回滚卷数据吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/10/31/kubernetes-limitrange-default-admission/">清单没写CPU请求，Pod为什么自己多出requests？</a></h3>
+          <p>2026-10-31</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/">远程写入一直重试，Prometheus 样本就不会丢吗？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">NGINX 读超时设为五秒，响应为什么还能持续更久？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
