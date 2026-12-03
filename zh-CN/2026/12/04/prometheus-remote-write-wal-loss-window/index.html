@@ -1,0 +1,403 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>远程写入一直重试，Prometheus 样本就不会丢吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="从 WAL、分片队列与恢复后的净排空速度解释有限补发，用源端和远端样本对账验收历史完整性。">
+  
+  
+    <meta name="keywords" content="remote_write,WAL 保留边界,积压补发">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/04/prometheus-remote-write-wal-loss-window/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="远程写入一直重试，Prometheus 样本就不会丢吗？ | Midnight blog">
+    <meta property="og:description" content="从 WAL、分片队列与恢复后的净排空速度解释有限补发，用源端和远端样本对账验收历史完整性。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/","name":"远程写入一直重试，Prometheus 样本就不会丢吗？ | Midnight blog","description":"从 WAL、分片队列与恢复后的净排空速度解释有限补发，用源端和远端样本对账验收历史完整性。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/","headline":"远程写入一直重试，Prometheus 样本就不会丢吗？","description":"从 WAL、分片队列与恢复后的净排空速度解释有限补发，用源端和远端样本对账验收历史完整性。","inLanguage":"zh-CN","datePublished":"2026-12-03T19:11:35.000Z","dateModified":"2026-12-03T19:11:35.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://prometheus.io/docs/practices/remote_write/"],"keywords":"Prometheus, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"远程写入一直重试，Prometheus 样本就不会丢吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/" selected>zh-CN</option><option value="/en/2026/12/04/prometheus-remote-write-wal-loss-window/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/" selected>zh-CN</option><option value="/en/2026/12/04/prometheus-remote-write-wal-loss-window/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--prometheus">Prometheus</span>
+      <time datetime="2026-12-03T19:11:35.000Z">2026-12-04</time>
+    </div>
+
+    <h1>远程写入一直重试，Prometheus 样本就不会丢吗？</h1>
+
+    
+      <p class="post-hero__summary">从 WAL、分片队列与恢复后的净排空速度解释有限补发，用源端和远端样本对账验收历史完整性。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-03T19:11:35.000Z">2026-12-04</time> · 预计阅读 4 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/04/prometheus-remote-write-wal-loss-window/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>重试依赖仍被保留的输入。</li><li>接收恢复不等于已经追平。</li><li>队列归零不能单独证明历史完整。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>发送端还在重试，只能说明传输没有放弃，不能证明积压样本仍在可补发范围里。Prometheus 的远程写入经过 WAL 和内存分片队列，既有保留边界，也有接收端处理速度的约束。本地曲线正常、连接恢复或队列减少，都不能单独替远端历史完整性作保证。</p>
+<h2 id="重试依赖仍然存在的输入"><a href="#重试依赖仍然存在的输入" class="headerlink" title="重试依赖仍然存在的输入"></a>重试依赖仍然存在的输入</h2><p><a target="_blank" rel="noopener" href="https://prometheus.io/docs/practices/remote_write/">官方 remote write 调优页</a>说明，每个远程目的端都有自己的队列，从 WAL 读取样本，再交给分片内存队列发送。某个分片积压到队列满时，会阻止继续向各分片读取 WAL。此处讨论该文档描述的常规远程写入链路，不把结论推广为所有代理模式、外置持久队列或其他产品的保留承诺。</p>
+<p>同一页用接收端停机超过两小时说明风险：WAL 压实后，尚未发出的数据可能丢失。这不是给每台实例签发“两小时内必定完整”的服务保证，也不是说墙钟一到两小时，所有历史都会同时消失。具体运行版本、部署模式、配置、重启和接收端拒绝等因素仍需核对。运维上应把它作为必须提前处置的有限缓冲边界，而不是把告警时限恰好压在文档数值上。</p>
+<p>本地长期存储与远程补发输入也要分开。一个样本在本地历史查询里还能找到，并不证明远程写入组件会重新扫描全部历史块并自动再发送。由上述 WAL 读取路径可以推知，延长本地保留天数不能直接等同于延长远程补发队列；若需要补历史，应查清具体系统支持的补录工具、重复样本策略和接收限制。</p>
+<h2 id="接收端恢复了，为什么还追不上"><a href="#接收端恢复了，为什么还追不上" class="headerlink" title="接收端恢复了，为什么还追不上"></a>接收端恢复了，为什么还追不上</h2><p>考虑一组纯假设数字：发送端每秒产生一千个样本，远端中断二十分钟，新增积压约一百二十万个。若恢复后接收能力是每秒一千五百个，且持续到达率仍为一千，净消化速度只有每秒五百个，理想化追赶还需要四十分钟。这里没有跑负载测试，数字只是解释存量与新增流量如何竞争。</p>
+<p>若恢复后只能处理每秒九百个，错误提示可能减少，积压却仍在增长。接收请求返回成功与已经追平最新时间，是不同判断。算例还忽略重试退避、批量开销、分片不均和网络波动，所以不能用四十分钟当恢复承诺；真正有用的是记录恢复后的净排空速度，以及最老未送达样本是否逼近保留边界。</p>
+<p>官方页也说明内存开销与分片数量、每分片容量及每次发送量有关。加大 capacity 能推迟某些阻塞，但会占更多内存，并可能延长重新分片时的清空过程；提高并行度也无法让已饱和的接收端凭空获得能力。因此应先判定瓶颈在网络、发送端还是接收端，再决定改哪一项，不能把所有队列参数同时调大后只看错误率。</p>
+<h2 id="给有限补发演练准备完整的对照"><a href="#给有限补发演练准备完整的对照" class="headerlink" title="给有限补发演练准备完整的对照"></a>给有限补发演练准备完整的对照</h2><p>下面是待验证的教学配置片段，不是已加载的设置。目的端只能替换为隔离接收器，不能拿生产监控做停机实验。这里的数值用来固定对照，不是推荐配置：</p>
+<pre><code class="yaml">remote_write:
+  - url: http://127.0.0.1:19090/api/v1/write
+    queue_config:
+      capacity: 10000
+      max_samples_per_send: 2000
+      max_shards: 4
+</code></pre>
+<p>先准备一个带运行标记、时间戳和可预测顺序的教学序列，确认正常发送时远端能读到它。随后在接收器侧暂停处理有限时长，保留发送端持续产生样本；恢复后比较远端可见时间范围、样本集合和发送积压。暂停时间、总样本数和停止条件都事先限制，接收器位置和网络关系也必须与该地址一致。本文没有启动接收器或写入任何样本。</p>
+<p>实验记录至少要能把同一次运行的产生、发送和接收关联起来。只观察发送队列长度不够：它描述当前等待的部分，不是所有历史样本的账本。一个丢失或被拒绝的样本不再等待时，队列也可能变短。把源端原始样本清单与远端原始结果按身份、时间和范围对账，才能回答哪一段缺了；普通图表的插值和查询步长可能把缺口画得不明显。</p>
+<p>还应保留无中断基线和低于输入速度的接收对照。前者先证明身份和查询路径可用；后者展示“已恢复响应但不能排空”的情形。不要为了验证文档上的风险，在真实实例持续断网超过数小时。需要覆盖长时间保留行为时，用获批的专门实验和对应版本资料单独计划，不把短演练外推成长期耐久性验证。</p>
+<h2 id="把本地保留改长就能补齐吗？"><a href="#把本地保留改长就能补齐吗？" class="headerlink" title="把本地保留改长就能补齐吗？"></a>把本地保留改长就能补齐吗？</h2><p>不能据此下结论。本地可查与远程待发是不同集合，自动回填是否存在需要单独确认。若计划离线补录，应先确定缺口区间、目的端已拥有的样本，以及同时间戳重复或冲突的处理方式；不能用一次全量重放替代缺口定位。补录完成后仍要重新对账，而不是只记录命令成功。</p>
+<h2 id="队列归零能证明没有丢失吗？"><a href="#队列归零能证明没有丢失吗？" class="headerlink" title="队列归零能证明没有丢失吗？"></a>队列归零能证明没有丢失吗？</h2><p>不能。它最多说明观察时该队列没有等待项，还需要解释已发送、丢弃、拒绝和超出保留范围的去向。<a href="/zh-CN/2026/10/14/prometheus-missing-data-signal/">缺失信号与零值</a>说明空结果不是测到了零；远端缺口同样不能靠画面平滑来解释成业务没有事件。事故记录可以先确认“发送恢复、当前积压下降”，把历史完整性留给清单与原始样本核验，避免一条恢复通知同时覆盖尚未证明的两种结论。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://prometheus.io/docs/practices/remote_write/" rel="noopener">Remote write tuning — characteristics and queue parameters</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--prometheus" href="/zh-CN/tags/Prometheus/">Prometheus</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fprometheus-remote-write-wal-loss-window%2F&text=%E8%BF%9C%E7%A8%8B%E5%86%99%E5%85%A5%E4%B8%80%E7%9B%B4%E9%87%8D%E8%AF%95%EF%BC%8CPrometheus%20%E6%A0%B7%E6%9C%AC%E5%B0%B1%E4%B8%8D%E4%BC%9A%E4%B8%A2%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fprometheus-remote-write-wal-loss-window%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E8%BF%9C%E7%A8%8B%E5%86%99%E5%85%A5%E4%B8%80%E7%9B%B4%E9%87%8D%E8%AF%95%EF%BC%8CPrometheus%20%E6%A0%B7%E6%9C%AC%E5%B0%B1%E4%B8%8D%E4%BC%9A%E4%B8%A2%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fprometheus-remote-write-wal-loss-window%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/04/redis-zrange-bylex-same-score-invariant/">
+              <span>上一篇</span>
+              <strong>Redis BYLEX 前缀查找，为什么不能共用热度分数？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/04/jsonschema-dependent-schemas-whole-object/">
+              <span>下一篇</span>
+              <strong>JSON Schema 的 dependentSchemas 在校验哪个对象？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#重试依赖仍然存在的输入">重试依赖仍然存在的输入</a>
+          
+            <a class="toc-link toc-link--h2" href="#接收端恢复了，为什么还追不上">接收端恢复了，为什么还追不上</a>
+          
+            <a class="toc-link toc-link--h2" href="#给有限补发演练准备完整的对照">给有限补发演练准备完整的对照</a>
+          
+            <a class="toc-link toc-link--h2" href="#把本地保留改长就能补齐吗？">把本地保留改长就能补齐吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#队列归零能证明没有丢失吗？">队列归零能证明没有丢失吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">NGINX 读超时设为五秒，响应为什么还能持续更久？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/rsync-quick-check-checksum-verification/">rsync 说不用传，文件内容为什么不同？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/curl-http-error-preserve-body/">curl 收到 HTTP 422 却退出 0，脚本该怎么看？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
