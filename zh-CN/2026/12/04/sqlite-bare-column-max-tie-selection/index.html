@@ -1,0 +1,402 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite MAX 返回的探头遇到并列由谁选？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 SQLite 实测裸列与最大温度的关系，按业务契约选择单一探头或所有并列记录。">
+  
+  
+    <meta name="keywords" content="SQLite,bare column,MAX,window rank">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/04/sqlite-bare-column-max-tie-selection/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite MAX 返回的探头遇到并列由谁选？ | Midnight blog">
+    <meta property="og:description" content="用 SQLite 实测裸列与最大温度的关系，按业务契约选择单一探头或所有并列记录。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/","name":"SQLite MAX 返回的探头遇到并列由谁选？ | Midnight blog","description":"用 SQLite 实测裸列与最大温度的关系，按业务契约选择单一探头或所有并列记录。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/","headline":"SQLite MAX 返回的探头遇到并列由谁选？","description":"用 SQLite 实测裸列与最大温度的关系，按业务契约选择单一探头或所有并列记录。","inLanguage":"zh-CN","datePublished":"2026-12-03T19:05:55.000Z","dateModified":"2026-12-03T19:05:55.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/lang_select.html#bareagg","https://www.sqlite.org/windowfunctions.html"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite MAX 返回的探头遇到并列由谁选？","item":"https://www.zyweb.vip/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/" selected>zh-CN</option><option value="/en/2026/12/04/sqlite-bare-column-max-tie-selection/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/" selected>zh-CN</option><option value="/en/2026/12/04/sqlite-bare-column-max-tie-selection/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-03T19:05:55.000Z">2026-12-04</time>
+    </div>
+
+    <h1>SQLite MAX 返回的探头遇到并列由谁选？</h1>
+
+    
+      <p class="post-hero__summary">用 SQLite 实测裸列与最大温度的关系，按业务契约选择单一探头或所有并列记录。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-03T19:05:55.000Z">2026-12-04</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/04/sqlite-bare-column-max-tie-selection/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>只有一个内置极值聚合时 SQLite 对裸列有专门规则</li><li>并列要用业务排序决定代表</li><li>需要所有并列时改用保留同位记录的查询</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>设备日报用 SQLite 找每台设备的最高温度，同时返回探头名。烤箱的东探头和西探头都记录到九十度，日报却只给了一个探头。恰好使用一个内置 <code>MAX</code> 时，SQLite 会从达到最大值的输入行取裸列。遇到并列，它不承诺选哪个探头。要稳定返回一个代表，必须在查询中写出明确的并列处理规则。</p>
+<h2 id="最大值与提供探头名的行"><a href="#最大值与提供探头名的行" class="headerlink" title="最大值与提供探头名的行"></a>最大值与提供探头名的行</h2><p>聚合查询里，既没出现在分组键中、又没有作为聚合函数参数的输出列，通常叫裸列。样例中按设备分组，温度进入最大值函数，探头名是裸列。SQLite 在恰有一个内置 <code>min()</code> 或 <code>max()</code> 聚合时提供特殊规则。当最大值只出现在一条输入行时，可以从这条行取探头。达到最大值的行有多条时，裸列可从其中任意一行取值，不能根据表的插入顺序猜出它。文档还特别指出，在这类歧义中，不同裸列的选择可能不同。因此不要把若干裸列拼成一份完整测量对象，再假定它们能共同证明某条原记录。<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_select.html#bareagg">SQLite SELECT 对裸列的说明</a></p>
+<p>规则约束的是内置极值聚合。若一条查询同时计算最高温度与最低温度，不能再把裸列认成最高温度对应探头。若应用覆盖了 SQLite 的内置函数，也不能套用这项特殊行为。一个统计查询昨天只有最高温，今天追加最低温以后，回归应重新检查它是否还在提供可信的测量身份。数据库允许查询运行并不意味着应用的字段解释依然有效。</p>
+<h2 id="同一份原始读数，两种选法"><a href="#同一份原始读数，两种选法" class="headerlink" title="同一份原始读数，两种选法"></a>同一份原始读数，两种选法</h2><p>下例是编辑在 SQLite 3.53.1 的一次性内存库执行的合成样例。烤箱有两个最高读数，东探头的编号是十七，西探头的编号是二十二。裸列查询在这次执行返回东探头。第二条查询给每台设备分区，按温度从高到低、编号从大到小排列，并选取序号一的行。它按声明的并列规则返回西探头。两个结果的温度都是九十，区别在于是否明确写出谁代表这一极值。<a target="_blank" rel="noopener" href="https://www.sqlite.org/windowfunctions.html">SQLite 窗口函数</a></p>
+<pre><code class="sql">CREATE TABLE sensor(id INTEGER PRIMARY KEY, device TEXT, probe TEXT, degrees INT);
+INSERT INTO sensor VALUES
+  (17, &#39;oven&#39;, &#39;east&#39;, 90), (22, &#39;oven&#39;, &#39;west&#39;, 90),
+  (31, &#39;oven&#39;, &#39;north&#39;, 75), (41, &#39;pump&#39;, &#39;spare&#39;, 60);
+SELECT device, probe, MAX(degrees) FROM sensor GROUP BY device ORDER BY device;
+WITH ranked AS (
+  SELECT *, row_number() OVER (
+    PARTITION BY device ORDER BY degrees DESC, id DESC
+  ) AS position
+  FROM sensor
+)
+SELECT device, probe, degrees FROM ranked WHERE position=1 ORDER BY device;
+</code></pre>
+<p>测试应按具体合同分别断言。对第一条查询可以断言温度正确，以及候选探头来自达到九十度的集合，但当前观察到东探头不构成版本承诺。对第二条查询可以断言西探头和它的编号。若还要返回位置、读数时间或某条备注，直接从获胜行投影这些值。把这个实验再做一次，调换插入顺序或加一个合适的索引，可以用来寻找隐性依赖，却不能因此规定第一条查询必须改选另一行。相关的<a href="/zh-CN/2026/12/03/sqlite-reverse-unordered-selects-order-check/">SQLite 反序开关诊断</a>关注输出顺序；这里即使最终按设备名稳定排序，也不能改变聚合内部裸列来自哪里。</p>
+<h2 id="代表行需要自己的验收数据"><a href="#代表行需要自己的验收数据" class="headerlink" title="代表行需要自己的验收数据"></a>代表行需要自己的验收数据</h2><p>编号从大到小只是样例公开的选择规则。若业务真正要最后收到的读数，应使用能表达接收先后的字段，再用稳定标识解决接收时间相同的情况。编号可能来自不同采集器或历史导入，不保证能代表新旧。测试应再放一组编号与时间顺序相反的数据，以免规则名义写成较新，代码仍得到较大的编号。当需求是选可信采集通道时，还可让已认证探头优先，并保存认证状态的时间范围。权威顺序应来自业务依据，不能通过任选一条来替代。</p>
+<p>把探头名加入分组也不会得到原来的报表。那样每台设备可能返回多条探头汇总，回答的是每对设备和探头的最高值。若报表继续按设备连接到异常通知表，行数就可能增长并造成重复通知。应用需要在查询发布前定清楚结果键，是只标识设备，还是同时标识设备和探头，再决定是单行代表、完整并列组还是独立探头汇总。</p>
+<p>还应明示能否使用没有温度的记录。样例都是有效数值。真实采集经常把设备无响应保存为空。若所有候选都为空，令报表展示无有效读数通常比随意给出一个探头更清楚。可以先过滤不可参与取极值的记录，再决定如何从完整设备清单保留无读数的设备。测试应同时覆盖某设备没有记录与有记录但全部无效的状态，避免在界面上把未测量渲染为零度。</p>
+<p>交付物如果是报警事件，还要区分表示字段与用于追溯的标识。给用户看的一句“西探头达到九十度”可能来自稳定排序，但程序审计应保存能回读原始测量的主键。若探头标签会被维护人员重命名，建议一并考虑写入时的标签还是查询时的名称作为显示值。部署前用一个改名的探头验证历史报警是否仍能找到原记录。不要把格外稳定的显示顺序当成测量身份稳定的证据。按业务需要，可以在窗口版本的最终投影中保留获选记录的编号，再用它与原始读数单独核对。</p>
+<h2 id="如果要返回所有并列最高探头呢？"><a href="#如果要返回所有并列最高探头呢？" class="headerlink" title="如果要返回所有并列最高探头呢？"></a>如果要返回所有并列最高探头呢？</h2><p>可以先按设备求出最大温度，再把设备与温度同时连接回原始数据。烤箱的东探头和西探头都会满足条件，结果键也从每设备一行变成每设备的一个或多个测量身份。用窗口的并列排名也可以，但并列资格只应按定义极值的字段判断；把唯一标识放进并列排序条件会拆散同温组。验证时同时断言最高温度、完整探头集合和通知程序是否接受多行。展示顺序需在最终查询再显式定义。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/lang_select.html#bareagg" rel="noopener">SQLite SELECT · 2.5 Bare columns in an aggregate query</a></li><li><a target="_blank" href="https://www.sqlite.org/windowfunctions.html" rel="noopener">SQLite · Window Functions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fsqlite-bare-column-max-tie-selection%2F&text=SQLite%20MAX%20%E8%BF%94%E5%9B%9E%E7%9A%84%E6%8E%A2%E5%A4%B4%E9%81%87%E5%88%B0%E5%B9%B6%E5%88%97%E7%94%B1%E8%B0%81%E9%80%89%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fsqlite-bare-column-max-tie-selection%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20MAX%20%E8%BF%94%E5%9B%9E%E7%9A%84%E6%8E%A2%E5%A4%B4%E9%81%87%E5%88%B0%E5%B9%B6%E5%88%97%E7%94%B1%E8%B0%81%E9%80%89%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fsqlite-bare-column-max-tie-selection%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/03/journalctl-cursor-checkpoint-after-delivery/">
+              <span>上一篇</span>
+              <strong>journalctl 游标已经前进，为什么重跑仍找不到事故日志？</strong>
+              <small>2026-12-03</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/04/python-finally-return-masks-export-failure/">
+              <span>下一篇</span>
+              <strong>Python 导出明明失败，为什么 finally 还能返回成功？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#最大值与提供探头名的行">最大值与提供探头名的行</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一份原始读数，两种选法">同一份原始读数，两种选法</a>
+          
+            <a class="toc-link toc-link--h2" href="#代表行需要自己的验收数据">代表行需要自己的验收数据</a>
+          
+            <a class="toc-link toc-link--h2" href="#如果要返回所有并列最高探头呢？">如果要返回所有并列最高探头呢？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/sqlite-reverse-unordered-selects-order-check/">SQLite 查询没写排序，怎样让测试暴露问题？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/02/sqlite-without-rowid-insert-identity-returning/">SQLite 插入成功，为什么拿到上一条记录的 ID？</a></h3>
+          <p>2026-12-02</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/sqlite-stored-generated-column-table-rebuild/">SQLite 的 STORED 生成列为什么不能直接加到旧表？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

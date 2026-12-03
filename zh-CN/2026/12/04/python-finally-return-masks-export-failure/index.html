@@ -1,0 +1,421 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Python 导出明明失败，为什么 finally 还能返回成功？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用本地对照复现 finally 中的 return 如何掩盖异常，并给生成和关闭出错的场景写验收断言。">
+  
+  
+    <meta name="keywords" content="Python finally return,PEP 765,cleanup error">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/04/python-finally-return-masks-export-failure/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Python 导出明明失败，为什么 finally 还能返回成功？ | Midnight blog">
+    <meta property="og:description" content="用本地对照复现 finally 中的 return 如何掩盖异常，并给生成和关闭出错的场景写验收断言。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/","name":"Python 导出明明失败，为什么 finally 还能返回成功？ | Midnight blog","description":"用本地对照复现 finally 中的 return 如何掩盖异常，并给生成和关闭出错的场景写验收断言。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/","headline":"Python 导出明明失败，为什么 finally 还能返回成功？","description":"用本地对照复现 finally 中的 return 如何掩盖异常，并给生成和关闭出错的场景写验收断言。","inLanguage":"zh-CN","datePublished":"2026-12-03T19:05:55.000Z","dateModified":"2026-12-03T19:05:55.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/reference/compound_stmts.html#the-try-statement","https://peps.python.org/pep-0765/#specification"],"keywords":"Python, Quality"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Python 导出明明失败，为什么 finally 还能返回成功？","item":"https://www.zyweb.vip/zh-CN/2026/12/04/python-finally-return-masks-export-failure/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/python-finally-return-masks-export-failure/" selected>zh-CN</option><option value="/en/2026/12/04/python-finally-return-masks-export-failure/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/python-finally-return-masks-export-failure/" selected>zh-CN</option><option value="/en/2026/12/04/python-finally-return-masks-export-failure/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-03T19:05:55.000Z">2026-12-04</time>
+    </div>
+
+    <h1>Python 导出明明失败，为什么 finally 还能返回成功？</h1>
+
+    
+      <p class="post-hero__summary">用本地对照复现 finally 中的 return 如何掩盖异常，并给生成和关闭出错的场景写验收断言。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-03T19:05:55.000Z">2026-12-04</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/04/python-finally-return-masks-export-failure/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/04/python-finally-return-masks-export-failure/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>退出 finally 的 return 可以吞掉待传播的异常。</li><li>把成功回执放在生成和关闭都通过之后。</li><li>同时验收清理动作与调用者实际所见结果。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>如果 Python 导出函数在 finally 里执行了 return，调用者可能只收到这个返回值。原先还在等待传播的异常会被丢弃。把释放资源留在 finally，把成功回执放到正常路径上，再为失败场景同时检查异常和清理痕迹，可以避免把两个不同结果混成一个。</p>
+<h2 id="清理前，函数的结果还没有交给调用者"><a href="#清理前，函数的结果还没有交给调用者" class="headerlink" title="清理前，函数的结果还没有交给调用者"></a>清理前，函数的结果还没有交给调用者</h2><p>设想后台任务先生成报表，再释放临时资源。生成函数发现最后一页缺失，抛出一个异常。解释器进入 finally 时，异常处于等待传播的状态。如果清理正常结束，异常继续传播。若 finally 自己发出离开函数的 return，原异常就不会到达调用方。相似的情况也会影响成功值。如果 try 已经准备返回报告编号，finally 又返回一个统一字符串，调用者会收到后面的结果。两种路径共享同一机制，失败路径的影响尤其隐蔽，因为外层重试处理器可能一直等不到错误。<a target="_blank" rel="noopener" href="https://docs.python.org/3.14/reference/compound_stmts.html#finally-clause">Python 3.14 语言参考：finally</a></p>
+<p>有些清理动作没有业务含义，例如释放测试用的内存记录。也有动作影响输出是否能交给读者，例如在关闭文件时完成缓冲写入。对后一类动作，只有写入和最终关闭都完成，才满足成功承诺。代码审查应先用一句话说明回执代表什么，然后对照每条路径。回执若声称报表已经可读取，成功测试就应真的读回内容，关闭动作本身只说明清理路径走到了某一步。</p>
+<h2 id="两个函数做同一件清理，只改变返回位置"><a href="#两个函数做同一件清理，只改变返回位置" class="headerlink" title="两个函数做同一件清理，只改变返回位置"></a>两个函数做同一件清理，只改变返回位置</h2><p>下面是内存试验。生成器固定以缺页失败。两个函数都记录关闭动作，其中一个随后在清理块中返回成功。编辑在本地 Python 三点十一运行了四个断言。示例没有访问文件、外部服务或队列。真正的导出系统还需验证故障发生时输出是否可见。</p>
+<pre><code class="python">events = []
+
+def render():
+    raise ValueError(&quot;missing page&quot;)
+
+def masks_failure():
+    try:
+        return render()
+    finally:
+        events.append(&quot;closed&quot;)
+        return &quot;ready&quot;
+
+def preserves_failure():
+    try:
+        result = render()
+    finally:
+        events.append(&quot;closed&quot;)
+    return result
+
+assert masks_failure() == &quot;ready&quot;
+assert events == [&quot;closed&quot;]
+
+try:
+    preserves_failure()
+except ValueError as exc:
+    assert str(exc) == &quot;missing page&quot;
+else:
+    raise AssertionError(&quot;the render error did not propagate&quot;)
+
+assert events == [&quot;closed&quot;, &quot;closed&quot;]
+</code></pre>
+<p>如果测试只查 events 里出现了 closed，两个函数都能通过。第二个函数的异常断言才证明错误到达了测试的观察点。把这组测试接到任务编排器时，最好再检查没有写下成功状态、没有发出下载通知且确有失败记录。这些检查属于应用验收建议，代码片段没有执行它们。再设想生成器正常生成了编号，异常发生在缓冲数据最终写入磁盘时。任务与其提前把编号作为就绪回执，可以先保留待发布编号，由写入和关闭结束后的步骤生成正式回执。对照用例里故意让关闭失败，核对调用者没有拿到正式编号；即使本地目录已经出现半成品，也不能通过读取路径拿到它。若界面允许显示任务已经排队，回执就应写清它只关联任务标识，另用后续状态描述文件是否可用。由此可分别核对两种回执的承诺，避免把排队成功当作生成成功。将生成错误换成模拟关闭失败时，也应单独核对状态。如果调用者会根据异常类型决定是否重试，两种故障可能要求不同的退避或人工处理，统一返回成功会抹掉所需的区分。</p>
+<h2 id="关闭也失败时，先确定错误归属"><a href="#关闭也失败时，先确定错误归属" class="headerlink" title="关闭也失败时，先确定错误归属"></a>关闭也失败时，先确定错误归属</h2><p>假设生成阶段因数据缺页失败，释放暂存文件又出现权限问题。Python 的 finally 如果抛出新异常，先前异常会成为新异常的上下文。外层只按最外层类型分类时，可能将这次事故归到权限问题。调用者若需要优先按生成失败归类，应在处理该异常的路径上尝试清理并报告清理错误，再重新抛出原来的异常。生成已经正常完成时，可以让关闭错误直接使本次操作失败。对工程团队而言，哪个错误作为主要告警需要先约定，尤其是清理失败留下的文件可能在重试时被误读。记录两者时同时留下任务标识和输出位置，免得后续只看到一条无法关联的错误。<a target="_blank" rel="noopener" href="https://docs.python.org/3.14/reference/compound_stmts.html#the-try-statement">Python 3.14 异常上下文与 finally</a></p>
+<p>一个更小的决定是能否用已有的上下文管理器完成关闭。文件作用域清楚时，把生成和输出操作放在管理器内部，再从管理器外返回回执，可以让关闭阶段成为正常退出的一部分。引入上下文管理器仍要核对其退出方法是否会有意压下异常。已有的<a href="/zh-CN/2026/10/26/python-contextmanager-single-yield-cleanup/">上下文管理器借用与清理边界</a>讨论了进入与退出的所有权。对于多阶段提交或者异步清理，重试和输出隔离还需要独立的业务契约。</p>
+<h2 id="升级时，编译检查与行为测试各拦什么"><a href="#升级时，编译检查与行为测试各拦什么" class="headerlink" title="升级时，编译检查与行为测试各拦什么"></a>升级时，编译检查与行为测试各拦什么</h2><p>CPython 三点十四在编译阶段会对退出 finally 的 return、break 或 continue 发出 SyntaxWarning。仍停留在块内部的循环跳转，和定义在块内却只从嵌套函数返回的语句，应根据实际退出目标判定。扫描到关键字只能定位待复核处。PEP 765 允许实现选择发出警告或错误，不能承诺所有解释器及后续版本完全等同。运行试验使用的是三点十一，不能由此声称观察了新版编译警告。<a target="_blank" rel="noopener" href="https://peps.python.org/pep-0765/#specification">PEP 765：适用边界和兼容性</a></p>
+<p>迁移时可用部署使用的解释器对相关源文件重新编译，确保警告可见，再执行成功、生成失败、关闭失败及双重失败的回归测试。编译检查能定位特定控制转移，却无法证明报表真的写入，也无法判断业务需要优先呈现哪个错误。回归测试若只有正常任务，静态规则以外的错误处理仍可能漏检。保留最小的缺页试验并断言外层所见结果，再加一条真实读取回执输出的成功场景，两个检查能分别给出可靠证据。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/reference/compound_stmts.html#the-try-statement" rel="noopener">Python 3.14 Language Reference — The try statement</a></li><li><a target="_blank" href="https://peps.python.org/pep-0765/#specification" rel="noopener">PEP 765 — Control flow that exits a finally block</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--quality" href="/zh-CN/tags/Quality/">Quality</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--quality" href="/zh-CN/categories/Quality/">Quality</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fpython-finally-return-masks-export-failure%2F&text=Python%20%E5%AF%BC%E5%87%BA%E6%98%8E%E6%98%8E%E5%A4%B1%E8%B4%A5%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20finally%20%E8%BF%98%E8%83%BD%E8%BF%94%E5%9B%9E%E6%88%90%E5%8A%9F%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fpython-finally-return-masks-export-failure%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Python%20%E5%AF%BC%E5%87%BA%E6%98%8E%E6%98%8E%E5%A4%B1%E8%B4%A5%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20finally%20%E8%BF%98%E8%83%BD%E8%BF%94%E5%9B%9E%E6%88%90%E5%8A%9F%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fpython-finally-return-masks-export-failure%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">
+              <span>上一篇</span>
+              <strong>SQLite MAX 返回的探头遇到并列由谁选？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/04/mcp-tool-list-pagination-refresh-generation/">
+              <span>下一篇</span>
+              <strong>MCP 工具刷新后，为什么旧工具又回来了？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#清理前，函数的结果还没有交给调用者">清理前，函数的结果还没有交给调用者</a>
+          
+            <a class="toc-link toc-link--h2" href="#两个函数做同一件清理，只改变返回位置">两个函数做同一件清理，只改变返回位置</a>
+          
+            <a class="toc-link toc-link--h2" href="#关闭也失败时，先确定错误归属">关闭也失败时，先确定错误归属</a>
+          
+            <a class="toc-link toc-link--h2" href="#升级时，编译检查与行为测试各拦什么">升级时，编译检查与行为测试各拦什么</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/10/30/python-tarfile-data-filter-limits/">把 tar 提取留在暂存区，再验收完整产物</a></h3>
+          <p>2026-10-30</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/10/29/python-hmac-compare-digest-representation/">签名用了 compare_digest，为什么仍然一直不匹配？</a></h3>
+          <p>2026-10-29</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/10/28/python-zip-strict-late-failure/">zip strict 报长度不等之前，为什么已经写了几行</a></h3>
+          <p>2026-10-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
