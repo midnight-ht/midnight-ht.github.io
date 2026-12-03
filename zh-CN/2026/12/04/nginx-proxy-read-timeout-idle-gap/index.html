@@ -1,0 +1,396 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>NGINX 读超时设为五秒，响应为什么还能持续更久？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="把上游读取空档与请求总时限分开，用两条受控流定位超时，并核对部分正文与业务进度。">
+  
+  
+    <meta name="keywords" content="proxy_read_timeout,读取空档,总时限">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/04/nginx-proxy-read-timeout-idle-gap/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="NGINX 读超时设为五秒，响应为什么还能持续更久？ | Midnight blog">
+    <meta property="og:description" content="把上游读取空档与请求总时限分开，用两条受控流定位超时，并核对部分正文与业务进度。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/","name":"NGINX 读超时设为五秒，响应为什么还能持续更久？ | Midnight blog","description":"把上游读取空档与请求总时限分开，用两条受控流定位超时，并核对部分正文与业务进度。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/","headline":"NGINX 读超时设为五秒，响应为什么还能持续更久？","description":"把上游读取空档与请求总时限分开，用两条受控流定位超时，并核对部分正文与业务进度。","inLanguage":"zh-CN","datePublished":"2026-12-03T19:09:20.000Z","dateModified":"2026-12-03T19:09:20.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://nginx.org/en/docs/http/ngx_http_proxy_module.html"],"keywords":"NGINX response proxy, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"NGINX 读超时设为五秒，响应为什么还能持续更久？","item":"https://www.zyweb.vip/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/" selected>zh-CN</option><option value="/en/2026/12/04/nginx-proxy-read-timeout-idle-gap/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/" selected>zh-CN</option><option value="/en/2026/12/04/nginx-proxy-read-timeout-idle-gap/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--nginx-response-proxy">NGINX response proxy</span>
+      <time datetime="2026-12-03T19:09:20.000Z">2026-12-04</time>
+    </div>
+
+    <h1>NGINX 读超时设为五秒，响应为什么还能持续更久？</h1>
+
+    
+      <p class="post-hero__summary">把上游读取空档与请求总时限分开，用两条受控流定位超时，并核对部分正文与业务进度。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-03T19:09:20.000Z">2026-12-04</time> · 预计阅读 4 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/04/nginx-proxy-read-timeout-idle-gap/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>读超时限制相邻读取的空档。</li><li>有心跳不等于业务仍在推进。</li><li>部分响应需要内容完整性证据。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>持续返回片段的请求超过五秒，不足以说明 NGINX 忽略了读超时。<code>proxy_read_timeout</code> 约束的是从上游读取响应时相邻读取之间的等待，不是整个响应必须在多久内结束。排查长连接时，要分别回答连接是否还在收到数据，以及业务是否应当继续占用资源，两个问题需要不同的截止条件。</p>
+<h2 id="五秒的空档与十五秒的响应"><a href="#五秒的空档与十五秒的响应" class="headerlink" title="五秒的空档与十五秒的响应"></a>五秒的空档与十五秒的响应</h2><p><a target="_blank" rel="noopener" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout">NGINX 代理模块参考</a>明确把这个超时放在两次连续读取之间。如果上游在该时间内没有传来任何内容，连接会被关闭。这里依据二〇二六年十二月四日打开的官方滚动文档，没有把说明转换成某个发行版已执行的测量。</p>
+<p>假设读超时是五秒，上游在开始时发一段内容，随后每隔三秒再发一段，到第十五秒结束。每个空档都短于五秒，整个请求持续十五秒与这个指令并不冲突。另一条响应可以在第一段后停七秒，之后还打算继续；它的总计划时长未必比前一条长，但中间空档已经超过阈值。这是纸面输入，不是代理实际打印的日志，也不保证某台机器恰好在第五秒整断开。</p>
+<p>这个对照比“把总延迟拉到十秒”更有诊断价值。单独延迟首字节与收到部分内容后停住，处于响应过程的不同阶段；客户端看见的错误也可能不同。应给每段数据编号，并分别记录上游写出时间、代理观察到的读错误和客户端收到的内容，不能只拿客户端整次耗时推断是哪一段等待。</p>
+<h2 id="把两条受控流放进同一个位置"><a href="#把两条受控流放进同一个位置" class="headerlink" title="把两条受控流放进同一个位置"></a>把两条受控流放进同一个位置</h2><p>下面是待验证的配置片段，只用于隔离实验的位置规则，尚未加载或请求；外层服务、上游监听与日志路径要在测试环境准备。两个路径均经过同一位置，避免一组误走了另一个配置层级：</p>
+<pre><code class="nginx">location /gap-lab/ {
+    proxy_pass http://127.0.0.1:18081/;
+    proxy_read_timeout 5s;
+    proxy_buffering off;
+}
+</code></pre>
+<p>测试上游可以提供两种有限输入。短空档组先发响应头和带编号的第一段，再以三秒间隔发后续段，总计六段，然后正常结束。长空档组发同样的响应头和第一段，等待七秒，再尝试第二段并结束。上游必须实际提交缓冲区，让字节离开应用层；只调用一个仍被语言运行时缓存的写入方法，不构成代理已收到内容的证据。</p>
+<p>两组都用同一客户端，给客户端总时限留出超过短空档组计划总长的空间，否则客户端自己的截止会先截断实验。记录退出值、响应头、每段编号与接收时间，以及代理错误日志。预期短空档组不会仅因总长超过五秒就触发本指令；长空档组应提供一次等待过长的观察机会。如果实际结果相反，先检查生效位置、客户端截止、上游是否真正发送，以及是否还有中间代理，别立即把阈值继续调大。</p>
+<p>实验还需要一个立即完成的基线，以及一个在阈值以内结束的短暂停顿组。基线也失败，说明基本路径尚未建立；只有长停顿失败，才更接近读空档解释。不要把时间压在恰好五秒上做唯一证据：调度和观察误差会让边界样本难以归因。三秒与七秒只是这份教学计划的输入，不是生产心跳周期建议。</p>
+<h2 id="读到字节，还没有证明用户得到进度"><a href="#读到字节，还没有证明用户得到进度" class="headerlink" title="读到字节，还没有证明用户得到进度"></a>读到字节，还没有证明用户得到进度</h2><p>上游每隔几秒发送一个字节，可能足以维持读取活动，却不等于报表或计算任务正在完成有效工作。业务仍需决定允许执行多久、多久没有有效进度就取消、取消后如何释放任务资源。客户端断开、代理结束读取和后台任务停止，也不是同一个完成事实。不能用周期性发送占位内容替代这些责任。</p>
+<p>响应缓冲又是另一层。<a href="/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">响应缓冲与到达节奏</a>讨论代理收到的片段为何可能成批展示；本题关注的是代理从上游读取之间的空档。因此浏览器长时间没有更新画面，既可能来自上游停顿，也可能来自缓冲或消费端显示。判断读超时应结合代理与上游证据，单看页面没有新文字不够。</p>
+<p>把读取超时调得很长，是接受更长空闲占用的取舍，不能自动修复停止工作的上游。把它调得很短，又可能切断合法的长计算间歇。较可审查的选择是先定义接口的正常数据节奏，再给网络空档和业务总预算分别设条件，并验证最慢的合法路径与停止推进的反例。</p>
+<h2 id="心跳能替代总时限吗？"><a href="#心跳能替代总时限吗？" class="headerlink" title="心跳能替代总时限吗？"></a>心跳能替代总时限吗？</h2><p>不能。心跳表达连接活动，必须另外规定它是否包含真实业务进度。假设任务连续发送“仍在处理”，但完成项数量始终不变，网络层可能一直活跃，业务却已经停滞。验收应为这种输入规定取消或人工处理条件，并检查任务最终状态；本文没有为任何业务选择具体时长。</p>
+<h2 id="为什么不能只看最后的-HTTP-状态？"><a href="#为什么不能只看最后的-HTTP-状态？" class="headerlink" title="为什么不能只看最后的 HTTP 状态？"></a>为什么不能只看最后的 HTTP 状态？</h2><p>若一部分响应已经传给客户端，后续断开无法简单理解成客户端收到一份完整的新错误页。应同时核对收到多少段、应用协议是否有完整结束标记、客户端是否报告截断，以及代理日志对应哪一轮请求。一个最初出现的成功状态，不能替被截断的正文签收。本文未运行上述实验，交付的是可分辨空档、缓冲与业务截止的验证方案。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html" rel="noopener">NGINX ngx_http_proxy_module — proxy_read_timeout</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--nginx-response-proxy" href="/zh-CN/tags/NGINX-response-proxy/">NGINX response proxy</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fnginx-proxy-read-timeout-idle-gap%2F&text=NGINX%20%E8%AF%BB%E8%B6%85%E6%97%B6%E8%AE%BE%E4%B8%BA%E4%BA%94%E7%A7%92%EF%BC%8C%E5%93%8D%E5%BA%94%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E8%83%BD%E6%8C%81%E7%BB%AD%E6%9B%B4%E4%B9%85%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fnginx-proxy-read-timeout-idle-gap%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=NGINX%20%E8%AF%BB%E8%B6%85%E6%97%B6%E8%AE%BE%E4%B8%BA%E4%BA%94%E7%A7%92%EF%BC%8C%E5%93%8D%E5%BA%94%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E8%83%BD%E6%8C%81%E7%BB%AD%E6%9B%B4%E4%B9%85%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fnginx-proxy-read-timeout-idle-gap%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/">
+              <span>上一篇</span>
+              <strong>窗口排除当前行后，为什么还纳入同刻读数？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#五秒的空档与十五秒的响应">五秒的空档与十五秒的响应</a>
+          
+            <a class="toc-link toc-link--h2" href="#把两条受控流放进同一个位置">把两条受控流放进同一个位置</a>
+          
+            <a class="toc-link toc-link--h2" href="#读到字节，还没有证明用户得到进度">读到字节，还没有证明用户得到进度</a>
+          
+            <a class="toc-link toc-link--h2" href="#心跳能替代总时限吗？">心跳能替代总时限吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么不能只看最后的-HTTP-状态？">为什么不能只看最后的 HTTP 状态？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/02/nginx-proxy-buffering-stream-cadence/">上游逐条发事件，为什么经过 NGINX 后成批到达？</a></h3>
+          <p>2026-12-02</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/rsync-quick-check-checksum-verification/">rsync 说不用传，文件内容为什么不同？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/curl-http-error-preserve-body/">curl 收到 HTTP 422 却退出 0，脚本该怎么看？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

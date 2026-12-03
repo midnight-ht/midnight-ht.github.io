@@ -1,0 +1,399 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>窗口排除当前行后，为什么还纳入同刻读数？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测 PostgreSQL 窗口的三种排除方式，避免把另一条同分钟观测意外算进历史基线。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,EXCLUDE GROUP,EXCLUDE TIES,window peers">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/04/postgres-window-exclusion-current-ties-group/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="窗口排除当前行后，为什么还纳入同刻读数？ | Midnight blog">
+    <meta property="og:description" content="实测 PostgreSQL 窗口的三种排除方式，避免把另一条同分钟观测意外算进历史基线。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/","name":"窗口排除当前行后，为什么还纳入同刻读数？ | Midnight blog","description":"实测 PostgreSQL 窗口的三种排除方式，避免把另一条同分钟观测意外算进历史基线。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/","headline":"窗口排除当前行后，为什么还纳入同刻读数？","description":"实测 PostgreSQL 窗口的三种排除方式，避免把另一条同分钟观测意外算进历史基线。","inLanguage":"zh-CN","datePublished":"2026-12-03T19:09:20.000Z","dateModified":"2026-12-03T19:09:20.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS","https://www.postgresql.org/docs/18/functions-aggregate.html"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"窗口排除当前行后，为什么还纳入同刻读数？","item":"https://www.zyweb.vip/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/" selected>zh-CN</option><option value="/en/2026/12/04/postgres-window-exclusion-current-ties-group/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/" selected>zh-CN</option><option value="/en/2026/12/04/postgres-window-exclusion-current-ties-group/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-03T19:09:20.000Z">2026-12-04</time>
+    </div>
+
+    <h1>窗口排除当前行后，为什么还纳入同刻读数？</h1>
+
+    
+      <p class="post-hero__summary">实测 PostgreSQL 窗口的三种排除方式，避免把另一条同分钟观测意外算进历史基线。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-03T19:09:20.000Z">2026-12-04</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/04/postgres-window-exclusion-current-ties-group/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>三种 EXCLUDE 会改变窗口内的聚合输入</li><li>窗口排序决定同位行，外层排序决定展示</li><li>空帧和零值基线分别验收</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>每条设备观测需要一个参照值，定义为同一分钟以前已收到读数的合计。用 PostgreSQL 窗口帧排除当前行，结果却仍包含同一分钟的另一台设备。因为 <code>EXCLUDE CURRENT ROW</code> 只移除当前这条记录。若要排除整组同时观测，窗口按分钟定义同位行，再使用 <code>EXCLUDE GROUP</code>。</p>
+<h2 id="先确定基础窗口，再决定哪些行退出"><a href="#先确定基础窗口，再决定哪些行退出" class="headerlink" title="先确定基础窗口，再决定哪些行退出"></a>先确定基础窗口，再决定哪些行退出</h2><p>窗口计算仍然对每条观测输出一行。样例按分钟排序，用 <code>RANGE UNBOUNDED PRECEDING</code> 建立从开头到当前时间组的基础窗口。窗口里会纳入当前时间的同位行。当两条记录的窗口排序值相等时，比较依据是窗口里的排序表达式，而非最终输出的排序。当同一分钟有设备 b 与 c 两个记录时，它们会处于同一个同位组。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS">PostgreSQL 18 的窗口表达式</a></p>
+<p>三种排除都有自己的目标。<code>EXCLUDE CURRENT ROW</code> 只排当前记录，基础帧里已有的同位行仍可参与。<code>EXCLUDE TIES</code> 排掉当前行的其他同位行，留下当前行本身。<code>EXCLUDE GROUP</code> 则同时排当前行与其同位行。这一步改变的是聚合接收的行集合，不会把它们从最终查询结果删除。名字里的 group 在这里指排序同位组，无须把 SQL 改成按分钟做普通分组。报告仍可以保留 b 与 c 两条明细。</p>
+<h2 id="让同一分钟有两笔不同的量"><a href="#让同一分钟有两笔不同的量" class="headerlink" title="让同一分钟有两笔不同的量"></a>让同一分钟有两笔不同的量</h2><p>编辑把下面的合成 SQL 在隔离的 PostgreSQL 18.7 容器执行。第一分钟的量为十，第二分钟有二十和三十，第三分钟有四十。对第二分钟的设备 b，排当前行得到四十，因为窗口里还留着上期十和同一分钟的三十。排其他同位行得到三十，含上期十与自己二十。排整个同位组则只剩十。设备 c 的前两项互换，第三项仍是十。</p>
+<pre><code class="sql">WITH readings(device, minute, amount) AS (
+  VALUES (&#39;a&#39;, 1, 10), (&#39;b&#39;, 2, 20), (&#39;c&#39;, 2, 30), (&#39;d&#39;, 3, 40)
+)
+SELECT device, minute,
+ sum(amount) OVER (ORDER BY minute RANGE UNBOUNDED PRECEDING EXCLUDE CURRENT ROW) AS omit_row,
+ sum(amount) OVER (ORDER BY minute RANGE UNBOUNDED PRECEDING EXCLUDE TIES) AS omit_peers,
+ sum(amount) OVER (ORDER BY minute RANGE UNBOUNDED PRECEDING EXCLUDE GROUP) AS earlier_only
+FROM readings ORDER BY minute, device;
+</code></pre>
+<p>验证时同时断言两条同位记录的基线。若只用每分钟一条数据，排当前行和排整组可能得出同样的值，无法发现实现选错。对某些对比指标，产品可能要的是“当前样本与更早样本”的组合；此时保留自己、排掉其他同刻读数才符合要求。测试最好直接说哪些原始样本应参与，避免将“排除并列”加到接口文档后，各端用不同方式理解。</p>
+<p>为了让输出稳定，这里在最外层按分钟和设备排序。但不要把设备名顺手加进窗口的 <code>ORDER BY</code>。如果设备名使相同分钟的记录在全部排序键上不再相同，它们就不再是窗口同位行，整组排除可能只删单条。可以在实际报表加入一条与旧键相同、设备标识不同的读数，验证早期基线不被它改变。读数时间是秒还是分钟也需要事先统一。若时间粒度调整，基础窗口的排序表达式必须跟业务定义一起改变。相关的<a href="/zh-CN/2026/11/05/postgres-last-value-window-frame/">PostgreSQL last_value 窗口帧</a>说明如何确定帧边界，本例则在边界确定后挑出要排的行。</p>
+<h2 id="单条明细和每分钟一行，可以共用这套-SQL-吗？"><a href="#单条明细和每分钟一行，可以共用这套-SQL-吗？" class="headerlink" title="单条明细和每分钟一行，可以共用这套 SQL 吗？"></a>单条明细和每分钟一行，可以共用这套 SQL 吗？</h2><p>如果输出还必须保留设备观测，窗口聚合很自然。若下游只想要一条分钟级基线，可以先按分钟聚合，再对每分钟一行的结果做累计，并独立检查它是否支持所需统计量。对和来说，可以把分钟合计相加。若要平均，则要保留每分钟的分母与分子，不能对月或分钟平均值直接再平均。另一条路径是把更早时刻的规则写成明确的关联条件，让报表读者直接核对严格小于当前分钟。这两种做法改变了查询形状，值得拿同一数据解释每个输出是否正确。</p>
+<p>选择方案时也应明确保留范围与结算时点。窗口看见的是当前查询的输入数据。晚到观测可能在重算时进入之前某个分钟的基线。若产品需要恢复发布当时所见，就用冻结的数据快照或定义明确的到达截止时间，再应用窗口。若允许回补，记录报表版本能解释为什么同一个观测记录后来附着另一份基线。排除规则解决的是计算时哪些行参与，不能替报表决定哪些事件在这份快照内可见。</p>
+<p>部署前还要看生产查询的数据从哪里进窗口。例如同一报表包含多条生产线，应把生产线作为分区，让每条线只对照自己的历史。如果错误地按设备分区，同分钟的两台设备已经在不同分区内，排不排同位组都难以检验原需求。可以增加另一条生产线的同一分钟读数和一个较早读数，断言它们都不会影响本线的结果。样例只演示一个分区，不能据此判断真实报表已有分区隔离。</p>
+<p>同样，展示范围不一定等于参照范围。如果日报只显示最近一分钟，但参照值应该含当天更早记录，先把早期记录送进窗口，再在外层筛选要展示的时间。反之，若把展示时间的过滤紧贴窗口输入，窗口已经看不到更早记录，正确使用排除组也会得到空值。验收可给在午夜边界附近有数据的两条生产线各安排一个输出，核对跨过午夜的旧读数是否按合同排除。这样能分别发现误用范围、误用分区和误用排除方式。讨论变化时，最好告诉数据消费者某个基线到底来自哪一个时间范围和哪条生产线。</p>
+<h2 id="没有更早数据，基线为什么是-NULL？"><a href="#没有更早数据，基线为什么是-NULL？" class="headerlink" title="没有更早数据，基线为什么是 NULL？"></a>没有更早数据，基线为什么是 NULL？</h2><p>第一条观测排除当前组后，基础帧没有留下任何参与行。聚合对空输入的处理不同。此时 <code>sum</code> 返回 NULL，<code>count(*)</code> 返回零。如果界面需要区分没有参照数据和历史合计恰好为零，应保留空值，或同时返回有效历史样本数。可以加入一组更早读数合计为零的样本，检查界面是否仍显示“已有参照”。把空值换成零是一项业务决定，不能由排除关键词自动推出。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-aggregate.html">PostgreSQL 18 聚合函数的空输入规则</a></p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS" rel="noopener">PostgreSQL 18 · Value Expressions, Window Function Calls</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-aggregate.html" rel="noopener">PostgreSQL 18 · Aggregate Functions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fpostgres-window-exclusion-current-ties-group%2F&text=%E7%AA%97%E5%8F%A3%E6%8E%92%E9%99%A4%E5%BD%93%E5%89%8D%E8%A1%8C%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E7%BA%B3%E5%85%A5%E5%90%8C%E5%88%BB%E8%AF%BB%E6%95%B0%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fpostgres-window-exclusion-current-ties-group%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E7%AA%97%E5%8F%A3%E6%8E%92%E9%99%A4%E5%BD%93%E5%89%8D%E8%A1%8C%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E7%BA%B3%E5%85%A5%E5%90%8C%E5%88%BB%E8%AF%BB%E6%95%B0%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fpostgres-window-exclusion-current-ties-group%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/04/duckdb-unpivot-include-nulls-expected-rows/">
+              <span>上一篇</span>
+              <strong>DuckDB UNPIVOT 后少的月份去哪了？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">
+              <span>下一篇</span>
+              <strong>NGINX 读超时设为五秒，响应为什么还能持续更久？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先确定基础窗口，再决定哪些行退出">先确定基础窗口，再决定哪些行退出</a>
+          
+            <a class="toc-link toc-link--h2" href="#让同一分钟有两笔不同的量">让同一分钟有两笔不同的量</a>
+          
+            <a class="toc-link toc-link--h2" href="#单条明细和每分钟一行，可以共用这套-SQL-吗？">单条明细和每分钟一行，可以共用这套 SQL 吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#没有更早数据，基线为什么是-NULL？">没有更早数据，基线为什么是 NULL？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>204</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/postgres-jsonb-recordset-preserve-property-presence/">JSON 批量变成 SQL 表，为什么两种输入成了同一个 NULL？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/">PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？</a></h3>
+          <p>2026-12-02</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/postgres-on-conflict-partial-index-inference/">PostgreSQL 写了冲突谓词，为什么归档行仍被更新？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
