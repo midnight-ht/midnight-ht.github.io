@@ -1,0 +1,403 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Prometheus 快照成功，最近的样本为什么不在里面？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用历史块与 head 的两组教学样本检查快照范围，隔离源 WAL 和重新采集后再验证恢复内容。">
+  
+  
+    <meta name="keywords" content="Prometheus snapshot,skip_head,恢复内容核验">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/04/prometheus-tsdb-snapshot-skip-head/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Prometheus 快照成功，最近的样本为什么不在里面？ | Midnight blog">
+    <meta property="og:description" content="用历史块与 head 的两组教学样本检查快照范围，隔离源 WAL 和重新采集后再验证恢复内容。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/","name":"Prometheus 快照成功，最近的样本为什么不在里面？ | Midnight blog","description":"用历史块与 head 的两组教学样本检查快照范围，隔离源 WAL 和重新采集后再验证恢复内容。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/","headline":"Prometheus 快照成功，最近的样本为什么不在里面？","description":"用历史块与 head 的两组教学样本检查快照范围，隔离源 WAL 和重新采集后再验证恢复内容。","inLanguage":"zh-CN","datePublished":"2026-12-03T19:26:42.000Z","dateModified":"2026-12-03T19:26:42.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://prometheus.io/docs/prometheus/latest/querying/api/","https://prometheus.io/docs/prometheus/latest/storage/"],"keywords":"Prometheus, Backup and Recovery"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Prometheus 快照成功，最近的样本为什么不在里面？","item":"https://www.zyweb.vip/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/" selected>zh-CN</option><option value="/en/2026/12/04/prometheus-tsdb-snapshot-skip-head/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/" selected>zh-CN</option><option value="/en/2026/12/04/prometheus-tsdb-snapshot-skip-head/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--prometheus">Prometheus</span>
+      <time datetime="2026-12-03T19:26:42.000Z">2026-12-04</time>
+    </div>
+
+    <h1>Prometheus 快照成功，最近的样本为什么不在里面？</h1>
+
+    
+      <p class="post-hero__summary">用历史块与 head 的两组教学样本检查快照范围，隔离源 WAL 和重新采集后再验证恢复内容。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-03T19:26:42.000Z">2026-12-04</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/04/prometheus-tsdb-snapshot-skip-head/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/04/prometheus-tsdb-snapshot-skip-head/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>快照成功须按参数解释范围。</li><li>独立恢复不能混入源 WAL 或新采集。</li><li>源盘上的目录不等于灾难恢复完成。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Prometheus 快照接口返回成功，只能按实际参数解释它包含了哪部分数据。指定 <code>skip_head=true</code> 会跳过仍在 head 中的数据，因此一份能生成、能复制、甚至能启动恢复实例的快照，仍可能不包含刚刚观察到的样本。验收应同时检查旧样本、新样本和恢复时的数据来源，而不只确认目录存在。</p>
+<h2 id="快照参数决定了本轮的数据范围"><a href="#快照参数决定了本轮的数据范围" class="headerlink" title="快照参数决定了本轮的数据范围"></a>快照参数决定了本轮的数据范围</h2><p><a target="_blank" rel="noopener" href="https://prometheus.io/docs/prometheus/latest/querying/api/#snapshot">Prometheus HTTP API 的快照说明</a>描述了在 TSDB 数据目录下生成快照目录的接口，并提供 skip_head 参数。它允许跳过仅存在于 head、尚未压实为历史块的数据。本文核对二〇二六年十二月四日的官方滚动文档，没有调用管理接口或创建实际快照。</p>
+<p>这不是单纯“快一点或慢一点”的性能开关。如果业务要求备份覆盖最近接收的样本，跳过 head 会改变可接受的数据边界。相反，若某次离线分析明确只要已经形成的历史块，可以在写清时间与范围后选择不同输入。选择应先来自用途，不能为了让备份任务更快结束而默默降低覆盖目标。</p>
+<p>快照成功的收据还只是返回名字。目录位于源实例的数据盘上，不会因为接口返回成功就自动成为另一故障域里的副本。<a target="_blank" rel="noopener" href="https://prometheus.io/docs/prometheus/latest/storage/">官方存储指南</a>建议使用快照备份，并将本地存储作为需要自行管理耐久性的单节点数据存储来讨论。生成、搬运、保存和恢复依然是分开的责任。</p>
+<h2 id="给快照准备两段能独立辨认的输入"><a href="#给快照准备两段能独立辨认的输入" class="headerlink" title="给快照准备两段能独立辨认的输入"></a>给快照准备两段能独立辨认的输入</h2><p>下面是一份未执行的隔离方案。先准备同一教学实例的历史样本甲，确认它已经位于历史块中；再写入带不同运行标记的新样本乙，确认它仍属于当前 head。两组都用合成数据，记录时间戳、标签和值的预期清单。不能只因为乙的时间接近现在，就省略它所在存储范围的确认。</p>
+<p>在输入固定、没有其他教学写者干扰的条件下，分别请求包含 head 与跳过 head 的快照。管理 API 需要显式启用；若为演练准备实例，应按目标版本限制在隔离环境和受控访问范围，不能为了备份把整个管理入口暴露出去。本文不修改任何运行实例的开关。</p>
+<p>下面的请求只示意这两组参数，地址需要对应测试实例，收据文件应位于本轮空目录中；本文没有执行命令。HTTP 响应正文保存的是快照名字等收据，并不是快照数据本身：</p>
+<pre><code class="sh">curl -fsS -X POST -o with-head.receipt.json \
+  &#39;http://127.0.0.1:19090/api/v1/admin/tsdb/snapshot?skip_head=false&#39;
+curl -fsS -X POST -o without-head.receipt.json \
+  &#39;http://127.0.0.1:19090/api/v1/admin/tsdb/snapshot?skip_head=true&#39;
+</code></pre>
+<p>调用后要读取每个实际返回的名字，定位各自目录，并给搬运后的副本另做文件清单与校验。不能从预期时间拼出一个名字，再把旧目录当成本轮新产物。两个请求之间如果发生压实，乙可能已经不再属于同一个范围，比较就变了；此时应记录实际状态并重建受控输入，而不是坚持原来的预期。</p>
+<h2 id="恢复时别让源数据替快照补答案"><a href="#恢复时别让源数据替快照补答案" class="headerlink" title="恢复时别让源数据替快照补答案"></a>恢复时别让源数据替快照补答案</h2><p>两份快照分别复制到全新、互不共享的恢复目录，用匹配的 Prometheus 版本与隔离配置启动读取。恢复目录不能又混入源实例的 WAL、head 文件或另一份备份，否则跳过的数据可能从额外来源重新出现。也要关闭主动采集与其他写入路径，免得恢复实例重新抓到教学乙，让缺失的备份看起来完整。</p>
+<p>恢复收据还应记录每组实例实际使用的端口和数据目录。复制前先用空目录控制确认查询不到甲乙，复制后再把查询结果关联到对应实例身份。否则两个请求若误指向同一个源端，即使恢复目录完全分开，也会得到看似两组都完整的假对照。</p>
+<p>预期包含 head 的一组可以读到甲和乙；跳过 head 的一组可以读到甲，而不应凭这份快照得到仍只在 head 的乙。这些都是与存储范围前提绑定的预期，不是现成恢复结果。如果两边都缺甲，先检查备份目录、版本兼容和查询范围；如果两边都有乙，先排查压实时点或额外输入，不能立刻宣布参数没有效果。</p>
+<p>查询验收应核对原始样本的身份、时间和值，避免只看一条经过重采样的曲线。某个总量在两个恢复实例里相等，也不能代替两个标记都存在；聚合可能把缺项与另一项的变化相互抵消。把实际查询条件与返回内容保存下来，后续才能解释一次恢复到底证明了哪段数据可用。</p>
+<p><a href="/zh-CN/2026/10/09/postgres-restore-rehearsal/">PostgreSQL 恢复演练</a>提供相邻的方法：任务结束与业务可读要分别验收。这里不把 PostgreSQL 的归档链规则套给 Prometheus，而是沿用独立恢复和内容核对的思路。对 Prometheus 还应单独保存运行版本、抓取和规则配置的版本引用；数据快照本身不能替代整个监控服务的重建清单。</p>
+<h2 id="skip-head-是否固定只缺最后两小时？"><a href="#skip-head-是否固定只缺最后两小时？" class="headerlink" title="skip_head 是否固定只缺最后两小时？"></a>skip_head 是否固定只缺最后两小时？</h2><p>不能把它解释成固定墙钟窗口。参数按数据所处的 head 范围选择，不是“当前时间减两小时”的查询过滤器。样本进入时间、时间戳与压实状态共同影响这次边界，验收应根据具体实例和实际快照检查覆盖。把一个常见块周期直接写成可丢弃窗口，会让故障报告丢掉关键前提。</p>
+<h2 id="快照还在源盘上，能算备份完成吗？"><a href="#快照还在源盘上，能算备份完成吗？" class="headerlink" title="快照还在源盘上，能算备份完成吗？"></a>快照还在源盘上，能算备份完成吗？</h2><p>只完成了本地生成阶段。如果目标包含源盘或节点丢失后的恢复，就需要独立保存的位置、可读权限、保留期限和实际恢复证据。目的地已有文件也还要确认属于本轮，而不是上一轮路径残留。一个完整收据可连接请求参数、返回名字、源目录、目的副本校验、恢复环境和内容结果；哪一步未执行，就保留在哪一步，不能由最前面的成功响应替后面全部盖章。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://prometheus.io/docs/prometheus/latest/querying/api/" rel="noopener">Prometheus HTTP API — TSDB Snapshot</a></li><li><a target="_blank" href="https://prometheus.io/docs/prometheus/latest/storage/" rel="noopener">Prometheus Storage — Backups</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--prometheus" href="/zh-CN/tags/Prometheus/">Prometheus</a>
+          
+            <a class="tag tag--backup-and-recovery" href="/zh-CN/tags/Backup-and-Recovery/">Backup and Recovery</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fprometheus-tsdb-snapshot-skip-head%2F&text=Prometheus%20%E5%BF%AB%E7%85%A7%E6%88%90%E5%8A%9F%EF%BC%8C%E6%9C%80%E8%BF%91%E7%9A%84%E6%A0%B7%E6%9C%AC%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E5%9C%A8%E9%87%8C%E9%9D%A2%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fprometheus-tsdb-snapshot-skip-head%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Prometheus%20%E5%BF%AB%E7%85%A7%E6%88%90%E5%8A%9F%EF%BC%8C%E6%9C%80%E8%BF%91%E7%9A%84%E6%A0%B7%E6%9C%AC%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E5%9C%A8%E9%87%8C%E9%9D%A2%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F04%2Fprometheus-tsdb-snapshot-skip-head%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/04/html-form-reset-cancel-defaults/">
+              <span>上一篇</span>
+              <strong>确认还没结束，表单为什么已经重置？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/04/dom-dispatchevent-return-cancellation/">
+              <span>下一篇</span>
+              <strong>dispatchEvent 返回 true，为什么记录还没保存？</strong>
+              <small>2026-12-04</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#快照参数决定了本轮的数据范围">快照参数决定了本轮的数据范围</a>
+          
+            <a class="toc-link toc-link--h2" href="#给快照准备两段能独立辨认的输入">给快照准备两段能独立辨认的输入</a>
+          
+            <a class="toc-link toc-link--h2" href="#恢复时别让源数据替快照补答案">恢复时别让源数据替快照补答案</a>
+          
+            <a class="toc-link toc-link--h2" href="#skip-head-是否固定只缺最后两小时？">skip_head 是否固定只缺最后两小时？</a>
+          
+            <a class="toc-link toc-link--h2" href="#快照还在源盘上，能算备份完成吗？">快照还在源盘上，能算备份完成吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>208</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/s3-batch-replication-existing-inventory/">S3 开启复制以后，旧对象为什么还没到目标桶？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/prometheus-remote-write-wal-loss-window/">远程写入一直重试，Prometheus 样本就不会丢吗？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/prometheus-native-histogram-resolution/">Prometheus 原生直方图合并后桶变少，为什么不是采集丢数？</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
