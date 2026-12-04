@@ -1,0 +1,407 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite 延迟外键检查后，为什么 COMMIT 失败？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 SQLite 实测一次提交失败、同连接补父行后成功，以及下一事务恢复立即检查。">
+  
+  
+    <meta name="keywords" content="SQLite,defer_foreign_keys,COMMIT,外键约束">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite 延迟外键检查后，为什么 COMMIT 失败？ | Midnight blog">
+    <meta property="og:description" content="用 SQLite 实测一次提交失败、同连接补父行后成功，以及下一事务恢复立即检查。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/","name":"SQLite 延迟外键检查后，为什么 COMMIT 失败？ | Midnight blog","description":"用 SQLite 实测一次提交失败、同连接补父行后成功，以及下一事务恢复立即检查。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/","headline":"SQLite 延迟外键检查后，为什么 COMMIT 失败？","description":"用 SQLite 实测一次提交失败、同连接补父行后成功，以及下一事务恢复立即检查。","inLanguage":"zh-CN","datePublished":"2026-12-04T19:12:19.000Z","dateModified":"2026-12-04T19:12:19.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/pragma.html#pragma_defer_foreign_keys","https://www.sqlite.org/foreignkeys.html#fk_deferred"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite 延迟外键检查后，为什么 COMMIT 失败？","item":"https://www.zyweb.vip/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/" selected>zh-CN</option><option value="/en/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/" selected>zh-CN</option><option value="/en/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-04T19:12:19.000Z">2026-12-05</time>
+    </div>
+
+    <h1>SQLite 延迟外键检查后，为什么 COMMIT 失败？</h1>
+
+    
+      <p class="post-hero__summary">用 SQLite 实测一次提交失败、同连接补父行后成功，以及下一事务恢复立即检查。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-04T19:12:19.000Z">2026-12-05</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/05/sqlite-defer-foreign-keys-commit-retry/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>先在事务外启用外键</li><li>提交失败的事务仍可修复或回滚</li><li>事务结束后按需重新开启延迟</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>把导出文件恢复到 SQLite 时，订单明细可能比订单主表先到。如果两部分确实属于同一批，而且会在一次事务里全部写完，可以在启用外键的连接上打开 <code>PRAGMA defer_foreign_keys</code>。子行可以暂时引用还没写入的父行。数据库仍会在外层事务提交时检查引用。如果父行一直没补上，前面每一条插入都成功也可能提交失败。</p>
+<p><code>PRAGMA foreign_keys = ON</code> 是连接的外键启用设置，应该在事务外执行和核对。事务里的 <code>defer_foreign_keys</code> 调整的是验证时点，成功提交或回滚后自动关闭，下一笔要重新声明。表定义中的 <code>DEFERRABLE INITIALLY DEFERRED</code> 则针对指定的约束。如果只有一种关系总要延后检查，可以把这个要求写在表定义中。如果只有一个恢复流程需要改变时点，显式事务选项更容易收住范围。<a target="_blank" rel="noopener" href="https://www.sqlite.org/pragma.html#pragma_defer_foreign_keys">SQLite PRAGMA 外键设置</a> <a target="_blank" rel="noopener" href="https://www.sqlite.org/foreignkeys.html#fk_deferred">SQLite 外键约束的延后检查</a></p>
+<h2 id="提交报错以后，原事务在哪里？"><a href="#提交报错以后，原事务在哪里？" class="headerlink" title="提交报错以后，原事务在哪里？"></a>提交报错以后，原事务在哪里？</h2><p>编辑在 SQLite 3.51.0 的一次性内存库执行下方脚本。CLI 默认继续处理下一行，这里预期有两次外键报错。第一次发生在第一个 <code>COMMIT</code>，因为子行一引用编号七十，但父表还没有它。提交失败后事务仍然打开。在同一连接插入父行七十，第二次 <code>COMMIT</code> 成功，查询延迟设置返回零。下一笔事务没有再打开延迟，试图插入引用八十的子行时就报错。最后只有子行一存在。</p>
+<pre><code class="sql">PRAGMA foreign_keys = ON;
+CREATE TABLE parent(id INTEGER PRIMARY KEY);
+CREATE TABLE child(id INTEGER PRIMARY KEY, parent_id REFERENCES parent(id));
+
+BEGIN;
+PRAGMA defer_foreign_keys = ON;
+INSERT INTO child VALUES(1, 70);
+COMMIT;
+INSERT INTO parent VALUES(70);
+COMMIT;
+PRAGMA defer_foreign_keys;
+
+BEGIN;
+INSERT INTO child VALUES(2, 80);
+ROLLBACK;
+SELECT id, parent_id FROM child ORDER BY id;
+</code></pre>
+<p>自动化测试最好用驱动单独捕获两个预期错误，再核对后面的结果。带有失败即退出模式的 CLI 会在第一条报错处停住，后续修复代码不会执行。应用遇到提交失败时也要先确认事务状态。如果驱动把底层错误返回给调用方而事务仍然活跃，可以在同一连接补齐数据并重新提交，或显式回滚。修复输入本身不确定时，应回滚并记录缺少的标识。继续在另一条连接写父行并不能替代处理原事务，也不应该把仍在事务里的连接归回连接池。</p>
+<h2 id="为什么每个批次开头都要设置？"><a href="#为什么每个批次开头都要设置？" class="headerlink" title="为什么每个批次开头都要设置？"></a>为什么每个批次开头都要设置？</h2><p>连接池通常会让一条连接处理多个任务。前一笔事务里的延迟开关在结束时会复位，下一笔即便用同一连接也不能继承这个选择。可以在导入处理器开始显式事务后设置开关，同时把外键启用记录为连接初始化与健康检查的一部分。若看到不同批次有时在插入时报错、有时到提交时报错，先核对这两处代码有没有落入同一个连接和预期事务。按连接确认外键启用的背景见 <a href="/zh-CN/2026/10/13/sqlite-foreign-key-connection/">SQLite 外键与连接设置</a>。</p>
+<p>处理结束也要看提交返回，再决定是否通知后续任务。把“写入了多少条”作为最终成功只说明语句曾执行过。如果每一批拆成几笔事务，每个提交边界上的父行都要能被当前事务找到。要么改变导入顺序，让父行先提交，要么把有依赖的文件放到一个事务里，或者先写入独立暂存表，再执行符合约束的合并。不能把一次事务范围内的约束延后理解为可以跨作业等其他输入补齐。</p>
+<p>如果目标表有其它关系，事务级开关也会影响它们。在批量导入涉及多张表时，应把依赖列表作为夹具输入，覆盖预期之外的约束错误。删除或更新父键时还要检查表定义里的关系动作。外键约束的检验时点和级联修改本身不是同一操作，不能依据只含插入的示例推断删除后的子表何时改变。可用一份只含几个主外键的隔离副本核对迁移涉及的动作。<a target="_blank" rel="noopener" href="https://www.sqlite.org/foreignkeys.html#fk_actions">SQLite 外键动作说明</a></p>
+<h2 id="给失败的恢复批次保留什么证据？"><a href="#给失败的恢复批次保留什么证据？" class="headerlink" title="给失败的恢复批次保留什么证据？"></a>给失败的恢复批次保留什么证据？</h2><p>例如临时备份上有一批明细，我们只知道父订单七十丢失。修复脚本应该去完整的数据源核对订单状态、所属批次和业务类型。为了让提交通过就造一个空父行，会把外键从待确认数据变成一条形式合法却可能毫无意义的关系。把没有原始父记录的子行先留在隔离的拒绝清单，待业务确认后再重跑，可以让检查负责数据库关系，恢复流程负责来源有效性。</p>
+<p>如果同一份恢复材料可能执行两次，也要选择稳定的识别方法。例如记录文件标识和导入版本，核对同时存在的父行是不是同一笔订单。对已经成功处理的批次，重复执行应由导入任务判断是返回之前的完成状态还是执行幂等合并。对首轮提交失败的批次，在重试前确认原连接已回滚或者在原事务中继续修复。自动续跑前可现场查看失败点和已提交记录，这样不会把一个应重放的批次误当成已完成，也不会从中间遗漏还未提交的子行。</p>
+<h2 id="使用内部-SAVEPOINT-时，在哪里确认最终成功？"><a href="#使用内部-SAVEPOINT-时，在哪里确认最终成功？" class="headerlink" title="使用内部 SAVEPOINT 时，在哪里确认最终成功？"></a>使用内部 SAVEPOINT 时，在哪里确认最终成功？</h2><p>内部保存点可以在暂时外键不成立时释放，所以一个子批次成功退出后，还不能给上游写下整批完成。事务外启动的最外层保存点则有类似提交的限制，释放时会检查延迟约束。应在调用方真正拥有的最终提交边界检查返回值。遇到嵌套保存点不清楚的框架，可以在测试中故意省略一条父行，观测哪一次提交或释放先报错，并确认后续的清理动作。一次完整的成功夹具再核对提交后两张表的对应关系。<a target="_blank" rel="noopener" href="https://www.sqlite.org/foreignkeys.html#fk_deferred">SQLite 延迟外键与保存点</a></p>
+<p>要收尾一笔未能提交的导入，选择修复引用或回滚。不要在中途将延迟开关置零来“恢复检查”。SQLite 文档指出，这个操作会清除连接内部的外键跟踪状态，不能把它当成验证现有违规的命令。可另外用 <code>foreign_key_check</code> 诊断相关表里的缺失引用，保留对应的子键供重送。真正放行下游的信号仍然是本次事务在预期约束下成功提交。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/pragma.html#pragma_defer_foreign_keys" rel="noopener">SQLite PRAGMA defer_foreign_keys</a></li><li><a target="_blank" href="https://www.sqlite.org/foreignkeys.html#fk_deferred" rel="noopener">SQLite Foreign Key Support §4.2</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fsqlite-defer-foreign-keys-commit-retry%2F&text=SQLite%20%E5%BB%B6%E8%BF%9F%E5%A4%96%E9%94%AE%E6%A3%80%E6%9F%A5%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20COMMIT%20%E5%A4%B1%E8%B4%A5%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fsqlite-defer-foreign-keys-commit-retry%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20%E5%BB%B6%E8%BF%9F%E5%A4%96%E9%94%AE%E6%A3%80%E6%9F%A5%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20COMMIT%20%E5%A4%B1%E8%B4%A5%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fsqlite-defer-foreign-keys-commit-retry%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/05/systemd-path-activation-not-work-queue/">
+              <span>上一篇</span>
+              <strong>目录里来了三个文件，systemd.path 会排出三个任务吗？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/05/postgres-input-validity-staging-text/">
+              <span>下一篇</span>
+              <strong>PostgreSQL 导入整数前，怎样区分格式错误和超范围？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#提交报错以后，原事务在哪里？">提交报错以后，原事务在哪里？</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么每个批次开头都要设置？">为什么每个批次开头都要设置？</a>
+          
+            <a class="toc-link toc-link--h2" href="#给失败的恢复批次保留什么证据？">给失败的恢复批次保留什么证据？</a>
+          
+            <a class="toc-link toc-link--h2" href="#使用内部-SAVEPOINT-时，在哪里确认最终成功？">使用内部 SAVEPOINT 时，在哪里确认最终成功？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>208</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">SQLite MAX 返回的探头遇到并列由谁选？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/sqlite-reverse-unordered-selects-order-check/">SQLite 查询没写排序，怎样让测试暴露问题？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/02/sqlite-without-rowid-insert-identity-returning/">SQLite 插入成功，为什么拿到上一条记录的 ID？</a></h3>
+          <p>2026-12-02</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

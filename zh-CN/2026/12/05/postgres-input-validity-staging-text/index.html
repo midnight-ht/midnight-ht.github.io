@@ -1,0 +1,395 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 导入整数前，怎样区分格式错误和超范围？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 PostgreSQL 18 诊断合法文本、溢出和无效输入，再把领域约束与提交结果分开。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,pg_input_is_valid,SQLSTATE,staging">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/05/postgres-input-validity-staging-text/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 导入整数前，怎样区分格式错误和超范围？ | Midnight blog">
+    <meta property="og:description" content="用 PostgreSQL 18 诊断合法文本、溢出和无效输入，再把领域约束与提交结果分开。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/","name":"PostgreSQL 导入整数前，怎样区分格式错误和超范围？ | Midnight blog","description":"用 PostgreSQL 18 诊断合法文本、溢出和无效输入，再把领域约束与提交结果分开。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/","headline":"PostgreSQL 导入整数前，怎样区分格式错误和超范围？","description":"用 PostgreSQL 18 诊断合法文本、溢出和无效输入，再把领域约束与提交结果分开。","inLanguage":"zh-CN","datePublished":"2026-12-04T19:12:19.000Z","dateModified":"2026-12-04T19:12:19.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-VALIDITY","https://www.postgresql.org/docs/18/functions-conditional.html#FUNCTIONS-CASE"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 导入整数前，怎样区分格式错误和超范围？","item":"https://www.zyweb.vip/zh-CN/2026/12/05/postgres-input-validity-staging-text/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/postgres-input-validity-staging-text/" selected>zh-CN</option><option value="/en/2026/12/05/postgres-input-validity-staging-text/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/postgres-input-validity-staging-text/" selected>zh-CN</option><option value="/en/2026/12/05/postgres-input-validity-staging-text/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-04T19:12:19.000Z">2026-12-05</time>
+    </div>
+
+    <h1>PostgreSQL 导入整数前，怎样区分格式错误和超范围？</h1>
+
+    
+      <p class="post-hero__summary">用 PostgreSQL 18 诊断合法文本、溢出和无效输入，再把领域约束与提交结果分开。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-04T19:12:19.000Z">2026-12-05</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/05/postgres-input-validity-staging-text/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/05/postgres-input-validity-staging-text/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>用实际目标类型验证文本</li><li>分开记录格式失败和数值越界</li><li>成功转换不代表事务已提交</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>导入程序把供应商的库存数量先放进文本暂存表。下一步要写入 PostgreSQL 的整数列，但有的行填了四十二，有的填了四百二十亿，有的在数字后面混入字母。直接把整列转换成 <code>integer</code> 时，碰到坏值就会报错。若导入工具要反馈哪一行超范围、哪一行格式有误，可以先让目标类型的输入函数判断文本，再为通过的行计算类型化结果。</p>
+<p>在 PostgreSQL 18 中，<code>pg_input_is_valid</code> 返回输入文本能否被指定类型接受，<code>pg_input_error_info</code> 提供对应的诊断。前提是目标类型的输入函数支持以软错误报告无效文本。未实现这类错误报告的类型仍可能直接抛错，使当前事务中止。先在部署用的数据库版本上选定目标类型，再用坏值确认实际走哪个分支。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-VALIDITY">数据有效性检查</a></p>
+<h2 id="四条文本会分到哪几类？"><a href="#四条文本会分到哪几类？" class="headerlink" title="四条文本会分到哪几类？"></a>四条文本会分到哪几类？</h2><p>下面的合成数据由编辑在独立 PostgreSQL 18.7 中执行。第一行可转换成整数四十二。第二行能看出是整数写法，却超过 <code>integer</code> 范围，返回 SQLSTATE <code>22003</code>。带字母的第三行返回 <code>22P02</code>。第四行负一也通过解析。假如业务只收非负库存，第四行仍然要被业务规则拒绝。这样一张表能同时展示格式、范围和领域约束的差别。</p>
+<pre><code class="sql">WITH stage(row_no, raw_qty) AS (
+  VALUES (1, &#39;42&#39;::text), (2, &#39;42000000000&#39;), (3, &#39;4x&#39;), (4, &#39;-1&#39;)
+)
+SELECT row_no, raw_qty,
+       pg_input_is_valid(raw_qty, &#39;integer&#39;) AS parses_as_int,
+       (pg_input_error_info(raw_qty, &#39;integer&#39;)).sql_error_code AS sqlstate,
+       CASE WHEN pg_input_is_valid(raw_qty, &#39;integer&#39;)
+            THEN raw_qty::integer END AS qty
+FROM stage
+ORDER BY row_no;
+</code></pre>
+<p>结果列中的 SQL 空值也有不同来处。对有效输入而言，错误码为空。对不合格的输入，示例依靠 <code>CASE</code> 让转换值为空。若原始文件允许空缺，应在读入时保留缺失状态，别把原始缺失与转换失败都折叠成同一个后续默认值。验收中再加测试覆盖空字符串、全空格以及缺失，期望按供应商协议分别处理。譬如一个源把空白当成“未盘点”，另一个源要求每个格子写量值；两组导入规则不应该共用一个无条件补零步骤。</p>
+<p>检查参数的类型要与最终写入一致。暂存时用 <code>bigint</code> 接受了数量，入库列却是 <code>integer</code>，检测将放过过大的值。小数类型还可能带精度和小数位限制，验证时也要测试实际使用的类型声明。用规则表记录字段、目标类型与业务约束的版本，变更目标列后按新规则重跑旧夹具。取证用的文本列最好在成功转换后仍可定位到原批次与行号。否则补数时，操作员知道某条记录无效，却不知道供应商需要改哪一行。计算里转换的位置是另一个独立问题，参见 <a href="/zh-CN/2026/11/10/postgres-integer-division-cast-position/">PostgreSQL 整数除法在何处转型</a>。</p>
+<h2 id="先把错误传给能修数据的人"><a href="#先把错误传给能修数据的人" class="headerlink" title="先把错误传给能修数据的人"></a>先把错误传给能修数据的人</h2><p>最简的拒绝清单可以记录导入批次、输入行号、字段名、目标类型和 SQLSTATE。诊断消息适合人工查看，依赖具体文案做程序分流会受本地化和版本变化影响。使用错误码作为分类时，还要把业务规则用独立的原因表示。例如型号在数据库中不存在，是引用不成立；格式正确却数量为负，是领域限制。它们都能从同一暂存记录发出，但修复责任与提示不同。</p>
+<p>如果批次接受部分成功，先明确报错行如何重送。可以用批次和行号关联诊断，并以业务标识或幂等标识决定已接收行是否能覆盖。无论使用一次事务还是拆分提交，都要提前验收重复发送同一份数据时如何处理首轮成功的部分。这样重试操作不会被误当成新增。对于必须全批原子导入的任务，应在接受记录前核对错误总数，或让最终写入失败时撤回整个批次。文本预检让操作者看见错误位置，却不会替应用定义这类提交策略。</p>
+<h2 id="暂存文本什么时候要保留原样？"><a href="#暂存文本什么时候要保留原样？" class="headerlink" title="暂存文本什么时候要保留原样？"></a>暂存文本什么时候要保留原样？</h2><p>供应商说货号数量会左侧补零，报表只关心整数值。这种情况下，成功解析会有意把多种写法合成同一个数字。如果下一步去重按数字执行，需要说明两种原始写法是否允许同时出现。反过来，原本是商品编号的纯数字串可能依赖左侧的零；就算数据库能接受类型转换，也应保持字符串。测试中把这两列对着写一遍，常能发现一个统一转型工具正在改变业务身份。</p>
+<p>碰到解析失败时，也可以分别保存原值和经过导入层规范化的计算值。假如批次约定去除字段周围的空格，应该能看出来究竟是源字段本来含字母，还是裁剪或分隔处理把它截断。保存诊断的地方要约束能访问原始数据的人和保留期，并依据对账需要决定是否只存必要字段。应用日志只记录批次和错误类别，也能与在受控位置保存的源输入关联。</p>
+<h2 id="在-WHERE-里检查后再转换可行吗？"><a href="#在-WHERE-里检查后再转换可行吗？" class="headerlink" title="在 WHERE 里检查后再转换可行吗？"></a>在 WHERE 里检查后再转换可行吗？</h2><p>可以先用布尔校验筛选记录，但不要把依赖求值次序的假设写成多个同级条件。例如在同一个逻辑条件里同时测试是否可转换、再比较转换结果，优化器可能改变求值顺序。示例用 <code>CASE</code> 把转换放在条件通过后的分支。条件表达式文档也指出，计划阶段等情形可能提前处理某些常量，所以要用实际列数据与目标查询做负例验收。此处输入文本来自查询列，测试的正是非法值仍在候选集时不会因整列强转而失败。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-conditional.html#FUNCTIONS-CASE">条件分支文档</a></p>
+<p>最后验收一次写入失败的场景。两个格式合法的行可能共享一个业务键，或者另一个事务已插入同一个标识。预检之后依然要处理目标表的唯一与引用约束。观察导入状态应该能区分文本解析通过、业务验证通过和事务已提交。遇到问题时，维护者才知道应该调整类型、补全引用，还是修复写入策略。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-info.html#FUNCTIONS-INFO-VALIDITY" rel="noopener">PostgreSQL 18 Data Validity Checking Functions</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-conditional.html#FUNCTIONS-CASE" rel="noopener">PostgreSQL 18 Conditional Expressions: CASE</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fpostgres-input-validity-staging-text%2F&text=PostgreSQL%20%E5%AF%BC%E5%85%A5%E6%95%B4%E6%95%B0%E5%89%8D%EF%BC%8C%E6%80%8E%E6%A0%B7%E5%8C%BA%E5%88%86%E6%A0%BC%E5%BC%8F%E9%94%99%E8%AF%AF%E5%92%8C%E8%B6%85%E8%8C%83%E5%9B%B4%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fpostgres-input-validity-staging-text%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E5%AF%BC%E5%85%A5%E6%95%B4%E6%95%B0%E5%89%8D%EF%BC%8C%E6%80%8E%E6%A0%B7%E5%8C%BA%E5%88%86%E6%A0%BC%E5%BC%8F%E9%94%99%E8%AF%AF%E5%92%8C%E8%B6%85%E8%8C%83%E5%9B%B4%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fpostgres-input-validity-staging-text%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">
+              <span>上一篇</span>
+              <strong>SQLite 延迟外键检查后，为什么 COMMIT 失败？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#四条文本会分到哪几类？">四条文本会分到哪几类？</a>
+          
+            <a class="toc-link toc-link--h2" href="#先把错误传给能修数据的人">先把错误传给能修数据的人</a>
+          
+            <a class="toc-link toc-link--h2" href="#暂存文本什么时候要保留原样？">暂存文本什么时候要保留原样？</a>
+          
+            <a class="toc-link toc-link--h2" href="#在-WHERE-里检查后再转换可行吗？">在 WHERE 里检查后再转换可行吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>208</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/">窗口排除当前行后，为什么还纳入同刻读数？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/postgres-jsonb-recordset-preserve-property-presence/">JSON 批量变成 SQL 表，为什么两种输入成了同一个 NULL？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/02/postgres-returning-old-new-row-delta/">PostgreSQL 一条 UPDATE 能同时返回旧价和新价吗？</a></h3>
+          <p>2026-12-02</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
