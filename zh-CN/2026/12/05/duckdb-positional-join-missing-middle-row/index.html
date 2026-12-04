@@ -1,0 +1,398 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 按行位置连接，少了中间一行会错配谁？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用一份缺行的费率文件对照 DuckDB 位置连接和按商品键连接，检查尾部 NULL 隐藏的错配。">
+  
+  
+    <meta name="keywords" content="DuckDB,POSITIONAL JOIN,文件对账,行顺序">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/05/duckdb-positional-join-missing-middle-row/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 按行位置连接，少了中间一行会错配谁？ | Midnight blog">
+    <meta property="og:description" content="用一份缺行的费率文件对照 DuckDB 位置连接和按商品键连接，检查尾部 NULL 隐藏的错配。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/","name":"DuckDB 按行位置连接，少了中间一行会错配谁？ | Midnight blog","description":"用一份缺行的费率文件对照 DuckDB 位置连接和按商品键连接，检查尾部 NULL 隐藏的错配。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/","headline":"DuckDB 按行位置连接，少了中间一行会错配谁？","description":"用一份缺行的费率文件对照 DuckDB 位置连接和按商品键连接，检查尾部 NULL 隐藏的错配。","inLanguage":"zh-CN","datePublished":"2026-12-04T19:15:01.000Z","dateModified":"2026-12-04T19:15:01.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/sql/query_syntax/from.html#positional-joins","https://duckdb.org/docs/1.5/sql/dialect/order_preservation.html"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 按行位置连接，少了中间一行会错配谁？","item":"https://www.zyweb.vip/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/" selected>zh-CN</option><option value="/en/2026/12/05/duckdb-positional-join-missing-middle-row/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/" selected>zh-CN</option><option value="/en/2026/12/05/duckdb-positional-join-missing-middle-row/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-04T19:15:01.000Z">2026-12-05</time>
+    </div>
+
+    <h1>DuckDB 按行位置连接，少了中间一行会错配谁？</h1>
+
+    
+      <p class="post-hero__summary">用一份缺行的费率文件对照 DuckDB 位置连接和按商品键连接，检查尾部 NULL 隐藏的错配。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-04T19:15:01.000Z">2026-12-05</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/05/duckdb-positional-join-missing-middle-row/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>位置连接会从缺口开始错配</li><li>输出行数相同也不证明匹配正确</li><li>如需用行号应在源完整时保存</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>两份数据来自同一个导出任务，一份记录商品，一份记录费率。原来第二个商品 B 的费率在费率文件中也占第二行。后来费率上游过滤掉 B，却继续把 C 留在文件里。DuckDB 的 <code>POSITIONAL JOIN</code> 会把余下的第二行配给 B，把 C 作为最后一行填成空值。最后一行的空值提示两个输入长短不同，真正缺的是中间那条。</p>
+<p>DuckDB 按两侧输入的可见顺序逐个配对。位置连接保留较长一侧超出的行，较短一侧没有对应位置时以 SQL 空值填充。它没有读到商品身份，所以也无法识别费率文件中原来的第二行已经消失。连接前应确认两份数据的行位置来自同一约定。这个约定比某个查询重复执行的输出碰巧一样更有说服力。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/query_syntax/from.html#positional-joins">DuckDB 1.5 的位置连接说明</a></p>
+<h2 id="B-少了费率，为什么-C-为空？"><a href="#B-少了费率，为什么-C-为空？" class="headerlink" title="B 少了费率，为什么 C 为空？"></a>B 少了费率，为什么 C 为空？</h2><p>编辑在 DuckDB 1.5.0 执行合成 SQL。订单顺序为 A、B、C。费率只剩十和三十，分别来自 A 和 C。位置连接结果是 A 十、B 三十、C 空。给费率保留商品标识，改用按商品左连接，结果变为 A 十、B 空、C 三十。两个结果都有三行和一个空值。仅核对数量或空值比例无法区分哪个匹配正确。</p>
+<pre><code class="sql">CREATE TABLE orders(item VARCHAR);
+INSERT INTO orders VALUES (&#39;A&#39;), (&#39;B&#39;), (&#39;C&#39;);
+CREATE TABLE rates(rate INTEGER);
+INSERT INTO rates VALUES (10), (30);
+
+SELECT item, rate
+FROM orders POSITIONAL JOIN rates
+ORDER BY item;
+
+WITH explicit_rates(item, rate) AS (VALUES (&#39;A&#39;, 10), (&#39;C&#39;, 30))
+SELECT o.item, r.rate
+FROM orders o LEFT JOIN explicit_rates r USING (item)
+ORDER BY item;
+</code></pre>
+<p>两个查询末尾的 <code>ORDER BY item</code> 让输出按商品展示。它放在连接之后，只改变展示顺序。若把错误的结果按金额或商品重排，三十仍挂在 B 上。测试应核对每条记录的另一侧取值。口径里需要确认有值的真实记录与无匹配的行怎么区分。对于费率源允许空值的场景，可另外带出右侧商品标识或签入的行定位键。右侧标识存在但费率空，代表来源中确实有这条记录。右侧标识和费率都空，则更像在结果中没有匹配。</p>
+<p>位置查找的好处出现在明确按顺序导出的数据。例如同一流水线一次遍历序列，把每条记录的标识和数据分别写到两个输出，并对缺值仍写占位。只要交付合同保证批次相同、位置可比较、无独立过滤，这种输入就有天然的对齐关系。若两份文件来自独立任务，每份都可能重试或拼接多个分区，即使总行数相同，行的位置也没有共同来源。可以要求上游提供同一份导出标识加上分区和原始行号，或干脆在两侧保存业务标识。</p>
+<h2 id="筛掉一行后给两份文件重新编号能修好吗？"><a href="#筛掉一行后给两份文件重新编号能修好吗？" class="headerlink" title="筛掉一行后给两份文件重新编号能修好吗？"></a>筛掉一行后给两份文件重新编号能修好吗？</h2><p>如果先独立过滤，再分别为当前行数编号，前面的缺口已经丢了。给这两条费率重新编号只能生成一和二。这个二对应费率文件中当前的第二行，不再代表原批次的第二条商品。需要行位置作为身份时，应在来源仍完整的时候保存它。DuckDB 文档说明，可为读取时已有顺序的输入生成 <code>row_number() OVER ()</code>，把受支持的原顺序变成列。先确定该读取路径有哪些顺序保证，再选是否用它。已经做过会重排的连接、抽样或分组后，再给结果加序号无法恢复原顺序。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/dialect/order_preservation.html">DuckDB 1.5 行顺序说明</a> 记录连接展开前的原始位置，可参考 <a href="/zh-CN/2026/12/02/duckdb-ordinality-before-many-to-many-join/">DuckDB 的 WITH ORDINALITY 与扩行</a>。</p>
+<p>独立排序也有相似问题。比如两边都按照日期排列，但同一天可以有几百条记录。一边次序按录入时间，另一边按编号。只为日期加排序仍然没有规定同日期记录怎么排列。若来源能给双方共享的唯一排序键，直接按键对账更容易暴露缺行与重复。若约定只能做位置对齐，至少需要明确的并列次序，保证出现同样的日期时两侧仍能排到对应位置。</p>
+<h2 id="分区重跑后还属于同一组吗？"><a href="#分区重跑后还属于同一组吗？" class="headerlink" title="分区重跑后还属于同一组吗？"></a>分区重跑后还属于同一组吗？</h2><p>即使数据源承诺一次导出里的行序稳定，文件同步程序还要保证取到了同一版本。假设每天分别传商品和费率，第二天只重跑费率文件。按目录中最后修改时间各取一份，很容易把昨日商品和今日费率放在一起。计划里应先为每一批声明可核对的导出标识，只有两侧都完整达到约定状态才接收。对文件级重跑，可先检查分区列表和版本是否一一对应，再组织行匹配。这样失败能落到缺的是哪个批次或分区。</p>
+<p>还要核对费率更新是否要求多版本并存。如果同一商品未来可能有多条按生效日期区分的费率，商品标识单独用于连接也不足以决定该拿哪一条。先明确对账用的生效区间、数据地区与业务粒度，再选择稳定的复合键或按时间查找。一个好的验收夹具可以让商品跨过生效日，即使两份文件长度碰巧相同，也能查到日期前后取得的不是同一条费率。</p>
+<h2 id="验收不用等生产发现错配"><a href="#验收不用等生产发现错配" class="headerlink" title="验收不用等生产发现错配"></a>验收不用等生产发现错配</h2><p>可以让导出测试制造三种小输入：中间删除一条、两条调序但仍保持等长、较短一侧恰好末尾缺行。第三项检验空值从哪开始，第一项检验首个错误匹配能否被发现，第二项检验只看总数是否漏报。若有显式身份，还需要独立测试每一侧的重复键，否则左连接可能为同一商品返回多条记录。必要时在交换前写出分区清单和各个范围的行数，配合一组已知能追溯的样本做比对。</p>
+<p>最后保留回查路径。对缺费率的商品 B，如果结果只写三十而没有费率文件来源和原位置，事后难以确认它最初来自 C。对账输出保留批次、来源键或行定位号，并只给有权限的操作方访问。即使上线初期仍要支持位置输入，能一路把异常金额追回到源记录，也会让迁移到稳定键时更容易同时验证正确性和覆盖率。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/query_syntax/from.html#positional-joins" rel="noopener">DuckDB 1.5 FROM and JOIN Clauses: Positional Joins</a></li><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/dialect/order_preservation.html" rel="noopener">DuckDB 1.5 Order Preservation</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fduckdb-positional-join-missing-middle-row%2F&text=DuckDB%20%E6%8C%89%E8%A1%8C%E4%BD%8D%E7%BD%AE%E8%BF%9E%E6%8E%A5%EF%BC%8C%E5%B0%91%E4%BA%86%E4%B8%AD%E9%97%B4%E4%B8%80%E8%A1%8C%E4%BC%9A%E9%94%99%E9%85%8D%E8%B0%81%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fduckdb-positional-join-missing-middle-row%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E6%8C%89%E8%A1%8C%E4%BD%8D%E7%BD%AE%E8%BF%9E%E6%8E%A5%EF%BC%8C%E5%B0%91%E4%BA%86%E4%B8%AD%E9%97%B4%E4%B8%80%E8%A1%8C%E4%BC%9A%E9%94%99%E9%85%8D%E8%B0%81%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fduckdb-positional-join-missing-middle-row%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/05/redis-hscan-novalues-response-shape/">
+              <span>上一篇</span>
+              <strong>Redis HSCAN 加 NOVALUES 后，为什么解码器少了一些字段？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#B-少了费率，为什么-C-为空？">B 少了费率，为什么 C 为空？</a>
+          
+            <a class="toc-link toc-link--h2" href="#筛掉一行后给两份文件重新编号能修好吗？">筛掉一行后给两份文件重新编号能修好吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#分区重跑后还属于同一组吗？">分区重跑后还属于同一组吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#验收不用等生产发现错配">验收不用等生产发现错配</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>208</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/duckdb-unpivot-include-nulls-expected-rows/">DuckDB UNPIVOT 后少的月份去哪了？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/duckdb-group-by-all-report-grain/">DuckDB GROUP BY ALL 多选一列，日报为什么多了几行？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/02/duckdb-ordinality-before-many-to-many-join/">DuckDB 连接后行数变了，怎样找回输入位置？</a></h3>
+          <p>2026-12-02</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
