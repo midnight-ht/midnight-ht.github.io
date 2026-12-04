@@ -1,0 +1,430 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Collector 开了持久队列，遥测数据就不会丢了吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="拆开文件队列、重试时限和下游确认，用合成 Span 设计三组验收场景。">
+  
+  
+    <meta name="keywords" content="OpenTelemetry,Operations,Collector,sending_queue,file_storage">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/05/otel-collector-queue-retry-persistence/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Collector 开了持久队列，遥测数据就不会丢了吗？ | Midnight blog">
+    <meta property="og:description" content="拆开文件队列、重试时限和下游确认，用合成 Span 设计三组验收场景。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/","name":"Collector 开了持久队列，遥测数据就不会丢了吗？ | Midnight blog","description":"拆开文件队列、重试时限和下游确认，用合成 Span 设计三组验收场景。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/","headline":"Collector 开了持久队列，遥测数据就不会丢了吗？","description":"拆开文件队列、重试时限和下游确认，用合成 Span 设计三组验收场景。","inLanguage":"zh-CN","datePublished":"2026-12-04T19:24:02.000Z","dateModified":"2026-12-04T19:24:02.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://opentelemetry.io/docs/collector/resiliency/","https://github.com/open-telemetry/opentelemetry-collector/blob/v0.141.0/exporter/exporterhelper/README.md","https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.141.0/extension/storage/filestorage/README.md"],"keywords":"OpenTelemetry, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Collector 开了持久队列，遥测数据就不会丢了吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/" selected>zh-CN</option><option value="/en/2026/12/05/otel-collector-queue-retry-persistence/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/" selected>zh-CN</option><option value="/en/2026/12/05/otel-collector-queue-retry-persistence/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--opentelemetry">OpenTelemetry</span>
+      <time datetime="2026-12-04T19:24:02.000Z">2026-12-05</time>
+    </div>
+
+    <h1>Collector 开了持久队列，遥测数据就不会丢了吗？</h1>
+
+    
+      <p class="post-hero__summary">拆开文件队列、重试时限和下游确认，用合成 Span 设计三组验收场景。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-04T19:24:02.000Z">2026-12-05</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/05/otel-collector-queue-retry-persistence/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/05/otel-collector-queue-retry-persistence/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>持久队列覆盖已成功排入且存储保留的数据</li><li>满队列与重试耗尽分别验收</li><li>通过下游标识和次数对账</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Collector 的下游停收时，导出队列可以暂存等待发送的数据。如果这时进程重启，已经进入持久队列的数据有机会在启动后继续发送。它只保护流水线的一段。队列满了，新请求可能根本进不来；遇到不可重试错误或耗尽重试时间，已入队的请求仍可能被丢弃。排查缺数据时，先分清丢在入队前、队列里，还是下游接收以后。<a target="_blank" rel="noopener" href="https://opentelemetry.io/docs/collector/resiliency/">OpenTelemetry Collector 的弹性说明</a></p>
+<h2 id="接好文件存储和导出器"><a href="#接好文件存储和导出器" class="headerlink" title="接好文件存储和导出器"></a>接好文件存储和导出器</h2><p>先声明 <code>file_storage</code> 实例，再在服务中启用它，最后让导出器的 <code>sending_queue.storage</code> 指向这个实例。写入目录要在重启后仍可用，并允许 Collector 读写。示例用两个回环地址，分别给本地发数端和本地接收端。以请求作为队列计量单位，容量设为四十，发送设有单次超时和一段有限的重试时间。编辑用隔离的 Collector Contrib v0.141.0 容器通过了配置校验。这里只验证配置能被发行版接受，下面的数据流演练与故障注入尚未执行。<a target="_blank" rel="noopener" href="https://github.com/open-telemetry/opentelemetry-collector/blob/v0.141.0/exporter/exporterhelper/README.md">导出器参数</a> <a target="_blank" rel="noopener" href="https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.141.0/extension/storage/filestorage/README.md">文件存储扩展</a></p>
+<pre><code class="yaml">extensions:
+  file_storage:
+    directory: /tmp/otel-queue
+    create_directory: true
+
+receivers:
+  otlp/local:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+
+exporters:
+  otlphttp/sink:
+    endpoint: http://127.0.0.1:14318
+    timeout: 2s
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      sizer: requests
+      queue_size: 40
+      num_consumers: 1
+      block_on_overflow: false
+      wait_for_result: false
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 3s
+      max_elapsed_time: 25s
+
+service:
+  extensions: [file_storage]
+  pipelines:
+    traces:
+      receivers: [otlp/local]
+      exporters: [otlphttp/sink]
+</code></pre>
+<p>示例没有配置处理器层的批处理。真实流水线的处理器可能收到输入后等到满足条件，才把它交给导出器。Collector 此时停止，数据还没进入文件队列，重用原卷也无法从队列恢复。应用 SDK 的待发送缓冲又是上一跳的问题，参见 <a href="/zh-CN/2026/10/16/otel-batch-shutdown-export/">Span 结束后，进程退出前要不要刷缓冲</a>。做一张简单的流水线清单，标出每一跳是谁先收到、谁知道它成功入队、谁负责重新发送，排查就不会把 SDK 缓冲误认成 Collector 队列。</p>
+<h2 id="用二十条样本区分三种失败"><a href="#用二十条样本区分三种失败" class="headerlink" title="用二十条样本区分三种失败"></a>用二十条样本区分三种失败</h2><p>给二十个合成 Span 各写一个稳定标识，每种故障使用独立的演练批次。让每个测试请求只放一个 Span，方便把输入数与请求容量对应。由下游分别记录接收标识与出现次数。留好发送端收到的状态，恢复后才能用两端记录对账。</p>
+<p>第一组先让接收端返回可重试错误，等请求排入队列，再恢复接收端。核对已入队的标识和最终接收清单，并记录失败后的尝试。第二组在确认有积压后重启 Collector，挂回原存储，再恢复下游。另做一次空卷对照，使用独立目录，不覆盖原夹具。空卷启动后的零值，只能说明新实例没有读到之前的积压。重启、停止下游、恢复三件事应分别标记时间，避免下游先恢复，留下看似在新实例里送出的旧数据。</p>
+<p>第三组独立验证容量和重试。下调队列容量，保持发送节奏，让带标识请求在队列用尽后抵达。配置里的 <code>block_on_overflow</code> 关闭，要查发送端收到了哪些拒绝，以及有没有重新发送。随后恢复宽裕容量但缩短重试时限，查看已经排入的请求是否在开始尝试后耗尽预算。 <code>max_elapsed_time</code> 是导出批次尝试发送的时间预算，不能按它统一计算每条记录从入队开始的保留时间。需要给接收端返回一种明确可重试的错误，才能确保测试真正走到时间限制。<a target="_blank" rel="noopener" href="https://github.com/open-telemetry/opentelemetry-collector/blob/v0.141.0/exporter/exporterhelper/README.md">导出器重试及容量设置</a></p>
+<p>如果要估算生产容量，先确认请求到底能包含多少输入。同样二十个 Span 可能分成二十次请求，也可能上一跳已经把它们装进一个批次；队列的计量单位决定要记录哪种数量。即使一次压测顺利恢复，也要考虑下游恢复后仍在接收新数据，积压消化取决于出队速率是否高于平时的到达速率。先估算解除限流后需要多久才能低于告警阈值，再挑能代表日常高峰的流量做独立演练。本文的四十个请求只是为了安排对照，并非线上容量起点。</p>
+<h2 id="持久目录换了，还能恢复吗？"><a href="#持久目录换了，还能恢复吗？" class="headerlink" title="持久目录换了，还能恢复吗？"></a>持久目录换了，还能恢复吗？</h2><p>相同的路径字符串并不足以证明它连的是同一个卷。容器重新创建后，路径可能指向新的空目录。组件的名称也参与文件存储的标识。迁移前核对替换进程看到的实际卷、导出器实例名和写入权限，再验证旧积压是否出现。如果只有一个副本保有旧队列，给其它副本增加容量不会让它们接管这些记录。需要跨主机接管时，先核对卷能否转移，队列实例如何匹配。若当前存储的故障域不能满足要求，可以让这段数据经过能独立恢复的交接系统，再按保存时间和写入确认去验收。<a target="_blank" rel="noopener" href="https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.141.0/extension/storage/filestorage/README.md">文件存储的目录及命名规则</a></p>
+<h2 id="发送端收到成功应答，能马上作何判断？"><a href="#发送端收到成功应答，能马上作何判断？" class="headerlink" title="发送端收到成功应答，能马上作何判断？"></a>发送端收到成功应答，能马上作何判断？</h2><p>示例中的 <code>wait_for_result</code> 关闭，导出器的队列提交不会等待后端发送处理完成。收到上游请求成功的状态时，可以记录是哪一跳回复给它，但需要另外观察下游状态。这也解释了为什么要把接收端作成能按标识查询的夹具。如果只数发送端的成功应答，第二组重启之后根本无法判断哪些数据被补送了。改用另一种等待方式时，也要再核对超时、请求重送与处理器是否会提前交接数据。上游等待更久可能改变应用可见的延迟，不能仅靠拉长等待判断记录最后已经写入。<a target="_blank" rel="noopener" href="https://github.com/open-telemetry/opentelemetry-collector/blob/v0.141.0/exporter/exporterhelper/README.md">导出器等待处理设置</a></p>
+<h2 id="队列归零，能证明没有重复吗？"><a href="#队列归零，能证明没有重复吗？" class="headerlink" title="队列归零，能证明没有重复吗？"></a>队列归零，能证明没有重复吗？</h2><p>正常送达、达到重试限额后清除、以及从一个没有旧文件的实例重新开始，都可能显示为零。如果下游已经接收请求，却在回复到达 Collector 前断开，重试可能再次送出同一条。核对恢复时，把接收端的唯一标识集合与发送端清单对照，再看各标识的出现次数。若落地系统会合并重复，可以在合并之前单独记录收包数。否则最终只保留一条，看不出此前有没有重复送达。</p>
+<p>监控可以按导出器记录队列大小与容量、入队或发送失败、后端接收与缺失。队列指标能定位哪一段卡住，接收端记录能证明哪些条目真正到达，写入确认则需要最终系统自身提供。队列恢复成功和业务数据完整这两个结论，应分别绑定到能够复查的证据。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://opentelemetry.io/docs/collector/resiliency/" rel="noopener">OpenTelemetry Collector Resiliency — queues, persistence and data loss</a></li><li><a target="_blank" href="https://github.com/open-telemetry/opentelemetry-collector/blob/v0.141.0/exporter/exporterhelper/README.md" rel="noopener">OpenTelemetry Collector v0.141.0 Exporter Helper README</a></li><li><a target="_blank" href="https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.141.0/extension/storage/filestorage/README.md" rel="noopener">OpenTelemetry Collector Contrib v0.141.0 File Storage Extension README</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--opentelemetry" href="/zh-CN/tags/OpenTelemetry/">OpenTelemetry</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fotel-collector-queue-retry-persistence%2F&text=Collector%20%E5%BC%80%E4%BA%86%E6%8C%81%E4%B9%85%E9%98%9F%E5%88%97%EF%BC%8C%E9%81%A5%E6%B5%8B%E6%95%B0%E6%8D%AE%E5%B0%B1%E4%B8%8D%E4%BC%9A%E4%B8%A2%E4%BA%86%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fotel-collector-queue-retry-persistence%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Collector%20%E5%BC%80%E4%BA%86%E6%8C%81%E4%B9%85%E9%98%9F%E5%88%97%EF%BC%8C%E9%81%A5%E6%B5%8B%E6%95%B0%E6%8D%AE%E5%B0%B1%E4%B8%8D%E4%BC%9A%E4%B8%A2%E4%BA%86%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fotel-collector-queue-retry-persistence%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/05/prometheus-write-relabel-external-label-stage/">
+              <span>上一篇</span>
+              <strong>本地有指标，远端为什么被 write_relabel 丢掉了？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/05/dom-innertext-rendering-fallback/">
+              <span>下一篇</span>
+              <strong>隐藏元素的 innerText 为什么仍然读得到文字？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#接好文件存储和导出器">接好文件存储和导出器</a>
+          
+            <a class="toc-link toc-link--h2" href="#用二十条样本区分三种失败">用二十条样本区分三种失败</a>
+          
+            <a class="toc-link toc-link--h2" href="#持久目录换了，还能恢复吗？">持久目录换了，还能恢复吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#发送端收到成功应答，能马上作何判断？">发送端收到成功应答，能马上作何判断？</a>
+          
+            <a class="toc-link toc-link--h2" href="#队列归零，能证明没有重复吗？">队列归零，能证明没有重复吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>211</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/prometheus-write-relabel-external-label-stage/">本地有指标，远端为什么被 write_relabel 丢掉了？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/">journalctl 的 sync 和 flush，都叫刷新就能互换吗？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/nginx-request-buffering-upstream-handoff/">客户端还在上传，上游为什么迟迟收不到正文？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
