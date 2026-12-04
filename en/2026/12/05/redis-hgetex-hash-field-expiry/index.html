@@ -1,0 +1,399 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Why can reading a Redis hash field with HGETEX extend its lifetime? | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Use Redis 8 to observe field TTL changes, PERSIST and a separate key deadline, then decide which reads should extend expiration.">
+  
+  
+    <meta name="keywords" content="Redis,HGETEX,HPTTL,字段过期">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Why can reading a Redis hash field with HGETEX extend its lifetime? | Midnight blog">
+    <meta property="og:description" content="Use Redis 8 to observe field TTL changes, PERSIST and a separate key deadline, then decide which reads should extend expiration.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/#webpage","url":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/","name":"Why can reading a Redis hash field with HGETEX extend its lifetime? | Midnight blog","description":"Use Redis 8 to observe field TTL changes, PERSIST and a separate key deadline, then decide which reads should extend expiration.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/","headline":"Why can reading a Redis hash field with HGETEX extend its lifetime?","description":"Use Redis 8 to observe field TTL changes, PERSIST and a separate key deadline, then decide which reads should extend expiration.","inLanguage":"en","datePublished":"2026-12-04T19:18:14.000Z","dateModified":"2026-12-04T19:18:14.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://redis.io/docs/latest/commands/hgetex/","https://redis.io/docs/latest/commands/hpttl/","https://redis.io/docs/latest/commands/pttl/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"Why can reading a Redis hash field with HGETEX extend its lifetime?","item":"https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">zh-CN</option><option value="/en/2026/12/05/redis-hgetex-hash-field-expiry/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">zh-CN</option><option value="/en/2026/12/05/redis-hgetex-hash-field-expiry/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-04T19:18:14.000Z">2026-12-05</time>
+    </div>
+
+    <h1>Why can reading a Redis hash field with HGETEX extend its lifetime?</h1>
+
+    
+      <p class="post-hero__summary">Use Redis 8 to observe field TTL changes, PERSIST and a separate key deadline, then decide which reads should extend expiration.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-04T19:18:14.000Z">2026-12-05</time> · Estimated read 12 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/05/redis-hgetex-hash-field-expiry/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>HGETEX can read and change a field TTL</li><li>The key has a separate TTL</li><li>Use a read-only path when extension is unintended</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>A preview service keeps two cards in a Redis hash. When a user opens one, it should remain available for another five minutes. A background health check should observe it without extending its life. If both paths call <code>HGETEX</code> with a relative expiration, each access sets a new lifetime on the requested field. The caller gets a value back, but the command has also changed when it will expire.</p>
+<p>Redis 8.0 introduced <code>HGETEX</code> to return one or more hash fields and optionally set their expiration. Use <code>PX</code> for relative milliseconds or <code>PXAT</code> for an absolute millisecond timestamp. <code>PERSIST</code> removes expiration on the requested fields. The command reference classifies it as a write command. Use a read-only operation when all the caller needs is a value. <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/hgetex/">Redis HGETEX command</a></p>
+<h2 id="How-do-you-distinguish-field-and-key-deadlines"><a href="#How-do-you-distinguish-field-and-key-deadlines" class="headerlink" title="How do you distinguish field and key deadlines?"></a>How do you distinguish field and key deadlines?</h2><p>The editorial check used this synthetic fixture on isolated Redis 8.0.6. It set about two minutes on the hash, then read the card and set about five minutes on that field. The second requested field did not exist, so its result was null. The card field TTL was around 300,000 milliseconds. The note returned minus one and the absent field returned minus two. Here minus one means a field exists without its own expiration. Minus two denotes the missing field. The key itself had about 120,000 milliseconds left, so it was scheduled to disappear sooner. <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/hpttl/">HPTTL for a field</a> <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/pttl/">PTTL for a key</a></p>
+<pre><code class="sh">redis-cli --json HSET demo:preview card ready note brief
+redis-cli --json PEXPIRE demo:preview 120000
+redis-cli --json HGETEX demo:preview PX 300000 FIELDS 2 card absent
+redis-cli --json HPTTL demo:preview FIELDS 3 card note absent
+redis-cli --json PTTL demo:preview
+redis-cli --json HGETEX demo:preview FIELDS 1 card
+redis-cli --json HPTTL demo:preview FIELDS 1 card
+redis-cli --json HGETEX demo:preview PERSIST FIELDS 1 card
+redis-cli --json HPTTL demo:preview FIELDS 1 card
+redis-cli --json PTTL demo:preview
+</code></pre>
+<p>Reading again with no expiration option let the card TTL continue to count down in this fixture. Reading it with <code>PERSIST</code> changed its field-level TTL to minus one. The key&#39;s countdown continued. Removing a field&#39;s own expiration cannot keep it around after its containing key expires. When a record disappears unexpectedly, inspect both values. For effects on the entire key, see <a href="/en/2026/11/05/redis-set-expire-ttl-replacement/">Redis SET and expiration replacement</a>.</p>
+<p>The fixture&#39;s durations verify magnitude and changes. Commands take time to run, so avoid asserting an observed TTL equals the setting exactly. Choose a generous tolerance, verify both ranges and assert the sentinel values for persistent and absent fields. To verify actual removal, add a separate short-duration fixture and observe when Redis reports the missing field or key. That checks a separate path from the immediate reply assertions above.</p>
+<h2 id="Which-requests-should-extend-the-lifetime"><a href="#Which-requests-should-extend-the-lifetime" class="headerlink" title="Which requests should extend the lifetime?"></a>Which requests should extend the lifetime?</h2><p>For sliding expiration, decide what qualifies as activity. Opening a preview may count as use. Health checks and bulk inventory generally need only the current state. Give a plain read and a read-with-extension distinct application operations and time-based assertions. Otherwise a shared method can let health checks keep previews alive even when users never open them. Monitoring can count extension operations without reissuing a write to verify them.</p>
+<p>Relative deadlines also interact with retries. A command may have run before the client failed to receive its response. Retrying the same <code>PX</code> later computes a new duration from that time. If the deadline comes from initial authorization or a fixed cutoff, compute it once and reuse the same absolute timestamp. An absolute deadline changes time calculation. It does not bind the field read to an earlier business version. If field replacement matters, test a disappeared or changed field and use a stable identity or version check on the write path.</p>
+<p>Test expiration alongside the cache-miss rebuild policy. If a card expires, the application may regenerate it and write it back. A miss establishes only that Redis did not return the card at that point. When requests rebuild simultaneously, decide whether to share the result, allow a later rebuild to overwrite an earlier one, and treat rebuilding as a new lifetime. Where resource versions exist, check the version before replacement and decide when to discard an old format. Separate fixtures for first access, repeated access and a rebuild after a miss keep successful reads distinct from successful extension.</p>
+<p>A missing record can also be rebuilt before a human gets to inspect it. A later TTL lookup that returns a positive result cannot prove the previous field had not expired. Record the observed cache version, whether the result came from a rebuild, and the measurement time. That helps distinguish expiration, key replacement and one request extending another version. Use an identifier suitable for reconciliation without logging card contents.</p>
+<h2 id="What-does-read-routing-do-here"><a href="#What-does-read-routing-do-here" class="headerlink" title="What does read routing do here?"></a>What does read routing do here?</h2><p>A Redis proxy may route reads to replicas and writes to a primary. <code>HGETEX</code> carries write semantics, so do not infer its routing from the word GET. Plan for the documented command attributes even if a particular call omits expiration options. Plain value reads can follow the existing read policy, with its replica visibility limits. Check server version and routing with the actual execution identity. A fallback for older environments needs to preserve the intended expiration contract rather than silently drop the extension.</p>
+<p>Finally, revisit the product&#39;s lifetime promise. Suppose the preview lasts five minutes after use up to an hour after creation. Sliding field expiration can express the first rule. Whether the hash key can express the other depends on what shares that key. If it stores previews for several users, the whole-key deadline affects them together. Group records that truly share a lifecycle and check both levels against that contract.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/hgetex/" rel="noopener">Redis HGETEX since Redis 8.0</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/hpttl/" rel="noopener">Redis HPTTL since Redis 7.4</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/pttl/" rel="noopener">Redis PTTL key TTL</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--redis" href="/en/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F05%2Fredis-hgetex-hash-field-expiry%2F&text=Why%20can%20reading%20a%20Redis%20hash%20field%20with%20HGETEX%20extend%20its%20lifetime%3F" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F05%2Fredis-hgetex-hash-field-expiry%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Why%20can%20reading%20a%20Redis%20hash%20field%20with%20HGETEX%20extend%20its%20lifetime%3F&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F05%2Fredis-hgetex-hash-field-expiry%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/05/duckdb-positional-join-missing-middle-row/">
+              <span>Previous Post</span>
+              <strong>Which rows get mismatched when a DuckDB positional join loses a middle row?</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/05/aria-hidden-false-ancestor-boundary/">
+              <span>Next Post</span>
+              <strong>Why aria-hidden=false cannot restore content beneath a hidden ancestor</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#How-do-you-distinguish-field-and-key-deadlines">How do you distinguish field and key deadlines?</a>
+          
+            <a class="toc-link toc-link--h2" href="#Which-requests-should-extend-the-lifetime">Which requests should extend the lifetime?</a>
+          
+            <a class="toc-link toc-link--h2" href="#What-does-read-routing-do-here">What does read routing do here?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>209</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>122</b></a>
+          
+            <a class="series-row" href="/en/tags/Quality/"><span>Quality</span><b>91</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/05/redis-hscan-novalues-response-shape/">Why can Redis HSCAN NOVALUES make a decoder drop fields?</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/04/redis-zrange-bylex-same-score-invariant/">Why a Redis BYLEX index cannot share popularity scores</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/03/redis-geosearch-count-any-nearest-contract/">Does Redis GEOSEARCH with ANY still return the nearest places?</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

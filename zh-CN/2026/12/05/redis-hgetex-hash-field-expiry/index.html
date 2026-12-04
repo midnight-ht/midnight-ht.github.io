@@ -1,0 +1,399 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis HGETEX 读取字段时，为什么会让缓存续期？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 Redis 8 实测 HGETEX 的续期、PERSIST 与整键过期，区分读值与读值并更新寿命。">
+  
+  
+    <meta name="keywords" content="Redis,HGETEX,HPTTL,字段过期">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/05/redis-hgetex-hash-field-expiry/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis HGETEX 读取字段时，为什么会让缓存续期？ | Midnight blog">
+    <meta property="og:description" content="用 Redis 8 实测 HGETEX 的续期、PERSIST 与整键过期，区分读值与读值并更新寿命。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/","name":"Redis HGETEX 读取字段时，为什么会让缓存续期？ | Midnight blog","description":"用 Redis 8 实测 HGETEX 的续期、PERSIST 与整键过期，区分读值与读值并更新寿命。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/","headline":"Redis HGETEX 读取字段时，为什么会让缓存续期？","description":"用 Redis 8 实测 HGETEX 的续期、PERSIST 与整键过期，区分读值与读值并更新寿命。","inLanguage":"zh-CN","datePublished":"2026-12-04T19:18:14.000Z","dateModified":"2026-12-04T19:18:14.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/hgetex/","https://redis.io/docs/latest/commands/hpttl/","https://redis.io/docs/latest/commands/pttl/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis HGETEX 读取字段时，为什么会让缓存续期？","item":"https://www.zyweb.vip/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/" selected>zh-CN</option><option value="/en/2026/12/05/redis-hgetex-hash-field-expiry/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/" selected>zh-CN</option><option value="/en/2026/12/05/redis-hgetex-hash-field-expiry/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-04T19:18:14.000Z">2026-12-05</time>
+    </div>
+
+    <h1>Redis HGETEX 读取字段时，为什么会让缓存续期？</h1>
+
+    
+      <p class="post-hero__summary">用 Redis 8 实测 HGETEX 的续期、PERSIST 与整键过期，区分读值与读值并更新寿命。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-04T19:18:14.000Z">2026-12-05</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/05/redis-hgetex-hash-field-expiry/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>HGETEX 可读取并更新字段 TTL</li><li>字段和键各自有过期时间</li><li>区分有副作用和无副作用的读取</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>预览服务把会话里的两张卡片放进一个 Redis 哈希。点开预览正文时，希望接着保留这张卡五分钟；后台只核对它是否存在，不希望每次探测都让它多活五分钟。两边如果都调用带相对过期时间的 <code>HGETEX</code>，每次访问会重新为指定字段设定寿命。即使业务只看到读命令返回的值，调用已经改变了下次过期的时间。</p>
+<p><code>HGETEX</code> 从 Redis 8.0 提供，读取一个或多个哈希字段，并可为它们设定过期。在命令中使用 <code>PX</code> 指定相对毫秒，或用 <code>PXAT</code> 传入绝对毫秒时间戳。使用 <code>PERSIST</code> 会移除指定字段的过期时间。这个命令在官方参考中归类为写命令。确实只需要读取字段时可使用普通的读取命令，避免依赖应用约定来阻止续期。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/hgetex/">Redis HGETEX 命令</a></p>
+<h2 id="如何看清字段与整键的两个期限？"><a href="#如何看清字段与整键的两个期限？" class="headerlink" title="如何看清字段与整键的两个期限？"></a>如何看清字段与整键的两个期限？</h2><p>下面的合成例子由编辑在隔离 Redis 8.0.6 中执行。它先给整个哈希设置约两分钟，再读取指定卡片并给卡片字段设置约五分钟。由于另一个请求的字段不存在，响应第二项为空。随后读取字段剩余毫秒，卡片约为三十万，便签为负一，缺字段为负二。这里负一说明字段存在且没有设置单独过期，负二说明缺字段。同期读取整键是约十二万毫秒。它依然比卡片字段更早到期。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/hpttl/">Redis HPTTL 字段剩余时间</a> <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/pttl/">Redis PTTL 键剩余时间</a></p>
+<pre><code class="sh">redis-cli --json HSET demo:preview card ready note brief
+redis-cli --json PEXPIRE demo:preview 120000
+redis-cli --json HGETEX demo:preview PX 300000 FIELDS 2 card absent
+redis-cli --json HPTTL demo:preview FIELDS 3 card note absent
+redis-cli --json PTTL demo:preview
+redis-cli --json HGETEX demo:preview FIELDS 1 card
+redis-cli --json HPTTL demo:preview FIELDS 1 card
+redis-cli --json HGETEX demo:preview PERSIST FIELDS 1 card
+redis-cli --json HPTTL demo:preview FIELDS 1 card
+redis-cli --json PTTL demo:preview
+</code></pre>
+<p>不传过期选项再读一次，在这个夹具里看到卡片字段的期限继续下降。随后用 <code>PERSIST</code> 读取同一字段，卡片的字段期限变成负一，整键仍在倒计时。字段设成无过期，并不能让它在包含它的哈希键过期后继续存在。任务要排查为何记录提早消失时，应同时核对键与字段，不要只看字段还有几分钟。关于整键的过期替换，参见 <a href="/zh-CN/2026/11/05/redis-set-expire-ttl-replacement/">Redis SET 和 EXPIRE 的整键期限</a>。</p>
+<p>这个试验的计时数值只适合检查量级和变化方式。多个命令顺序执行，剩余时间本来会减少。测试不应要求刚读到的值恰好等于设置的毫秒，而应选择足够大的时间窗、验证字段与键的倒计时在预期区间、验证持久状态与缺字段的哨兵值。若要验收真正的先后删除，可以在单独夹具设置较短的期限，并等待 Redis 返回字段或键已不存在。该等待测试与上面检测即时返回值的测试是不同路径。</p>
+<h2 id="哪些请求应该推动过期时间？"><a href="#哪些请求应该推动过期时间？" class="headerlink" title="哪些请求应该推动过期时间？"></a>哪些请求应该推动过期时间？</h2><p>按访问延长时，先确定什么算一次业务访问。打开预览页面可以算作使用，监控探针和管理后台的批量巡检通常只关心状态。把“读值”和“读值并续期”变成业务中的两个操作，并分别给它们做测时断言。否则框架里一个复用的读取方法，可能让没有用户实际打开的预览在巡检间隔内一直续期。监控可以统计续期操作，不必重放同样的写路径来确认命令是否成功。</p>
+<p>相对过期还会受到重试的影响。第一次命令可能已经处理，但客户端没收到响应。稍后再发送同一条带 <code>PX</code> 的命令，寿命按重试时刻重新计算。若业务期限来自第一次授权或某个固定截止时间，可以提前计算目标时间戳并使用相同的绝对期限。这样重试不需要重新加五分钟。但要单独测试命令执行前字段已变或消失的情形。绝对期限只规定时间的计算方式，不会把读到的字段绑定为之前那个业务版本。用稳定的标识或者在写路径核对版本，才能判断这次读针对哪个生命周期。</p>
+<p>续期规则最好和缓存未命中时的重建规则一起验收。假设一张卡已经过期，应用会回源重新生成并写入。读取失败只说明 Redis 当下没有这张卡。多个请求同时回源时，是否共用重建结果、是否允许后完成的覆盖前一份、重建的时间算创建还是算沿用，都需要业务规定。如果存有资源版本，可以在替换前核对版本，并为旧格式数据约定何时直接丢弃。把首次读取、重复读取和缺字段重建写成不同的测试，不会把回源请求错误算成续期命令成功。</p>
+<p>出现数据提前消失时还有一个排查陷阱。第一次看见缺字段之后，程序可能马上重建它。如果值班人员稍后只执行一次 TTL 查询，看见新的正数，并不能证明旧字段没过期。记录一次查询对应的缓存版本、返回值是否来自重建和采样时刻，才有机会区分是正常到期、整键被替换，还是请求在另一个版本上改了时钟。日志用可对账的标识即可，不需要输出卡片的实际内容。</p>
+<h2 id="读写分离时，为什么还要看路由？"><a href="#读写分离时，为什么还要看路由？" class="headerlink" title="读写分离时，为什么还要看路由？"></a>读写分离时，为什么还要看路由？</h2><p>运行代理常按命令属性将读取发到副本，把写入发到主节点。由于 <code>HGETEX</code> 具备写属性，不能通过命令名里的 GET 判断连接池可用性，即使这次未传时间选项也应按服务器给出的命令属性规划。反过来，只是查询字段的任务可以走现有读取策略，但要明白副本返回的值可能对应较旧状态。上线时按实际路由和执行身份检查版本兼容，以及是否能够到达允许的写入节点。不同环境如果服务器支持程度不同，应在兼容测试里选择明确的替代路径，不能静默删掉续期语义。</p>
+<p>最后，再算一次产品承诺的最大寿命。假设用户要求每次操作后保留五分钟，但从创建起最多保留一小时。字段相对期限能表达前一条，整键的期限能否表达后一条，取决于哈希是不是仅属于该会话。若几位用户共享一个哈希，尝试用整键期限控制其中一人的缓存可以同时影响其他人。将数据按真正共享的生命周期装入同一个键，再选择字段期限和整键期限，验收时就知道应核对哪个时钟。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/hgetex/" rel="noopener">Redis HGETEX since Redis 8.0</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/hpttl/" rel="noopener">Redis HPTTL since Redis 7.4</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/pttl/" rel="noopener">Redis PTTL key TTL</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fredis-hgetex-hash-field-expiry%2F&text=Redis%20HGETEX%20%E8%AF%BB%E5%8F%96%E5%AD%97%E6%AE%B5%E6%97%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E8%AE%A9%E7%BC%93%E5%AD%98%E7%BB%AD%E6%9C%9F%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fredis-hgetex-hash-field-expiry%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20HGETEX%20%E8%AF%BB%E5%8F%96%E5%AD%97%E6%AE%B5%E6%97%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E8%AE%A9%E7%BC%93%E5%AD%98%E7%BB%AD%E6%9C%9F%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fredis-hgetex-hash-field-expiry%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/">
+              <span>上一篇</span>
+              <strong>DuckDB 按行位置连接，少了中间一行会错配谁？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/05/aria-hidden-false-ancestor-boundary/">
+              <span>下一篇</span>
+              <strong>子元素写了 aria-hidden=false，为什么仍没有重新暴露？</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#如何看清字段与整键的两个期限？">如何看清字段与整键的两个期限？</a>
+          
+            <a class="toc-link toc-link--h2" href="#哪些请求应该推动过期时间？">哪些请求应该推动过期时间？</a>
+          
+            <a class="toc-link toc-link--h2" href="#读写分离时，为什么还要看路由？">读写分离时，为什么还要看路由？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>209</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/redis-hscan-novalues-response-shape/">Redis HSCAN 加 NOVALUES 后，为什么解码器少了一些字段？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/redis-zrange-bylex-same-score-invariant/">Redis BYLEX 前缀查找，为什么不能共用热度分数？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/redis-geosearch-count-any-nearest-contract/">Redis GEOSEARCH 加 ANY 后，返回的是最近几个吗？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
