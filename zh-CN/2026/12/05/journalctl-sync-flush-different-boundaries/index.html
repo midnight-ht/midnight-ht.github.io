@@ -1,0 +1,383 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>journalctl 的 sync 和 flush，都叫刷新就能互换吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用开机日志的三条标记判断 journalctl 的同步范围、持久目录迁移和远端接收分别如何核验。">
+  
+  
+    <meta name="keywords" content="journalctl,journal synchronization,persistent journal">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/05/journalctl-sync-flush-different-boundaries/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="journalctl 的 sync 和 flush，都叫刷新就能互换吗？ | Midnight blog">
+    <meta property="og:description" content="用开机日志的三条标记判断 journalctl 的同步范围、持久目录迁移和远端接收分别如何核验。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/","name":"journalctl 的 sync 和 flush，都叫刷新就能互换吗？ | Midnight blog","description":"用开机日志的三条标记判断 journalctl 的同步范围、持久目录迁移和远端接收分别如何核验。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/","headline":"journalctl 的 sync 和 flush，都叫刷新就能互换吗？","description":"用开机日志的三条标记判断 journalctl 的同步范围、持久目录迁移和远端接收分别如何核验。","inLanguage":"zh-CN","datePublished":"2026-12-04T19:22:27.000Z","dateModified":"2026-12-04T19:22:27.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://raw.githubusercontent.com/systemd/systemd/v258/man/journalctl.xml","https://raw.githubusercontent.com/systemd/systemd/v258/man/journald.conf.xml"],"keywords":"journald, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"journalctl 的 sync 和 flush，都叫刷新就能互换吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/" selected>zh-CN</option><option value="/en/2026/12/05/journalctl-sync-flush-different-boundaries/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/" selected>zh-CN</option><option value="/en/2026/12/05/journalctl-sync-flush-different-boundaries/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--journald">journald</span>
+      <time datetime="2026-12-04T19:22:27.000Z">2026-12-05</time>
+    </div>
+
+    <h1>journalctl 的 sync 和 flush，都叫刷新就能互换吗？</h1>
+
+    
+      <p class="post-hero__summary">用开机日志的三条标记判断 journalctl 的同步范围、持久目录迁移和远端接收分别如何核验。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-04T19:22:27.000Z">2026-12-05</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/05/journalctl-sync-flush-different-boundaries/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/05/journalctl-sync-flush-different-boundaries/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>同步请求覆盖调用前已写入日志系统的消息。</li><li>持久存储启用时可把运行时日志迁入持久目录。</li><li>本地与远端应各自核对同一消息标识。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p><code>journalctl --sync</code> 等待 journald 将此前写入日志系统的消息同步到当前日志所用的文件系统。<code>journalctl --flush</code> 则在持久存储启用时，把运行时目录里的日志转入持久目录。假如当前使用内存中的运行时存储，第一条命令成功以后，查得到的日志仍可能随重启消失。验收开机日志能否留档，应当查到指定事件实际上进入哪个目录。</p>
+<h2 id="先写清楚命令在等什么"><a href="#先写清楚命令在等什么" class="headerlink" title="先写清楚命令在等什么"></a>先写清楚命令在等什么</h2><p>以 systemd v258 的手册为准，<code>--sync</code> 会要求守护进程写入待落下的 journal 数据，同步 journal，并等到操作完成再返回。手册给出的时间边界是命令调用之前已经写入的消息。应用先在自己的缓冲区拼接一行文本，还没把它交给日志系统时，这行文本并未满足该条件。另一种常见时序是主线程收齐工作队列，却让日志线程稍后输出；如果同步步骤插在两者之间，收据只能记录本次同步时间，无法替那条尚在队列里的消息证明写入。相关语义见 <a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/systemd/systemd/v258/man/journalctl.xml">systemd v258 journalctl 手册源码</a>。</p>
+<p><code>--flush</code> 处理的是从 <code>/run/log/journal/</code> 到 <code>/var/log/journal/</code> 的迁移，持久存储启用是前提。正常一次系统运行中，这项迁移通常只发生一次，后续调用可能成功退出而没有新操作。<code>--relinquish-var</code> 可以要求后续写入回到运行时目录，随后再调用 <code>--flush</code> 可以切回。即使选了持久模式，开机早期和磁盘不可写时仍可能使用运行时目录。持久目录可能保留了上一次启动写入的文件。检查本次开机的留档，需要找到属于本次启动的消息。设置与路径的关系见 <a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/systemd/systemd/v258/man/journald.conf.xml">systemd v258 journald.conf 手册源码</a>。若要追查默认模式如何受目录影响，可以接着看 <a href="/zh-CN/2026/12/04/journald-storage-auto-persistence/">journald 的 Storage=auto 何时会保留日志</a>。</p>
+<h2 id="让同一条标记在两个目录留下可区分的证据"><a href="#让同一条标记在两个目录留下可区分的证据" class="headerlink" title="让同一条标记在两个目录留下可区分的证据"></a>让同一条标记在两个目录留下可区分的证据</h2><p>假设一台可还原的虚拟机正在验证开机后挂载日志盘的流程，使用默认 journal 命名空间。准备两份同源快照。第一份强制使用运行时存储，第二份启用持久存储，并安排日志盘可写之前先产生一条日志。第二份还要确认系统自动执行的刷入服务没有抢先完成迁移，否则实验起点已经不同。下述步骤和预期是纸面设计，未在虚拟机或生产机器执行。</p>
+<p>给每次运行生成一个标识，把启动早期的一条消息标成该次运行的甲。应用报告发出甲以后，用普通 journal 查询确认已看到甲，保存系统启动标识。分别对两个目录下本机实际的 journal 文件目录执行 <code>journalctl --directory</code>，只保留同一启动标识和本轮消息。第一次查询应能在运行时路径读到甲。先验证读取身份有权访问这些文件，并记录明确的查询错误；目录尚未出现、权限不足与目录可读但没有匹配记录，对故障定位有不同含义。</p>
+<p>接下来只执行 <code>--sync</code>，记录返回码、调用开始和完成时刻。查询再读到甲，可以证明查询能力没有在这一步丢失。若持久卷仍未可用，甲在运行时路径即可符合预期。随后再产生标为乙的消息，待普通查询见到乙便记录它的时间及身份。用顺序明确的甲乙区分这次同步保证覆盖的范围。甚至在同步返回后立即读到乙，也可能是稍后的写入已自然完成，实验仍应把该条记作本次保证边界以外的观察。</p>
+<p>第二份快照现在使日志盘可写，然后执行 <code>--flush</code>。预期从持久目录找到本轮的甲和乙，再产生丙，核对新消息也能从目标目录读到。若持久目录只找到丙，证据最多说明后来有消息写入该目录，无法支持早期两条已迁移。此时对照挂载完成时间、服务自动刷入记录、两个目录实际读到的标识。重跑可能让第二次调用直接成功退出，因此有争议的样本应从可核对的初始快照再采一次。第一份快照保持运行时存储。若系统报告刷入命令成功，也只按目录查询的结果判定是否迁移。这组对照专门排除从退出状态推断存储路径的做法。</p>
+<h2 id="验收按能证明的事情签字"><a href="#验收按能证明的事情签字" class="headerlink" title="验收按能证明的事情签字"></a>验收按能证明的事情签字</h2><p>如果任务是关机前完成本机已写入消息的同步，先结束产生日志的应用步骤并明确等待其提交，再记录 <code>--sync</code> 成功及所覆盖的标识。如果任务是检查开机阶段的审计消息进入持久盘，所需收据要关联挂载、迁移以及持久目录内的同一消息。模拟环境里还可加一次受控重启，重启后按旧启动标识查找甲乙，并把这次可见性结果独立保存。一次正常重启只覆盖该正常重启，突然断电、磁盘故障和保留期限另有各自的条件。</p>
+<p>轮转也会等待完成，作用是结束对旧活动文件的写入并开启新文件。归档读取器若只抓到一个旧文件名，之后的消息可能写入另一个文件；应按消息身份核对导出的集合，避免拿旧文件大小稳定当验收。持续跟随的读取器在 v258 可以显式选用 <code>--synchronize-on-exit=</code>，收到指定的中断或终止信号后发起同步并等其完成再结束输出。它解决的是读取进程何时停下。假如远端收集器此时正在离线，命令等待完成的本地证据仍齐全；远端收到甲，需要从远端查询同一标识或取得接收方回执。</p>
+<p>记录里最有辨识度的一行可以写成“本轮甲，调用前可见，持久目录已查到，远端待查”。另一次可能只有“本轮甲，当前运行时目录可见，同步完成”。这两行都保留了办完的步骤与证据所在的位置，交班者能直接知道接下来应该核对哪一层。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://raw.githubusercontent.com/systemd/systemd/v258/man/journalctl.xml" rel="noopener">systemd v258 journalctl manual</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/systemd/systemd/v258/man/journald.conf.xml" rel="noopener">systemd v258 journald.conf manual</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--journald" href="/zh-CN/tags/journald/">journald</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fjournalctl-sync-flush-different-boundaries%2F&text=journalctl%20%E7%9A%84%20sync%20%E5%92%8C%20flush%EF%BC%8C%E9%83%BD%E5%8F%AB%E5%88%B7%E6%96%B0%E5%B0%B1%E8%83%BD%E4%BA%92%E6%8D%A2%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fjournalctl-sync-flush-different-boundaries%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=journalctl%20%E7%9A%84%20sync%20%E5%92%8C%20flush%EF%BC%8C%E9%83%BD%E5%8F%AB%E5%88%B7%E6%96%B0%E5%B0%B1%E8%83%BD%E4%BA%92%E6%8D%A2%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F05%2Fjournalctl-sync-flush-different-boundaries%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/05/html-enterkeyhint-action-contract/">
+              <span>上一篇</span>
+              <strong>让 enterkeyhint 的标签和实际下一步对应起来</strong>
+              <small>2026-12-05</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先写清楚命令在等什么">先写清楚命令在等什么</a>
+          
+            <a class="toc-link toc-link--h2" href="#让同一条标记在两个目录留下可区分的证据">让同一条标记在两个目录留下可区分的证据</a>
+          
+            <a class="toc-link toc-link--h2" href="#验收按能证明的事情签字">验收按能证明的事情签字</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>210</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/journald-storage-auto-persistence/">重启后 journal 不见了，Storage=auto 到底选了哪里？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/nginx-request-buffering-upstream-handoff/">客户端还在上传，上游为什么迟迟收不到正文？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/systemd-path-activation-not-work-queue/">目录里来了三个文件，systemd.path 会排出三个任务吗？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
