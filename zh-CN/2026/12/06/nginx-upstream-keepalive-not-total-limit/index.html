@@ -1,0 +1,405 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>keepalive 设为二，上游为什么仍有六条连接？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="把每个工作进程的空闲连接缓存与活动连接分开，设计有限顺序和并发对照，核对复用与容量作用域。">
+  
+  
+    <meta name="keywords" content="upstream keepalive,空闲连接缓存,活动连接">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/06/nginx-upstream-keepalive-not-total-limit/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="keepalive 设为二，上游为什么仍有六条连接？ | Midnight blog">
+    <meta property="og:description" content="把每个工作进程的空闲连接缓存与活动连接分开，设计有限顺序和并发对照，核对复用与容量作用域。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/","name":"keepalive 设为二，上游为什么仍有六条连接？ | Midnight blog","description":"把每个工作进程的空闲连接缓存与活动连接分开，设计有限顺序和并发对照，核对复用与容量作用域。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/","headline":"keepalive 设为二，上游为什么仍有六条连接？","description":"把每个工作进程的空闲连接缓存与活动连接分开，设计有限顺序和并发对照，核对复用与容量作用域。","inLanguage":"zh-CN","datePublished":"2026-12-05T19:11:07.000Z","dateModified":"2026-12-05T19:11:07.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://nginx.org/en/docs/http/ngx_http_upstream_module.html"],"keywords":"HTTP, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"keepalive 设为二，上游为什么仍有六条连接？","item":"https://www.zyweb.vip/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/" selected>zh-CN</option><option value="/en/2026/12/06/nginx-upstream-keepalive-not-total-limit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/" selected>zh-CN</option><option value="/en/2026/12/06/nginx-upstream-keepalive-not-total-limit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--http">HTTP</span>
+      <time datetime="2026-12-05T19:11:07.000Z">2026-12-06</time>
+    </div>
+
+    <h1>keepalive 设为二，上游为什么仍有六条连接？</h1>
+
+    
+      <p class="post-hero__summary">把每个工作进程的空闲连接缓存与活动连接分开，设计有限顺序和并发对照，核对复用与容量作用域。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-05T19:11:07.000Z">2026-12-06</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/06/nginx-upstream-keepalive-not-total-limit/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/06/nginx-upstream-keepalive-not-total-limit/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>keepalive缓存空闲连接，不限制全部连接。</li><li>请求身份与连接身份需要分别记录。</li><li>多个工作进程拥有各自缓存范围。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>把上游 keepalive 设为二，并不意味着 NGINX 最多只能打开两条上游连接。这个数量限制的是每个工作进程缓存的空闲连接，不是正在处理请求的全部连接。若六个请求同时需要上游处理，连接数超过二本身不能证明配置失效；先分清活动、空闲和复用三个观察，再讨论容量控制。</p>
+<h2 id="缓存两个空闲连接，不是拒绝第三个请求"><a href="#缓存两个空闲连接，不是拒绝第三个请求" class="headerlink" title="缓存两个空闲连接，不是拒绝第三个请求"></a>缓存两个空闲连接，不是拒绝第三个请求</h2><p><a target="_blank" rel="noopener" href="https://nginx.org/en/docs/http/ngx_http_upstream_module.html#keepalive">NGINX 上游模块的 keepalive 说明</a>明确指出，它不限制工作进程可以打开的上游连接总数。连接空闲并可复用时，才进入相应缓存；超过缓存数量时，按最近使用情况关闭其中的连接。本文核对二〇二六年十二月六日的滚动文档，没有把该说明写成本机实测。</p>
+<p>可以把一个连接的阶段分开理解：建立连接后承担请求，响应处理结束，若协议和双方行为允许，才有机会成为待下次使用的空闲连接。设置缓存数量影响后一个集合，不能反向把前一个集合的大小也锁住。一次请求使用完连接以后是关闭还是留下，与高峰时是否还会新建连接，是不同问题。</p>
+<p>假设只有一个工作进程，缓存设置为二，上游收到请求后要等待两秒才响应。若六个请求在这段等待期间都进入处理，它们可能同时需要超过两条活动连接。等响应完成后，留下多少可复用空闲连接再由缓存策略等条件决定。这些数字是教学输入，不是某个服务的连接统计，也不是推荐的生产配置。</p>
+<h2 id="用明确协议准备一份有限对照"><a href="#用明确协议准备一份有限对照" class="headerlink" title="用明确协议准备一份有限对照"></a>用明确协议准备一份有限对照</h2><p>下面是没有加载的教学 HTTP 配置片段。上游只提供固定长度、无业务副作用的短文本，实验在回环地址和专用端口进行；外层配置还需要显式固定一个工作进程，并准备可写的日志、PID 与临时目录。本机没有可用 NGINX 镜像，本篇没有下载镜像或启动代理。</p>
+<pre><code class="nginx">upstream keepalive_lab {
+    server 127.0.0.1:18081;
+    keepalive 2;
+}
+server {
+    listen 127.0.0.1:18080;
+    location / {
+        proxy_pass http://keepalive_lab;
+        proxy_http_version 1.1;
+        proxy_set_header Connection &quot;&quot;;
+    }
+}
+</code></pre>
+<p>显式指定 HTTP/1.1 和连接头，是为了让对照不依赖不同 NGINX 版本的默认值。官方滚动文档已记录一部分默认值在一点二九点七发生变化；本文的推理针对明确写出的设置，不能用“以前默认没有开”或“现在默认开了”解释所有部署。实际运行还需记录二进制版本和有效配置。</p>
+<p>教学上游应给每次真实 TCP 接受动作分配连接编号，并在每个请求进入、响应完成时记录该编号。不要用请求编号假扮连接编号：同一连接复用时会处理不同请求，二者一一对应的假设正是本次要检验的内容。客户端也只保存本轮运行标记、发出和完成时间，不带凭据。</p>
+<p>先发六个顺序请求，核对内容都完整，再观察连接编号是否重复使用。这组展示复用能力，不能只看响应速度就推断一定复用了连接。上游主动关闭、响应边界不明确或其他协议条件，都可能让连接没有被保留；这些条件应进入记录，而不是先把缓存数继续调大。</p>
+<p>第二组只安排六个有限并发请求，让上游在返回前保留两秒的教学处理窗口。分别观察窗口内的活动连接和结束后的空闲连接，而不把两种快照合并成一个“连接数”。如果没有形成重叠窗口，先修正启动协调和时间记录，不要为了看到超过二而不断增加负载。</p>
+<h2 id="为什么请求数也不能充当连接总数"><a href="#为什么请求数也不能充当连接总数" class="headerlink" title="为什么请求数也不能充当连接总数"></a>为什么请求数也不能充当连接总数</h2><p>一个顺序的六请求控制，可能复用少量连接；一个重叠处理控制，可能同时占用更多连接。两组都返回六个成功响应，连接生命周期仍不相同。验收应保存请求与连接身份的对应关系，确认观察对象是代理到上游的链路，而非客户端到代理的连接。</p>
+<p>还有一种假通过：上游日志每次打印新的请求号，观察者就声称每次都新建 TCP。相反，系统上只有一条看见的连接，也未必覆盖所有工作进程或网络命名空间。应先固定采集位置，再比对接受连接事件与当前活动状态，保留无法确定的部分；一张瞬时截图不是完整生命周期账本。</p>
+<p>缓存不是免费的处理能力。保留更多空闲连接可能减少之后重复建连，但也占据代理与上游的资源。它不会让一个已经饱和的应用获得更大吞吐，不能从配置值增加推导出延迟改善。是否值得调整，应由连接复用、建立成本、资源余量和实际业务等待共同判断，本文没有相关性能测量。</p>
+<h2 id="多个工作进程会共用这两个槽吗？"><a href="#多个工作进程会共用这两个槽吗？" class="headerlink" title="多个工作进程会共用这两个槽吗？"></a>多个工作进程会共用这两个槽吗？</h2><p>官方定义的是每个工作进程的缓存。若两个工作进程各自保留最多二条空闲连接，不能把实例整体想成只有两个槽；但也不能只把相乘得到的四当成总连接上限，因为活动连接仍是另一个集合。实际分布还取决于流量到哪个进程，空闲缓存不一定均匀占满。多实例部署又需要另外汇总，不能把一个进程的配置直接当成整个集群预算。</p>
+<h2 id="用-max-conns-就能限制活动加空闲总数吗？"><a href="#用-max-conns-就能限制活动加空闲总数吗？" class="headerlink" title="用 max_conns 就能限制活动加空闲总数吗？"></a>用 max_conns 就能限制活动加空闲总数吗？</h2><p>不能把两个参数简单互换。官方将 max_conns 描述为活动连接限制，并说明工作进程、共享区和空闲 keepalive 组合下，总活动加空闲连接仍可能超过该值。选择容量控制时，应先说明限制哪个集合、在哪个作用域生效，再按实际版本验证；本文不提供一条适用于所有部署的硬上限配方。</p>
+<p><a href="/zh-CN/2026/12/04/nginx-proxy-read-timeout-idle-gap/">读空档与总时限</a>用另一个例子说明参数名字不等于完整承诺。这里也一样：只有把工作进程、连接阶段、协议与观测位置说清楚，缓存数量才有可核对含义。尚未执行的实验仍然是计划，不能由配置片段替运行结果签收。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://nginx.org/en/docs/http/ngx_http_upstream_module.html" rel="noopener">NGINX upstream module — keepalive and connection scope</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--http" href="/zh-CN/tags/HTTP/">HTTP</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fnginx-upstream-keepalive-not-total-limit%2F&text=keepalive%20%E8%AE%BE%E4%B8%BA%E4%BA%8C%EF%BC%8C%E4%B8%8A%E6%B8%B8%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%9C%89%E5%85%AD%E6%9D%A1%E8%BF%9E%E6%8E%A5%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fnginx-upstream-keepalive-not-total-limit%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=keepalive%20%E8%AE%BE%E4%B8%BA%E4%BA%8C%EF%BC%8C%E4%B8%8A%E6%B8%B8%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%9C%89%E5%85%AD%E6%9D%A1%E8%BF%9E%E6%8E%A5%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fnginx-upstream-keepalive-not-total-limit%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/06/postgres-json-table-sibling-nested-paths/">
+              <span>上一篇</span>
+              <strong>PostgreSQL JSON_TABLE 展开两个数组，为什么得到五行？</strong>
+              <small>2026-12-06</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#缓存两个空闲连接，不是拒绝第三个请求">缓存两个空闲连接，不是拒绝第三个请求</a>
+          
+            <a class="toc-link toc-link--h2" href="#用明确协议准备一份有限对照">用明确协议准备一份有限对照</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么请求数也不能充当连接总数">为什么请求数也不能充当连接总数</a>
+          
+            <a class="toc-link toc-link--h2" href="#多个工作进程会共用这两个槽吗？">多个工作进程会共用这两个槽吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#用-max-conns-就能限制活动加空闲总数吗？">用 max_conns 就能限制活动加空闲总数吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>212</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/nginx-request-buffering-upstream-handoff/">客户端还在上传，上游为什么迟迟收不到正文？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/03/curl-http-error-preserve-body/">curl 收到 HTTP 422 却退出 0，脚本该怎么看？</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/systemd-killmode-mixed-child-cleanup/">KillMode=mixed 下主进程退出，子进程还能慢慢收尾吗？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

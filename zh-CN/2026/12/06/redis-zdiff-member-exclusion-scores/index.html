@@ -1,0 +1,395 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis ZDIFF 为什么会移除分数不一样的成员？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测 ZDIFF 按成员排除、结果保留原分数，以及候选查询与任务领取的边界。">
+  
+  
+    <meta name="keywords" content="Redis,ZDIFF,sorted set,成员差集">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/06/redis-zdiff-member-exclusion-scores/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis ZDIFF 为什么会移除分数不一样的成员？ | Midnight blog">
+    <meta property="og:description" content="实测 ZDIFF 按成员排除、结果保留原分数，以及候选查询与任务领取的边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/","name":"Redis ZDIFF 为什么会移除分数不一样的成员？ | Midnight blog","description":"实测 ZDIFF 按成员排除、结果保留原分数，以及候选查询与任务领取的边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/","headline":"Redis ZDIFF 为什么会移除分数不一样的成员？","description":"实测 ZDIFF 按成员排除、结果保留原分数，以及候选查询与任务领取的边界。","inLanguage":"zh-CN","datePublished":"2026-12-05T19:11:07.000Z","dateModified":"2026-12-05T19:11:07.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/zdiff/","https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis ZDIFF 为什么会移除分数不一样的成员？","item":"https://www.zyweb.vip/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/" selected>zh-CN</option><option value="/en/2026/12/06/redis-zdiff-member-exclusion-scores/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/" selected>zh-CN</option><option value="/en/2026/12/06/redis-zdiff-member-exclusion-scores/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-05T19:11:07.000Z">2026-12-06</time>
+    </div>
+
+    <h1>Redis ZDIFF 为什么会移除分数不一样的成员？</h1>
+
+    
+      <p class="post-hero__summary">实测 ZDIFF 按成员排除、结果保留原分数，以及候选查询与任务领取的边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-05T19:11:07.000Z">2026-12-06</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/06/redis-zdiff-member-exclusion-scores/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>排除按成员名</li><li>WITHSCORES 返回保留成员分数</li><li>读取结果不相当于领取</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一个待处理队列用 Redis 有序集合给任务排优先级。任务 A 在待处理集合里的分数是九，在已处理集合里的分数是一。调用 <code>ZDIFF</code> 后，A 还是从结果里消失了。这个命令用成员名判断是否排除，两个集合的分数不需要一致。它会从第一个集合保留成员，再按后续各集合的成员身份逐一排除。</p>
+<p>因此，适合用 <code>ZDIFF</code> 回答“哪些待处理任务尚未出现在已完成或暂停列表”。如果问题是“同一任务的优先级下降了多少”，两侧的分数都要读回来，再根据业务规则比较。 <code>WITHSCORES</code> 只是附带返回留下的成员的分数。它不会提供被排除成员在两侧的分数，也不生成一个从两组分值算出的差值。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/zdiff/">Redis ZDIFF 命令参考</a></p>
+<h2 id="一个重叠成员，三个方向的结果"><a href="#一个重叠成员，三个方向的结果" class="headerlink" title="一个重叠成员，三个方向的结果"></a>一个重叠成员，三个方向的结果</h2><p>编辑在独立 Redis 7.4.12 实例运行下方合成命令。待处理包含 A 九、B 七、C 六，已处理包含 A 一和 X 二，暂停包含 C 九十。只减已处理时，实测返回 C 六和 B 七。再减暂停时只剩 B 七。交换待处理与已处理的位置，结果变成 X 二。这里特别将 A 和 C 的分数写成不同值，验证匹配只看成员名。测试可以比较成员和分数对，避免用终端客户端显示的数组嵌套形态推断其他语言 SDK 的返回类型。</p>
+<pre><code class="sh">redis-cli --json ZADD demo:pending 9 A 7 B 6 C
+redis-cli --json ZADD demo:done 1 A 2 X
+redis-cli --json ZADD demo:paused 90 C
+redis-cli --json ZDIFF 2 demo:pending demo:done WITHSCORES
+redis-cli --json ZDIFF 3 demo:pending demo:done demo:paused WITHSCORES
+redis-cli --json ZDIFF 2 demo:done demo:pending WITHSCORES
+</code></pre>
+<p>调用需要明确写出键的数量。若后续动态加入黑名单，要同时更新 <code>numkeys</code>，不要让封装层把最后一个键误解析为选项。该命令只返回计算结果。若业务想保留一份可反复读取的结果，应比较按请求即时计算和生成派生集合的成本。保存派生状态时，也要决定哪些输入变化使得它失效。关于怎样限制更新排行榜已存在成员，参见 <a href="/zh-CN/2026/11/12/redis-zadd-gt-xx-membership/">Redis ZADD GT 与成员存在性</a>。</p>
+<p>任务在集合里的身份也需要稳定。例如待处理用内部编号，暂停用带类别前缀的编号，两边的 A 即便各自在页面上显示为同一任务，Redis 仍按实际存入的成员字节判断。解决这一问题可以让三条写入路径使用相同的业务身份，然后把排序分数与版本信息放在各自需要的位置。迁移前保留一组不同写法的样本，确认旧键与新键在切换期间如何映射。若同一业务编号可以再次创建任务，要将新一轮身份与旧一轮区分；否则上一次完成留下的成员可能排除下一次合法候选。</p>
+<h2 id="排除集出现错误时，如何判定结果还能不能用？"><a href="#排除集出现错误时，如何判定结果还能不能用？" class="headerlink" title="排除集出现错误时，如何判定结果还能不能用？"></a>排除集出现错误时，如何判定结果还能不能用？</h2><p>空的排除列表很常见，但它也可能来自上游同步漏跑或仍处于切换期。一个界面允许在这种情况下显示尚未过滤的候选；真正要发货的流程可能需要等完成状态确认后再执行。如果后续集合由异步作业写入，记录它同步到的进度，并决定可接受的陈旧范围。不能用结果数量多了或少了作为唯一触发条件，特别是一批旧任务完成、另一批新任务进入时，总数可能刚好不变。抽查可选一个已完成、一个刚暂停、一个新创建，再核对他们出现在正确的名单。</p>
+<p>分页也需要额外设计。想取某个优先级范围中最早的一组任务，先从候选集合取固定长度的前一页，再在客户端丢掉已处理成员，可能得到数量不足的一页，即使后面还有合格任务。可以扩大扫描直到凑够，或让上游维护已排除的可查询集合。选择取决于可接受的扫描量、同步复杂度及结果时效。对用作候补列表的接口，可设置工作量上限并记录是否截断，调用方才能区别确实没有任务和这一轮还没查完。</p>
+<p>暂停集合有时拿分数保存恢复时间。若设计是暂停到某个时间为止，就需要先确立什么时候从暂停列表去掉成员。即便分数已经小于当前时间，成员仍在集合里时，差集也会排除它。可以让后台按时间解除暂停，再让读取路径消费清理后的名单，或者先针对本次读取的时间生成有效排除集合。第一种方式要处理后台延迟，第二种要处理读取与生成之间的时间变化。对截止时刻恰好相等的任务，应在测试中写清业务期望，不要从差集的输出猜边界。</p>
+<p>有些应用同时显示“被暂停”与“已经完成”。差集吞掉任务以后，返回结果里无法知道排除原因，也分不出同时命中两条规则。需要向操作员展示原因时，可以在应用保留与任务身份对应的状态记录，或用单独查询取得每个来源的命中。测试可以让同一个任务同时存在于完成和暂停两个集合中，再检查页面经由哪个来源说明状态。这样查询控制与状态解释可以各自验证。</p>
+<h2 id="差集里的成员已经被当前工作进程领取了吗？"><a href="#差集里的成员已经被当前工作进程领取了吗？" class="headerlink" title="差集里的成员已经被当前工作进程领取了吗？"></a>差集里的成员已经被当前工作进程领取了吗？</h2><p><code>ZDIFF</code> 是读取，没有把任务标记为已领取。两个工作进程可以各自得到 B，再一起尝试处理。若一次任务只允许一个工作者，应在真正写入领取状态时采用原子操作或业务存储里的条件更新，并通过失败重试和定时转移明确处理已领取却未完成的任务。验收应该包含两个进程看到同一候选，然后只有一个能写入领取记录的场景。列表正确与并发领取正确由不同测试证明。</p>
+<p>Redis Cluster 中多键操作通常要求同一个哈希槽。可为同一任务组的待处理、完成和暂停键选择相同的哈希标签，核对数据是否能接受它们共同落在一个分片。上面的实测只在单节点执行。若团队将同一任务组切成多个分片，应该明确是否做各分片内的局部差集以及跨分片如何合并。对需要全局排除的合同，不能把各节点上独立取得的快照当成一次读取同一个状态。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis Cluster 的哈希标签和多键操作</a></p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/zdiff/" rel="noopener">Redis ZDIFF since Redis Open Source 6.2.0</a></li><li><a target="_blank" href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/" rel="noopener">Redis Cluster specification multi-key operations</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fredis-zdiff-member-exclusion-scores%2F&text=Redis%20ZDIFF%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E7%A7%BB%E9%99%A4%E5%88%86%E6%95%B0%E4%B8%8D%E4%B8%80%E6%A0%B7%E7%9A%84%E6%88%90%E5%91%98%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fredis-zdiff-member-exclusion-scores%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20ZDIFF%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E7%A7%BB%E9%99%A4%E5%88%86%E6%95%B0%E4%B8%8D%E4%B8%80%E6%A0%B7%E7%9A%84%E6%88%90%E5%91%98%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fredis-zdiff-member-exclusion-scores%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/06/duckdb-except-all-reconciliation-counts/">
+              <span>上一篇</span>
+              <strong>DuckDB 的 EXCEPT 为什么漏掉多导的一条相同记录？</strong>
+              <small>2026-12-06</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/06/postgres-json-table-sibling-nested-paths/">
+              <span>下一篇</span>
+              <strong>PostgreSQL JSON_TABLE 展开两个数组，为什么得到五行？</strong>
+              <small>2026-12-06</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#一个重叠成员，三个方向的结果">一个重叠成员，三个方向的结果</a>
+          
+            <a class="toc-link toc-link--h2" href="#排除集出现错误时，如何判定结果还能不能用？">排除集出现错误时，如何判定结果还能不能用？</a>
+          
+            <a class="toc-link toc-link--h2" href="#差集里的成员已经被当前工作进程领取了吗？">差集里的成员已经被当前工作进程领取了吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>212</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">Redis HGETEX 读取字段时，为什么会让缓存续期？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/redis-hscan-novalues-response-shape/">Redis HSCAN 加 NOVALUES 后，为什么解码器少了一些字段？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/redis-zrange-bylex-same-score-invariant/">Redis BYLEX 前缀查找，为什么不能共用热度分数？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
