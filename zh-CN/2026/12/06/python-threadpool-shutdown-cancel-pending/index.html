@@ -1,0 +1,424 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>线程池停止接单后，哪些任务还能继续跑？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用一个工作线程和显式门闩复现 Python 线程池关停时运行、排队和新提交任务的不同结果。">
+  
+  
+    <meta name="keywords" content="ThreadPoolExecutor,shutdown,cancel_futures">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/06/python-threadpool-shutdown-cancel-pending/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="线程池停止接单后，哪些任务还能继续跑？ | Midnight blog">
+    <meta property="og:description" content="用一个工作线程和显式门闩复现 Python 线程池关停时运行、排队和新提交任务的不同结果。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/","name":"线程池停止接单后，哪些任务还能继续跑？ | Midnight blog","description":"用一个工作线程和显式门闩复现 Python 线程池关停时运行、排队和新提交任务的不同结果。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/","headline":"线程池停止接单后，哪些任务还能继续跑？","description":"用一个工作线程和显式门闩复现 Python 线程池关停时运行、排队和新提交任务的不同结果。","inLanguage":"zh-CN","datePublished":"2026-12-05T19:08:14.000Z","dateModified":"2026-12-05T19:08:14.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/concurrent.futures.html#concurrent.futures.Executor.shutdown","https://docs.python.org/3.14/library/concurrent.futures.html#concurrent.futures.Future.running","https://www.python.org/downloads/release/python-3145/"],"keywords":"Python, Concurrency"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"线程池停止接单后，哪些任务还能继续跑？","item":"https://www.zyweb.vip/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/" selected>zh-CN</option><option value="/en/2026/12/06/python-threadpool-shutdown-cancel-pending/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/" selected>zh-CN</option><option value="/en/2026/12/06/python-threadpool-shutdown-cancel-pending/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-05T19:08:14.000Z">2026-12-06</time>
+    </div>
+
+    <h1>线程池停止接单后，哪些任务还能继续跑？</h1>
+
+    
+      <p class="post-hero__summary">用一个工作线程和显式门闩复现 Python 线程池关停时运行、排队和新提交任务的不同结果。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-05T19:08:14.000Z">2026-12-06</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/06/python-threadpool-shutdown-cancel-pending/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>关闭后新提交会被拒绝。</li><li>排队取消只覆盖还没有运行的任务。</li><li>业务恢复要核对运行任务的实际结果。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Python 线程池停止接单后，已经开始的任务还可以跑到结束。<code>shutdown(wait=False, cancel_futures=True)</code> 请求关停这个执行器，取消它还没有开始执行的任务，并让调用者无需等运行中的任务结束。收到关停返回时，恢复流程需要区分某项工作已经取消、仍在运行，还是已经产出结果。</p>
+<h2 id="等待和取消是两个开关"><a href="#等待和取消是两个开关" class="headerlink" title="等待和取消是两个开关"></a>等待和取消是两个开关</h2><p>假设一个导出服务刚接到关停通知。任务甲在生成文件，任务乙排在它后面，通知到达以后又有人尝试提交任务丙。对这三项工作，运维希望从同一组日志知道后面怎样处理。只在关闭执行器后打一句“线程池关了”，三项的结论都会丢失。尤其是甲，调用线程已经开始收尾，工作线程仍可能稍后写入导出结果。</p>
+<p>Python 3.14 的 <a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/concurrent.futures.html#concurrent.futures.Executor.shutdown">Executor.shutdown 文档</a>区分两件事。参数 <code>wait</code> 决定调用者是否在当前调用中等待执行器的工作结束与资源释放。参数 <code>cancel_futures</code> 决定是否取消尚未开始的任务。已经运行及已经完成的 Future 不受这项排队取消影响。如果两个参数都为真，关停方法等待已经开始的工作结束，并取消其余尚未开始的任务。调用关停后的新提交会以 <code>RuntimeError</code> 被拒绝。参数 <code>cancel_futures</code> 自 Python 3.9 加入。</p>
+<p>调用者只设置 <code>wait=False</code> 时，原有排队任务仍有机会运行。反过来，如果要确保本批的运行任务已经结算完毕才回到主流程，单独取消排队项同样不够。保存每项工作的 Future 能让程序看到自己的接受记录和结果，另一个进程通常还需要业务层的持久记录。</p>
+<h2 id="把三项任务安排在同一时刻的三个位置"><a href="#把三项任务安排在同一时刻的三个位置" class="headerlink" title="把三项任务安排在同一时刻的三个位置"></a>把三项任务安排在同一时刻的三个位置</h2><p>下面的本地教学程序限定一个工作线程。先等甲发出开始信号，再入队乙。甲一直在等待测试主线程打开门闩，唯一的工作线程此时没有机会领取乙。这样的顺序用事件表达，避免以固定睡眠假设甲已经开始。十秒是防止测试无限等待的限额。例子没有生成文件或调用服务。</p>
+<pre><code class="python">from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
+started = Event()
+release = Event()
+
+def export_a():
+    started.set()
+    if not release.wait(10):
+        raise TimeoutError(&quot;test did not release the worker&quot;)
+    return &quot;A complete&quot;
+
+pool = ThreadPoolExecutor(max_workers=1)
+try:
+    running = pool.submit(export_a)
+    assert started.wait(10)
+    queued = pool.submit(lambda: &quot;B complete&quot;)
+    pool.shutdown(wait=False, cancel_futures=True)
+    assert queued.cancelled()
+    assert running.running()
+    try:
+        pool.submit(lambda: &quot;C complete&quot;)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError(&quot;submission was accepted after shutdown&quot;)
+finally:
+    release.set()
+    pool.shutdown(wait=True)
+assert running.result() == &quot;A complete&quot;
+print(&quot;queued B cancelled, new C rejected, running A completed&quot;)
+</code></pre>
+<p>编辑在 macOS 的 CPython 3.14.5 复跑了这段程序。关闭返回时，乙的 Future 已取消，甲的 Future 仍在运行，丙的提交抛出预期异常。最后打开门闩，程序等到甲返回预先写好的字符串。断言失败仍会打开门闩并等待线程池退出，避免测试本身把失败后的进程挂住。这里验证的是三个位置和收尾次序，没有测量关停延迟，也没有发生真实的导出交付。</p>
+<p>把门闩去掉，甲可能很快结束，乙也有可能先于关停被工作线程领取。乙有完整结果时，仍符合执行器只取消未启动任务的约定。测试若坚持乙必定取消，变红的原因可能是实验没有控制领取时机。实际程序不能用“先提交的是运行，后提交的是排队”倒推归属，特别是多工作线程、短任务和两批混合提交时。调用 <code>Future.running()</code> 能看调用当时的状态。它不会替观察者在下一个时刻锁住这一状态。</p>
+<h2 id="恢复时对照任务记录与输出记录"><a href="#恢复时对照任务记录与输出记录" class="headerlink" title="恢复时对照任务记录与输出记录"></a>恢复时对照任务记录与输出记录</h2><p>设计导出恢复时，可以把上述三个位置映射到不同的处置。乙的 Future 已确认取消，说明这次执行没有从线程池启动。要把乙交给下一轮，先查对应业务项是否仍被系统接受，再记录本次尝试已取消。丙拿不到 Future，因为提交请求就被拒绝了。如果接口已经先返回了受理号，后端就应该用有持久记录的待派发状态解释丙；如果接口直接把失败返回客户端，就要保持这个语义，别让界面展示排队成功。</p>
+<p>甲则有可能正在写临时文件、有结果但还没登记，或者登记完成却还没发通知。假设恢复程序只按关闭日志把三项全重试。两个进程可能写向同一个最终路径，也可能各自写出一个文件。更清楚的设计是按导出任务标识记录每次尝试和收据，写临时文件后，只有拿到业务发布资格的尝试才能登记最终结果。重试前核对是否已有完成收据。若状态无法区分正在运行与进程已退出，让新的尝试写新的暂存位置，并在发布记录上做一次受约束的状态变更。这个机制取决于业务存储，线程池不会替调用者建立它。</p>
+<p>还可以故意让甲在即将登记时报告错误，检查结果读取能看到异常，并且业务状态没有被记为完成。另加一个取消后重启的验收，只补跑乙和数据库中明确允许重试的任务。两项都是建议的应用测试，本地程序没有覆盖真实文件、外部消息、产物登记或重试。异步协程的取消有另一套传播方式，比较两种等待预算时可参看 <a href="/zh-CN/2026/10/29/python-asyncio-waitfor-cancellation-settlement/">Python wait_for 的取消结算</a>。</p>
+<h2 id="用上下文管理器会取消等待中的任务吗？"><a href="#用上下文管理器会取消等待中的任务吗？" class="headerlink" title="用上下文管理器会取消等待中的任务吗？"></a>用上下文管理器会取消等待中的任务吗？</h2><p>退出 <code>with ThreadPoolExecutor(...)</code> 会按等待式关停处理，默认不会取消排队项。短任务和无条件处理完队列的批处理适合使用上下文管理器。如果业务要求关闭阶段停止领取排队任务，就要在明确的关停路径请求排队取消，并为已经启动的工作保留结果处理者。调用者提前返回以后，Python 的正常进程退出仍会等待线程池里的任务结束。验收服务关停时，可以分别记录关停方法返回和操作系统观察到进程退出的时刻。第一个记录不能代替第二个。需要限制整体关停时间的服务，应对外部访问设置有界等待，并设计执行中的任务如何在安全的位置配合停止。最终交接可以按任务标识查三条独立记录：暂停接单、取消排队工作、对运行结果结算。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/concurrent.futures.html#concurrent.futures.Executor.shutdown" rel="noopener">Python 3.14.10 concurrent.futures — Executor.shutdown</a></li><li><a target="_blank" href="https://docs.python.org/3.14/library/concurrent.futures.html#concurrent.futures.Future.running" rel="noopener">Python 3.14.10 concurrent.futures — Future.running</a></li><li><a target="_blank" href="https://www.python.org/downloads/release/python-3145/" rel="noopener">Local editorial fixture, CPython 3.14.5</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--concurrency" href="/zh-CN/tags/Concurrency/">Concurrency</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fpython-threadpool-shutdown-cancel-pending%2F&text=%E7%BA%BF%E7%A8%8B%E6%B1%A0%E5%81%9C%E6%AD%A2%E6%8E%A5%E5%8D%95%E5%90%8E%EF%BC%8C%E5%93%AA%E4%BA%9B%E4%BB%BB%E5%8A%A1%E8%BF%98%E8%83%BD%E7%BB%A7%E7%BB%AD%E8%B7%91%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fpython-threadpool-shutdown-cancel-pending%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E7%BA%BF%E7%A8%8B%E6%B1%A0%E5%81%9C%E6%AD%A2%E6%8E%A5%E5%8D%95%E5%90%8E%EF%BC%8C%E5%93%AA%E4%BA%9B%E4%BB%BB%E5%8A%A1%E8%BF%98%E8%83%BD%E7%BB%A7%E7%BB%AD%E8%B7%91%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F06%2Fpython-threadpool-shutdown-cancel-pending%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/06/sqlite-vacuum-into-backup-output-boundary/">
+              <span>上一篇</span>
+              <strong>SQLite 的 VACUUM INTO 快照，文件出现后就能交付吗？</strong>
+              <small>2026-12-06</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/06/python-mock-seal-configured-children/">
+              <span>下一篇</span>
+              <strong>Python 的 Mock 已经配好了，拼错方法名为何还能跑？</strong>
+              <small>2026-12-06</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#等待和取消是两个开关">等待和取消是两个开关</a>
+          
+            <a class="toc-link toc-link--h2" href="#把三项任务安排在同一时刻的三个位置">把三项任务安排在同一时刻的三个位置</a>
+          
+            <a class="toc-link toc-link--h2" href="#恢复时对照任务记录与输出记录">恢复时对照任务记录与输出记录</a>
+          
+            <a class="toc-link toc-link--h2" href="#用上下文管理器会取消等待中的任务吗？">用上下文管理器会取消等待中的任务吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>212</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/python314-executor-map-buffersize-order/">Python 3.14 buffersize 限制了并行提交，却没有改变结果顺序</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/17/python-futures-as-completed-input-identity/">用 as_completed 取结果，为什么不能和输入按位置 zip？</a></h3>
+          <p>2026-11-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/python-mock-seal-configured-children/">Python 的 Mock 已经配好了，拼错方法名为何还能跑？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
