@@ -1,0 +1,410 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>How can parallel PostgreSQL readers share one report snapshot? | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Use a PostgreSQL 18 multi-connection fixture to verify snapshot import, coordinator exit and retry behavior.">
+  
+  
+    <meta name="keywords" content="PostgreSQL,pg_export_snapshot,SET TRANSACTION SNAPSHOT,MVCC">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="How can parallel PostgreSQL readers share one report snapshot? | Midnight blog">
+    <meta property="og:description" content="Use a PostgreSQL 18 multi-connection fixture to verify snapshot import, coordinator exit and retry behavior.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/#webpage","url":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/","name":"How can parallel PostgreSQL readers share one report snapshot? | Midnight blog","description":"Use a PostgreSQL 18 multi-connection fixture to verify snapshot import, coordinator exit and retry behavior.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/","headline":"How can parallel PostgreSQL readers share one report snapshot?","description":"Use a PostgreSQL 18 multi-connection fixture to verify snapshot import, coordinator exit and retry behavior.","inLanguage":"en","datePublished":"2026-12-06T19:12:27.000Z","dateModified":"2026-12-06T19:12:27.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION","https://www.postgresql.org/docs/18/sql-set-transaction.html"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"How can parallel PostgreSQL readers share one report snapshot?","item":"https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">zh-CN</option><option value="/en/2026/12/07/postgres-export-snapshot-parallel-readers/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">zh-CN</option><option value="/en/2026/12/07/postgres-export-snapshot-parallel-readers/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-06T19:12:27.000Z">2026-12-07</time>
+    </div>
+
+    <h1>How can parallel PostgreSQL readers share one report snapshot?</h1>
+
+    
+      <p class="post-hero__summary">Use a PostgreSQL 18 multi-connection fixture to verify snapshot import, coordinator exit and retry behavior.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-06T19:12:27.000Z">2026-12-07</time> · Estimated read 12 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/07/postgres-export-snapshot-parallel-readers/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>Import before the first query</li><li>Keep the exporter open until required imports finish</li><li>Do not mix snapshot generations in a retry</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>A report sends order details to one worker and totals to another. A new order commits after the first connection starts reading and before the second does. Only the second worker can see it. Starting two repeatable-read transactions does not assign them a shared view. To divide one visibility boundary among parallel readers, export a snapshot from a coordinator and import it on each worker before its first query.</p>
+<p><code>pg_export_snapshot()</code> returns an identifier that participating clients exchange through their coordination channel. Start the worker transaction at REPEATABLE READ or SERIALIZABLE and import with <code>SET TRANSACTION SNAPSHOT</code> before its first query or data change. Other transactions can import only while the exporting transaction is open. The example uses read-only repeatable read to avoid bringing SERIALIZABLE&#39;s additional import restrictions into the fixture. <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION">PostgreSQL 18 snapshot synchronization</a> <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-set-transaction.html">SET TRANSACTION import conditions</a></p>
+<h2 id="What-does-each-connection-see"><a href="#What-does-each-connection-see" class="headerlink" title="What does each connection see?"></a>What does each connection see?</h2><p>The editorial check used separate connections in an isolated PostgreSQL 18.7 instance. It inserted old before coordinator A took a snapshot. Writer B then committed new. Worker C imported A&#39;s identifier and read only old. Reader D used its own view and read old and new. After A committed, C still read old within its already imported transaction. A new transaction attempting to import that same identifier received a snapshot-does-not-exist error.</p>
+<pre><code class="sql">-- Setup, before starting any reader transaction
+CREATE TABLE snapshot_items(id int, label text);
+INSERT INTO snapshot_items VALUES (1, &#39;old&#39;);
+
+-- Coordinator A
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT pg_export_snapshot();
+
+-- Writer B, in autocommit after A has returned the token
+INSERT INTO snapshot_items VALUES (2, &#39;new&#39;);
+
+-- Worker C, while A remains open
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET TRANSACTION SNAPSHOT &#39;&lt;token from A&gt;&#39;;
+SELECT string_agg(label, &#39;,&#39; ORDER BY id) FROM snapshot_items;
+
+-- Fresh reader D, without importing
+SELECT string_agg(label, &#39;,&#39; ORDER BY id) FROM snapshot_items;
+
+-- A commits now. Run the same SELECT once more in C, then commit C.
+-- An additional reader attempting to import A&#39;s token will fail.
+</code></pre>
+<p>Run these in the named connections, with the token A actually returned. B must commit. If it leaves new uncommitted, an ordinary reader may also see only old, which would not show the effect of importing. Check record identities or versions as well as counts. Equal counts can conceal different rows.</p>
+<p>Review connection initialization too. A pool may run a health query on checkout. A framework may start a transaction and read tenant settings before your code runs. If those queries occur inside the same transaction used for import, they come too soon. Put database checks before the worker transaction or make the import its first relevant action. Test the actual framework path as well as a manual reproduction. For default per-statement visibility, see <a href="/en/2026/10/20/postgres-read-committed-snapshots/">PostgreSQL Read Committed snapshots</a>.</p>
+<h2 id="When-can-the-coordinator-finish"><a href="#When-can-the-coordinator-finish" class="headerlink" title="When can the coordinator finish?"></a>When can the coordinator finish?</h2><p>Track successful import explicitly. The token confirms the snapshot is available. If the coordinator ends before each worker confirms import, a late worker cannot join. A worker that already imported can continue with the same view, as C did in the fixture. If you release the coordinator once workers acknowledge the import, specify a retry rule. A newly started transaction cannot obtain that old view afterward. Replacing only one missing partition with results from a new snapshot would mix visibility boundaries.</p>
+<p>Give each report attempt a batch identity. Record it along with the partition identifier, and check that every part was produced by the expected attempt before publishing. If the coordinator already closed and a worker fails, regenerate the batch or use an independently recoverable data source. Whether to hold the coordinator for potential retries depends on the allowed runtime and resources. Keep enough logging to distinguish a pending import, an active worker and a full-batch restart.</p>
+<h2 id="Does-this-give-the-entire-report-one-point-in-time"><a href="#Does-this-give-the-entire-report-one-point-in-time" class="headerlink" title="Does this give the entire report one point in time?"></a>Does this give the entire report one point in time?</h2><p>It synchronizes database visibility for participating transactions. It cannot freeze files, another service&#39;s pricing or time obtained independently by workers. Pass an explicit business time or external data version when those inputs matter. Verify the database read, external sources and final artifact separately. Snapshot synchronization also does not let one worker read uncommitted changes made by another.</p>
+<p>Check the database query context separately. Different roles, tenant settings or filters can still yield different results under a shared snapshot. The snapshot synchronizes visibility. Run the report parts under the intended query contracts and reconcile a small known dataset after combining them. Record the input batch, query version and partition boundaries when operators need to distinguish reports produced close together.</p>
+<p>Partition assignment deserves its own check. Two workers that both select IDs at or below one hundred will overlap even on the same snapshot. Define nonoverlapping bounds and include records exactly at the edges. Once merged, each expected record should appear once. That tells maintainers whether repeated records came from overlapping reads or a worker publishing the same result twice.</p>
+<p>Consider the lifetime of the read transactions. Limit work to the necessary partitions, give unresponsive workers a defined exit path and recover failed attempts deliberately. Shared snapshots fit a bounded window that divides reading among several connections. When restart recovery may span processes or days, generating a repeatable data artifact can be easier to verify than keeping the coordinator open for every possible retry.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION" rel="noopener">PostgreSQL 18 System Administration Functions: Snapshot Synchronization</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-set-transaction.html" rel="noopener">PostgreSQL 18 SET TRANSACTION</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--postgresql" href="/en/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F07%2Fpostgres-export-snapshot-parallel-readers%2F&text=How%20can%20parallel%20PostgreSQL%20readers%20share%20one%20report%20snapshot%3F" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F07%2Fpostgres-export-snapshot-parallel-readers%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=How%20can%20parallel%20PostgreSQL%20readers%20share%20one%20report%20snapshot%3F&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F07%2Fpostgres-export-snapshot-parallel-readers%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/07/sqlite-pragma-optimize-connection-history/">
+              <span>Previous Post</span>
+              <strong>Why can SQLite PRAGMA optimize differ between two connections?</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/07/nginx-proxy-pass-uri-prefix/">
+              <span>Next Post</span>
+              <strong>Why does a slash in proxy_pass change the upstream path?</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#What-does-each-connection-see">What does each connection see?</a>
+          
+            <a class="toc-link toc-link--h2" href="#When-can-the-coordinator-finish">When can the coordinator finish?</a>
+          
+            <a class="toc-link toc-link--h2" href="#Does-this-give-the-entire-report-one-point-in-time">Does this give the entire report one point in time?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>217</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>122</b></a>
+          
+            <a class="series-row" href="/en/tags/Quality/"><span>Quality</span><b>91</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/06/postgres-json-table-sibling-nested-paths/">Why does PostgreSQL JSON_TABLE produce five rows from two arrays?</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/05/postgres-input-validity-staging-text/">How can PostgreSQL distinguish malformed integers from overflow during import?</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/04/postgres-window-exclusion-current-ties-group/">Why excluding the current window row can still include same-minute readings</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

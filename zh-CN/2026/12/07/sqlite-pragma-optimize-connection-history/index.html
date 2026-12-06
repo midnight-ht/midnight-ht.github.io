@@ -1,0 +1,420 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用现有统计和三种连接观察验证 optimize 的候选范围、调试位与维护时机。">
+  
+  
+    <meta name="keywords" content="SQLite,PRAGMA optimize,ANALYZE,sqlite_stat1">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/07/sqlite-pragma-optimize-connection-history/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？ | Midnight blog">
+    <meta property="og:description" content="用现有统计和三种连接观察验证 optimize 的候选范围、调试位与维护时机。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/","name":"SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？ | Midnight blog","description":"用现有统计和三种连接观察验证 optimize 的候选范围、调试位与维护时机。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/","headline":"SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？","description":"用现有统计和三种连接观察验证 optimize 的候选范围、调试位与维护时机。","inLanguage":"zh-CN","datePublished":"2026-12-06T19:12:27.000Z","dateModified":"2026-12-06T19:12:27.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/lang_analyze.html#periodically_run_pragma_optimize","https://www.sqlite.org/pragma.html#pragma_optimize"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？","item":"https://www.zyweb.vip/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/" selected>zh-CN</option><option value="/en/2026/12/07/sqlite-pragma-optimize-connection-history/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/" selected>zh-CN</option><option value="/en/2026/12/07/sqlite-pragma-optimize-connection-history/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-06T19:12:27.000Z">2026-12-07</time>
+    </div>
+
+    <h1>SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？</h1>
+
+    
+      <p class="post-hero__summary">用现有统计和三种连接观察验证 optimize 的候选范围、调试位与维护时机。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-06T19:12:27.000Z">2026-12-07</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/07/sqlite-pragma-optimize-connection-history/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>优化按连接历史与统计资格决定</li><li>调试输出不等于实际统计更新</li><li>按连接生命周期安排维护</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一个后台任务批量导入数据后，用新连接跑 SQLite 的 <code>PRAGMA optimize</code>。应用连接稍后跑同样的语句，却有不同的候选动作。两次查询可用的表和索引相同，区别可能来自连接之前用过哪些统计。尤其是已有统计、但数据量已大幅变化的表，默认模式并不会在所有新连接上主动检查它。长连接刚打开时若需要扩大检查范围，可以采用官方给出的 <code>0x10002</code> 形式。</p>
+<p>SQLite 的 <code>ANALYZE</code> 收集表和索引的统计，供查询规划器挑选计划。 <code>PRAGMA optimize</code> 在判断个别表可能受益时会安排统计更新。通常的候选包括当前连接查询过的表，以及缺少索引统计的表。 <code>0x10000</code> 位扩大到检查其他表。它增加被考虑的范围，但不会要求每张表都必然重建统计。自 SQLite 3.46.0 起，官方建议短连接在关闭前执行普通形式，长期连接第一次打开用 <code>0x10002</code>，之后周期性执行普通形式。底层筛选细节可能随版本变化。<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_analyze.html#periodically_run_pragma_optimize">ANALYZE 的建议用法</a> <a target="_blank" rel="noopener" href="https://www.sqlite.org/pragma.html#pragma_optimize">optimize 位掩码与条件</a></p>
+<h2 id="先留下旧统计，再比较两个连接"><a href="#先留下旧统计，再比较两个连接" class="headerlink" title="先留下旧统计，再比较两个连接"></a>先留下旧统计，再比较两个连接</h2><p>编辑用 Python 绑定的 SQLite 3.53.1 运行合成例子，先给库存表的三条记录建立统计，再新增三千条记录。现在文件里仍保留原有统计。本例用调试位只查看本次会安排什么操作，分别比较新连接、曾查询过该索引的连接，以及主动扩大候选范围的新连接。未查询的连接没返回计划动作。查询过的连接与扩大范围的连接都列出 <code>ANALYZE &quot;main&quot;.&quot;stock&quot;</code>。随后真正执行优化命令，索引的统计从 <code>3 2</code> 更新为 <code>3003 1</code>。</p>
+<pre><code class="python">import sqlite3
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / &quot;stock.db&quot;
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript(&quot;&quot;&quot;
+            CREATE TABLE stock(sku TEXT, qty INTEGER);
+            CREATE INDEX stock_sku ON stock(sku);
+            INSERT INTO stock VALUES (&#39;A&#39;,2),(&#39;B&#39;,3),(&#39;B&#39;,4);
+            ANALYZE;
+        &quot;&quot;&quot;)
+        db.executemany(&quot;INSERT INTO stock VALUES (?,1)&quot;,
+                       ((f&quot;SKU-{i}&quot;,) for i in range(3000)))
+        db.commit()
+
+    for warmed, mask in [(False, &quot;0xffff&quot;), (True, &quot;0xffff&quot;),
+                         (False, &quot;0x1ffff&quot;)]:
+        with closing(sqlite3.connect(path)) as db:
+            if warmed:
+                db.execute(&quot;SELECT sum(qty) FROM stock WHERE sku=&#39;B&#39;&quot;).fetchone()
+            print(warmed, mask, db.execute(f&quot;PRAGMA optimize({mask})&quot;).fetchall())
+
+    with closing(sqlite3.connect(path)) as db:
+        print(db.execute(&quot;SELECT stat FROM sqlite_stat1&quot;).fetchone())
+        db.execute(&quot;PRAGMA optimize=0x10002&quot;)
+        print(db.execute(&quot;SELECT stat FROM sqlite_stat1&quot;).fetchone())
+</code></pre>
+<p>默认位掩码是 <code>0xfffe</code>，加上值为一的调试位得到 <code>0xffff</code>。再把范围扩大的位加入，就成了例子里的 <code>0x1ffff</code>。这两个参数用于查看计划，不运行实际更新。官方参考也可用 <code>PRAGMA optimize(-1)</code> 查看可能的优化；如果目的是让诊断的范围与正式命令完全对应，应核对位掩码，因为负一会同时打开更多位。只有最后不带调试位的调用改变了本例的持久统计。比较过程中如果提前执行真正的优化，后续连接将面对已经更新过的库，就无法再公平比较。</p>
+<p>假如表原先没有统计，情况不同。文档把缺少索引统计作为另一个检查入口，因此一个全新的连接也可能判断需要执行 ANALYZE。为了复现查询历史差异，必须先把统计建出来，再让数据增长。只造表和索引就观察默认模式，很容易得到“两个连接都优化了”的结果。样本应记录库的 SQLite 版本、统计是否已有、哪些连接执行过相关查询和诊断所用参数，这样后来改驱动也能找到观察差异的因素。</p>
+<h2 id="扩大检查范围后，为什么还是没有动作？"><a href="#扩大检查范围后，为什么还是没有动作？" class="headerlink" title="扩大检查范围后，为什么还是没有动作？"></a>扩大检查范围后，为什么还是没有动作？</h2><p>当前官方参考还列出其他资格条件。例如表应当是普通表，索引若已有统计，则文档目前列出的更新情形之一是表规模自上次分析后变化约一个数量级。新增几行之后扩大扫描，仍可能什么都不做。这个比率用来解释当前筛选条件，不能成为应用依赖的永久规则。要确认某个版本的行为，可以在小副本里分别构造几乎没变化的表和明显增长的表，为它们保持相同的索引设置，再比较诊断输出。本文夹具选择了明显增长，避免临界取值干扰查连接历史。<a target="_blank" rel="noopener" href="https://www.sqlite.org/pragma.html#pragma_optimize">optimize 的适用表与统计条件</a></p>
+<p>如果数据库附加了多个文件，维护步骤也可以针对一个模式执行，例如只处理当前应用的主库。这样后台任务遇到不同来源的只读附件时，可以先确认哪些文件属于自己的维护范围。单独记录模式名和选择的连接角色，能区分一次无动作到底是该库不符合更新条件，还是工具在另一个数据库上运行。上线验收最好用实际版本的运行库，不要以开发机另装的 SQLite CLI 结果代替应用绑定版本。</p>
+<h2 id="连接池是不是每次借出都要用扩大范围的参数？"><a href="#连接池是不是每次借出都要用扩大范围的参数？" class="headerlink" title="连接池是不是每次借出都要用扩大范围的参数？"></a>连接池是不是每次借出都要用扩大范围的参数？</h2><p>借出连接和真正创建连接是两件事。对复用已运行数小时的连接来说，借出时它可能已有查询历史。应用可以在建立长期连接时按建议做初始化，再依据应用写入节奏定期运行普通模式。不要仅因为某个请求再次收到同一个句柄，就对整个库重复扩大扫描。短连接的生命周期不同，可以在其关闭前做维护。语句需要有写入统计的能力，部署前要核对只读访问路径的策略。SQLite 还有其他按连接观察的机制，参见 <a href="/zh-CN/2026/12/01/sqlite-data-version-connection-baseline/">数据版本为什么要在同一连接比较</a>。</p>
+<p>刚做过结构变更时，也可以把优化命令作为迁移收尾的一部分。比如新增索引后，先让该迁移在独立副本演练，再核对统计是否出现以及典型查询是否按预期使用索引。维护脚本若在迁移里运行，明示谁拥有写连接，谁等统计阶段完成。不要在所有进程启动时依靠一个无法分辨输出的默认命令来决定迁移是否已经结束。</p>
+<h2 id="有了新统计，是不是就说明报表会更快？"><a href="#有了新统计，是不是就说明报表会更快？" class="headerlink" title="有了新统计，是不是就说明报表会更快？"></a>有了新统计，是不是就说明报表会更快？</h2><p>统计变化和查询性能是两项证据。上面的夹具只观察候选动作和持久统计，没有执行任何性能对照。要分析真实查询，可以在相同输入、参数和版本下比较 <code>EXPLAIN QUERY PLAN</code>，再运行能代表实际数据分布的测量。检查计划是否仍使用预期索引、是否多出排序，并分别测常见和少数值。如果数据分布差别很大，同一个改动对两类请求的影响可能不同。日志中的一条 ANALYZE 建议也不代表优化命令已经修改过统计。</p>
+<p>对希望线上采用稳定计划的环境，保留一份经过实测的数据库和执行环境更容易重放问题。另一种环境允许计划随本地统计更新，对它应保留代表性的生产分布和维护时点。两种选择分别服务于可复现与适应实际数据。决定之前可以先规定需要观察的查询、统计状态和计划证据，避免只看命令成功返回便宣布已经加速。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/lang_analyze.html#periodically_run_pragma_optimize" rel="noopener">SQLite ANALYZE: Recommended usage patterns and PRAGMA optimize</a></li><li><a target="_blank" href="https://www.sqlite.org/pragma.html#pragma_optimize" rel="noopener">SQLite PRAGMA optimize bitmask and conditions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fsqlite-pragma-optimize-connection-history%2F&text=SQLite%20%E7%9A%84%20PRAGMA%20optimize%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%9C%A8%E4%B8%8D%E5%90%8C%E8%BF%9E%E6%8E%A5%E4%B8%8A%E7%BB%93%E6%9E%9C%E4%B8%8D%E5%90%8C%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fsqlite-pragma-optimize-connection-history%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20%E7%9A%84%20PRAGMA%20optimize%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%9C%A8%E4%B8%8D%E5%90%8C%E8%BF%9E%E6%8E%A5%E4%B8%8A%E7%BB%93%E6%9E%9C%E4%B8%8D%E5%90%8C%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fsqlite-pragma-optimize-connection-history%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/07/duckdb-columns-regex-report-schema/">
+              <span>上一篇</span>
+              <strong>DuckDB COLUMNS 为什么会在报表中多加一列？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">
+              <span>下一篇</span>
+              <strong>PostgreSQL 并行报表怎样让多条连接读取同一快照？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先留下旧统计，再比较两个连接">先留下旧统计，再比较两个连接</a>
+          
+            <a class="toc-link toc-link--h2" href="#扩大检查范围后，为什么还是没有动作？">扩大检查范围后，为什么还是没有动作？</a>
+          
+            <a class="toc-link toc-link--h2" href="#连接池是不是每次借出都要用扩大范围的参数？">连接池是不是每次借出都要用扩大范围的参数？</a>
+          
+            <a class="toc-link toc-link--h2" href="#有了新统计，是不是就说明报表会更快？">有了新统计，是不是就说明报表会更快？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>217</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/sqlite-vacuum-into-backup-output-boundary/">SQLite 的 VACUUM INTO 快照，文件出现后就能交付吗？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">SQLite 延迟外键检查后，为什么 COMMIT 失败？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">SQLite MAX 返回的探头遇到并列由谁选？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

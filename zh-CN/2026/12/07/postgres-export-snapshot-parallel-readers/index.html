@@ -1,0 +1,410 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 并行报表怎样让多条连接读取同一快照？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 PostgreSQL 18 多连接对照说明快照导出、导入、协调者退出和读者重试。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,pg_export_snapshot,SET TRANSACTION SNAPSHOT,MVCC">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/07/postgres-export-snapshot-parallel-readers/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 并行报表怎样让多条连接读取同一快照？ | Midnight blog">
+    <meta property="og:description" content="用 PostgreSQL 18 多连接对照说明快照导出、导入、协调者退出和读者重试。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/","name":"PostgreSQL 并行报表怎样让多条连接读取同一快照？ | Midnight blog","description":"用 PostgreSQL 18 多连接对照说明快照导出、导入、协调者退出和读者重试。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/","headline":"PostgreSQL 并行报表怎样让多条连接读取同一快照？","description":"用 PostgreSQL 18 多连接对照说明快照导出、导入、协调者退出和读者重试。","inLanguage":"zh-CN","datePublished":"2026-12-06T19:12:27.000Z","dateModified":"2026-12-06T19:12:27.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION","https://www.postgresql.org/docs/18/sql-set-transaction.html"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 并行报表怎样让多条连接读取同一快照？","item":"https://www.zyweb.vip/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/" selected>zh-CN</option><option value="/en/2026/12/07/postgres-export-snapshot-parallel-readers/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/" selected>zh-CN</option><option value="/en/2026/12/07/postgres-export-snapshot-parallel-readers/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-06T19:12:27.000Z">2026-12-07</time>
+    </div>
+
+    <h1>PostgreSQL 并行报表怎样让多条连接读取同一快照？</h1>
+
+    
+      <p class="post-hero__summary">用 PostgreSQL 18 多连接对照说明快照导出、导入、协调者退出和读者重试。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-06T19:12:27.000Z">2026-12-07</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/07/postgres-export-snapshot-parallel-readers/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>先导出再在工作事务首条查询前导入</li><li>导入窗口随协调事务结束</li><li>重试不能混拼到同一批次</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一个报表把订单明细和汇总交给不同连接。第一条连接开始查询后，有人提交了一笔新订单。第二条连接晚些开始，它就可能看到这笔新单，而明细页没有。即使两个连接各自使用可重复读，这两个事务也没有自动取得同一个数据库视图。需要并行读取同一批可见数据时，可以让协调事务导出快照标识，由每条工作连接在首条查询前导入。</p>
+<p><code>pg_export_snapshot()</code> 返回标识，参加任务的客户端通过自己的协调通道传递它。工作连接要先用 <code>BEGIN</code> 建立事务，并将隔离级别设为 REPEATABLE READ 或 SERIALIZABLE，再执行 <code>SET TRANSACTION SNAPSHOT</code>。导入必须在该事务第一条查询或数据修改前完成。导出事务仍打开时，其他事务才能导入这份快照。以下示例采用只读可重复读，避免将导出端和导入端使用 SERIALIZABLE 时的附加限制混进实验。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION">PostgreSQL 18 快照同步函数</a> <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-set-transaction.html">SET TRANSACTION 的导入条件</a></p>
+<h2 id="四条连接各自看到什么？"><a href="#四条连接各自看到什么？" class="headerlink" title="四条连接各自看到什么？"></a>四条连接各自看到什么？</h2><p>编辑在隔离 PostgreSQL 18.7 实例用下列语句进行多连接对照。先写入 old，协调者 A 建立快照。写入者 B 再提交 new。工作者 C 导入 A 的标识，查询只得到 old。普通读取者 D 没有导入，读到 old 和 new。随后结束协调事务 A，C 在已经导入的事务里仍读到 old。另一条刚开始的事务再尝试使用该标识，则收到快照不存在的错误。</p>
+<pre><code class="sql">-- Setup, before starting any reader transaction
+CREATE TABLE snapshot_items(id int, label text);
+INSERT INTO snapshot_items VALUES (1, &#39;old&#39;);
+
+-- Coordinator A
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT pg_export_snapshot();
+
+-- Writer B, in autocommit after A has returned the token
+INSERT INTO snapshot_items VALUES (2, &#39;new&#39;);
+
+-- Worker C, while A remains open
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET TRANSACTION SNAPSHOT &#39;&lt;token from A&gt;&#39;;
+SELECT string_agg(label, &#39;,&#39; ORDER BY id) FROM snapshot_items;
+
+-- Fresh reader D, without importing
+SELECT string_agg(label, &#39;,&#39; ORDER BY id) FROM snapshot_items;
+
+-- A commits now. Run the same SELECT once more in C, then commit C.
+-- An additional reader attempting to import A&#39;s token will fail.
+</code></pre>
+<p>要复现就按注释分开连接执行，不能将它们都送给同一个 SQL 解释器。给 C 的语句用 A 这一次返回的字符串代替占位符。B 的插入应真正提交，如果留在未提交事务里，普通读取者也可能只看到 old，无法证明差异来自快照。若想更直接地验证并发，两条查询可以分别取业务标识和数据版本。只有总数吻合还不足以证明两条连接取到了同一组记录。</p>
+<p>工作事务的初始化也要理顺。连接池一般会在领取连接时执行健康检查，数据库框架还可能自动启动事务并查询租户配置。如果这些准备查询已经落在即将用于导入的事务中，就太晚了。可以把会查询数据库的准备工作放在开始该事务之前，或者确保导入是工作事务的首个相关动作。上线验收应通过实际框架调用路径检查语句顺序，而不是只在交互式客户端手工验证。单连接的默认快照何时取得，可参见 <a href="/zh-CN/2026/10/20/postgres-read-committed-snapshots/">PostgreSQL Read Committed 的逐语句快照</a>。</p>
+<h2 id="协调者什么时候可以结束？"><a href="#协调者什么时候可以结束？" class="headerlink" title="协调者什么时候可以结束？"></a>协调者什么时候可以结束？</h2><p>把“已导入”作为工作者与协调者之间的明确状态。协调者取到标识只代表快照已可共享。在每个工作者都确认成功导入前结束协调事务，会让后到的那条连接无法加入。已经导入的工作事务可以按相同可见性继续执行；实际对照中的 C 就是这样。一个系统如果愿意在工人确认后立刻释放协调连接，就需要另外约定失败重试。任何后来新开的事务都不能再拿到那一份旧视图。收到丢失快照的错误后换用新快照继续补单个分区，会让报表混入另一个时点。</p>
+<p>可以为每次生成保存一个批次身份。工作者写出结果时附带批次和分区标识，并在最终产物提交前检查每个分区都由预期一轮生成。如果有失败且协调事务已经关闭，重新生成整批，或改用一种可以从独立制品恢复的读取方案。要不要让协调者等待潜在重试，应按报表允许的运行时长和资源容量决定。一个值班人员应能从日志看出哪里是等待导入，哪里是某个已导入事务正在运行，以及是否启动了整批重试。</p>
+<h2 id="这能让整个报表的输入具有同一个时间点吗？"><a href="#这能让整个报表的输入具有同一个时间点吗？" class="headerlink" title="这能让整个报表的输入具有同一个时间点吗？"></a>这能让整个报表的输入具有同一个时间点吗？</h2><p>它能同步这些事务的数据库可见性。它不会冻结文件系统中的外部输入、从别的服务读到的定价，或每个任务自己取的当前时钟。若报告包括这些数据源，需要单独传递业务时间、输入版本或已准备好的外部快照。将读数据库、读取外部导入和最终提交文件当成独立验收点，才能解释同一个报告里的数据差异。对需要读回本轮工作产生的表数据的部分，快照同步也不会使一条工作事务自动看到另一条工作事务尚未提交的修改。</p>
+<p>数据库一侧也要确认工作连接采用同样的查询上下文。如果实际系统以不同角色、不同租户参数或不同筛选条件执行同一条查询，输入表共享快照后，两个读者仍然可能得到不同的结果。快照只解决行在什么时候可见。验证并行报表时先让各分区用一致的角色与过滤合同，再用一个已知的小范围核对组合输出。需要防止把五分钟内另一批报表混进去时，可以在发布记录同时保留输入批次、查询版本与各个分区的边界。</p>
+<p>分区边界是另一项独立检查。举例说，两个工人都读取编号小于等于一百的记录，逻辑重叠不会因为他们用了同一个快照而消失。用不重叠的起止条件分配，留两个恰好在边界的夹具。确认所有分区结果合并后，每条应该出现一次的业务记录确实只出现一次。这样收到重复数据时，能区分是读取范围重叠，还是工作进程重复提交了同一份结果。</p>
+<p>最后还要考虑这些读取事务的持续时间。可以让任务只处理当前需要的分区，给无响应的工作连接设定明确的退出机制，并按预定方式回收失败任务。共享快照适合在一个短而可控的运行窗口里把读取分给几条连接。如果任务需跨进程重启甚至跨日恢复，先产出可重复读取的数据版本，通常比让协调事务等待所有可能发生的重试更容易核对。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION" rel="noopener">PostgreSQL 18 System Administration Functions: Snapshot Synchronization</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-set-transaction.html" rel="noopener">PostgreSQL 18 SET TRANSACTION</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fpostgres-export-snapshot-parallel-readers%2F&text=PostgreSQL%20%E5%B9%B6%E8%A1%8C%E6%8A%A5%E8%A1%A8%E6%80%8E%E6%A0%B7%E8%AE%A9%E5%A4%9A%E6%9D%A1%E8%BF%9E%E6%8E%A5%E8%AF%BB%E5%8F%96%E5%90%8C%E4%B8%80%E5%BF%AB%E7%85%A7%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fpostgres-export-snapshot-parallel-readers%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E5%B9%B6%E8%A1%8C%E6%8A%A5%E8%A1%A8%E6%80%8E%E6%A0%B7%E8%AE%A9%E5%A4%9A%E6%9D%A1%E8%BF%9E%E6%8E%A5%E8%AF%BB%E5%8F%96%E5%90%8C%E4%B8%80%E5%BF%AB%E7%85%A7%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fpostgres-export-snapshot-parallel-readers%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">
+              <span>上一篇</span>
+              <strong>SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/07/nginx-proxy-pass-uri-prefix/">
+              <span>下一篇</span>
+              <strong>proxy_pass 多一个斜杠，上游路径为什么变了？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#四条连接各自看到什么？">四条连接各自看到什么？</a>
+          
+            <a class="toc-link toc-link--h2" href="#协调者什么时候可以结束？">协调者什么时候可以结束？</a>
+          
+            <a class="toc-link toc-link--h2" href="#这能让整个报表的输入具有同一个时间点吗？">这能让整个报表的输入具有同一个时间点吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>217</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/postgres-json-table-sibling-nested-paths/">PostgreSQL JSON_TABLE 展开两个数组，为什么得到五行？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/postgres-input-validity-staging-text/">PostgreSQL 导入整数前，怎样区分格式错误和超范围？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/postgres-window-exclusion-current-ties-group/">窗口排除当前行后，为什么还纳入同刻读数？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
