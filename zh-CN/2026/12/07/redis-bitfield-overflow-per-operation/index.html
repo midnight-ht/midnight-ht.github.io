@@ -1,0 +1,396 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis BITFIELD 中一项溢出，为什么另一项还是更新了？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照 Redis 实测的 FAIL、SAT 和 WRAP，应答按子操作读取，并验证重试和成组更新。">
+  
+  
+    <meta name="keywords" content="Redis,BITFIELD,OVERFLOW FAIL,位段计数">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/07/redis-bitfield-overflow-per-operation/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis BITFIELD 中一项溢出，为什么另一项还是更新了？ | Midnight blog">
+    <meta property="og:description" content="对照 Redis 实测的 FAIL、SAT 和 WRAP，应答按子操作读取，并验证重试和成组更新。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/","name":"Redis BITFIELD 中一项溢出，为什么另一项还是更新了？ | Midnight blog","description":"对照 Redis 实测的 FAIL、SAT 和 WRAP，应答按子操作读取，并验证重试和成组更新。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/","headline":"Redis BITFIELD 中一项溢出，为什么另一项还是更新了？","description":"对照 Redis 实测的 FAIL、SAT 和 WRAP，应答按子操作读取，并验证重试和成组更新。","inLanguage":"zh-CN","datePublished":"2026-12-06T19:09:02.000Z","dateModified":"2026-12-06T19:09:02.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/bitfield/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis BITFIELD 中一项溢出，为什么另一项还是更新了？","item":"https://www.zyweb.vip/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/" selected>zh-CN</option><option value="/en/2026/12/07/redis-bitfield-overflow-per-operation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/" selected>zh-CN</option><option value="/en/2026/12/07/redis-bitfield-overflow-per-operation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-06T19:09:02.000Z">2026-12-07</time>
+    </div>
+
+    <h1>Redis BITFIELD 中一项溢出，为什么另一项还是更新了？</h1>
+
+    
+      <p class="post-hero__summary">对照 Redis 实测的 FAIL、SAT 和 WRAP，应答按子操作读取，并验证重试和成组更新。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-06T19:09:02.000Z">2026-12-07</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/07/redis-bitfield-overflow-per-operation/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>FAIL 只拒绝溢出的那次操作</li><li>按应答位置核对字段结果</li><li>明确整条重试会改哪些值</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一次 Redis <code>BITFIELD</code> 同时给两个计数器加一。第一个已到两位无符号数的上限，返回 <code>null</code>。第二个仍然从一变成二。使用 <code>OVERFLOW FAIL</code> 时，溢出操作不写入字段，并在该子操作的返回位置放一个空值。同一命令里的其他合法子操作还会执行。把这个回复当成整条命令失败，会让重试代码再次修改已经成功的计数器。</p>
+<p><code>OVERFLOW</code> 从出现位置开始作用于后续的 <code>INCRBY</code> 和 <code>SET</code>，直到遇到下一条溢出设置。默认模式是 <code>WRAP</code>，越过上界后回到该类型的低端。 <code>SAT</code> 会把结果限制在上下界， <code>FAIL</code> 则让超范围的那次操作保持原值。对于 <code>u2</code>，可表示的值是零到三。在三上加一时，三个策略分别会得到零、三和一个用来表示拒绝的空结果。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/bitfield/">Redis BITFIELD 溢出策略</a></p>
+<h2 id="两个字段放在一起，回读才能分清谁变了"><a href="#两个字段放在一起，回读才能分清谁变了" class="headerlink" title="两个字段放在一起，回读才能分清谁变了"></a>两个字段放在一起，回读才能分清谁变了</h2><p>编辑在隔离的 Redis 7.4.12 实例运行下方合成命令。位偏移零处的字段初始为三，偏移二处的字段初始为一。一次命令内设成 FAIL 后，两个增量操作的应答为 <code>[null,2]</code>，回读是 <code>[3,2]</code>。再对偏移零先用 SAT 加一、随后用 WRAP 加一，返回 <code>[3,0]</code>。最后两字段是 <code>[0,2]</code>。初始 SET 的回复 <code>[0,0]</code> 是原来的两个值，不能拿它当成刚写入的结果。</p>
+<pre><code class="sh">redis-cli --json BITFIELD demo:counts SET u2 0 3 SET u2 2 1
+redis-cli --json BITFIELD demo:counts OVERFLOW FAIL INCRBY u2 0 1 INCRBY u2 2 1
+redis-cli --json BITFIELD demo:counts GET u2 0 GET u2 2
+redis-cli --json BITFIELD demo:counts OVERFLOW SAT INCRBY u2 0 1 OVERFLOW WRAP INCRBY u2 0 1
+redis-cli --json BITFIELD demo:counts GET u2 0 GET u2 2
+</code></pre>
+<p>这种回复应按实际产生结果的子操作对齐。规则设置自身没有返回项。在调用层保留一份“第几个应答对应哪个字段、哪次动作”的资料，再把空值映射成该字段的溢出结果。如果调用方只看第一个结果，可能把第二个字段已更新的事实遗漏。如果当成命令级异常统一重试，第二次还会将它进一步加一。测试可以在接收失败后独立回读，核对哪些字段改变了。对超时或断连也要定义处理规则，因为客户端未收到结果时，无法仅凭错误类型判断服务器是否已经执行。</p>
+<p>偏移与位宽也是数据合同的一部分。例子故意让两个字段互不重叠。若新版本把第一项从两位扩大为三位，却仍从偏移二开始解释第二项，两者会共享一个比特。调整第一个字段时就可能改变第二个字段读出来的值。迁移前可在合成数据里让所有字段分别取零、上界和中间值，更新某个字段后回读其他字段。若需要改布局，给新旧格式不同的键或版本，避免新代码就地按新宽度重解读老字段。</p>
+<h2 id="如果两个值应该同时更新，怎么把不变量留住？"><a href="#如果两个值应该同时更新，怎么把不变量留住？" class="headerlink" title="如果两个值应该同时更新，怎么把不变量留住？"></a>如果两个值应该同时更新，怎么把不变量留住？</h2><p>有些字段只是独立统计量，允许一个饱和或失败，其他仍照常计数。例如展示页面保留一个近期计数，采样调试字段也独立增加。应用按子操作报告即可。另一些场景要求两个字段一起改变，比如已分配与剩余量必须来自同一次业务更新。这里不应依赖批量 BITFIELD 的 FAIL 模式表达全有或全无。可以把检查和写入放进一个能同时决定两项状态的写入路径，在修改任一字段前检查两个结果是否都在范围内。验收同时验证第二项是否保持原样，而不能只断言看见了第一个空值。</p>
+<p>SAT 也有一个容易误读的地方。返回上界可能表示值刚从二增加到三，也可能表示原先已经是三，结果没有增长。如果后续要按“真正新增多少”计费或统计，不能只根据返回的上界算一次成功。需要知道更新前的值或由业务写入路径报告是否变化。独立读取前后快照时，需要考虑两次读取之间是否有其他写入。若无法让统计与写入保持同一个观察边界，可以把这类仪表值当作近似指标，并记录它不会用于结算。</p>
+<h2 id="分成下一条命令后，策略会保留吗？"><a href="#分成下一条命令后，策略会保留吗？" class="headerlink" title="分成下一条命令后，策略会保留吗？"></a>分成下一条命令后，策略会保留吗？</h2><p>不要把 <code>OVERFLOW</code> 选项当成键的持久配置。它描述的是当前命令中后续写子操作。下一次单独发送 BITFIELD 时，如果没有在命令中指定溢出策略，就应按默认模式理解。假设一个调用者先用 SAT 把值留在上界，另一个调用者稍后发送普通增量，计数可能立刻回环。共享一段位布局的多个写入者应该同时共享溢出规则。可以为每个入口固定生成命令，验收时在同一字段上依次走两个入口，确认后一个也带着所需选项。</p>
+<p>如果业务使用负的增量退还额度，还要验收下界。无符号两位字段在零处减一，三种策略的行为也不同。贴着两端测试可以发现某段业务只处理了超上限，另一端却仍按默认回环。对于每个结果要同时记录存储值和调用方接到的状态，不宜使用只保留非空的数组转换。保留空位置才能将之后的成功结果对应到原本的操作。多语言 SDK 对空值的呈现可能不同，应以实际客户端补一条结果类型检查。</p>
+<h2 id="同一位段改读为有符号数，还能沿用原值吗？"><a href="#同一位段改读为有符号数，还能沿用原值吗？" class="headerlink" title="同一位段改读为有符号数，还能沿用原值吗？"></a>同一位段改读为有符号数，还能沿用原值吗？</h2><p>位模式保持不变，数值解释可能不同。两位无符号的两个一表示三，两位有符号补码的相同比特表示负一。如果升级的目标是改变业务数值域，先确定怎样从旧值转换成新值，不能只改命令参数。同一迁移还要核对每个字段的溢出策略。原先依靠回环统计周期的地方可以继续 WRAP，要求达到额度即拒绝的地方则需要明示 FAIL。不要由一套默认参数覆盖原本不同的语义。</p>
+<p>Redis 命令返回读值并不决定写入是否发生，且应核对它的具体粒度。另一个例子是 <a href="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">Redis HGETEX 的字段过期更新</a>，应用收到值的同时也可能修改字段期限。对位段计数器，发布前应固定并记录布局与策略，再验收接近上下界的应答、已有写入的准确回读和重试结果。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/bitfield/" rel="noopener">Redis BITFIELD since 3.2.0: overflow control and reply</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fredis-bitfield-overflow-per-operation%2F&text=Redis%20BITFIELD%20%E4%B8%AD%E4%B8%80%E9%A1%B9%E6%BA%A2%E5%87%BA%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%A6%E4%B8%80%E9%A1%B9%E8%BF%98%E6%98%AF%E6%9B%B4%E6%96%B0%E4%BA%86%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fredis-bitfield-overflow-per-operation%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20BITFIELD%20%E4%B8%AD%E4%B8%80%E9%A1%B9%E6%BA%A2%E5%87%BA%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%A6%E4%B8%80%E9%A1%B9%E8%BF%98%E6%98%AF%E6%9B%B4%E6%96%B0%E4%BA%86%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fredis-bitfield-overflow-per-operation%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/06/dom-contains-shadow-connectedness/">
+              <span>上一篇</span>
+              <strong>影子树按钮明明在页面里，宿主 contains 为什么是 false？</strong>
+              <small>2026-12-06</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/07/python-weakkeydictionary-equal-key-lifetime/">
+              <span>下一篇</span>
+              <strong>相等的新对象还活着，弱键字典为什么丢了条目？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两个字段放在一起，回读才能分清谁变了">两个字段放在一起，回读才能分清谁变了</a>
+          
+            <a class="toc-link toc-link--h2" href="#如果两个值应该同时更新，怎么把不变量留住？">如果两个值应该同时更新，怎么把不变量留住？</a>
+          
+            <a class="toc-link toc-link--h2" href="#分成下一条命令后，策略会保留吗？">分成下一条命令后，策略会保留吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一位段改读为有符号数，还能沿用原值吗？">同一位段改读为有符号数，还能沿用原值吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>217</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/">Redis ZDIFF 为什么会移除分数不一样的成员？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">Redis HGETEX 读取字段时，为什么会让缓存续期？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/redis-hscan-novalues-response-shape/">Redis HSCAN 加 NOVALUES 后，为什么解码器少了一些字段？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

@@ -1,0 +1,414 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>两个线程同时首次读 cached_property，为什么各自算了一遍？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用可运行的 Python 夹具验证重复首次计算，并核对同步、失效和业务交付的边界。">
+  
+  
+    <meta name="keywords" content="cached_property,concurrent initialization,instance cache">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/07/python-cached-property-concurrent-first-read/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="两个线程同时首次读 cached_property，为什么各自算了一遍？ | Midnight blog">
+    <meta property="og:description" content="用可运行的 Python 夹具验证重复首次计算，并核对同步、失效和业务交付的边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/","name":"两个线程同时首次读 cached_property，为什么各自算了一遍？ | Midnight blog","description":"用可运行的 Python 夹具验证重复首次计算，并核对同步、失效和业务交付的边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/","headline":"两个线程同时首次读 cached_property，为什么各自算了一遍？","description":"用可运行的 Python 夹具验证重复首次计算，并核对同步、失效和业务交付的边界。","inLanguage":"zh-CN","datePublished":"2026-12-06T19:09:02.000Z","dateModified":"2026-12-06T19:09:02.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/functools.html#functools.cached_property","https://www.python.org/downloads/release/python-3145/"],"keywords":"Python, Concurrency"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"两个线程同时首次读 cached_property，为什么各自算了一遍？","item":"https://www.zyweb.vip/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/" selected>zh-CN</option><option value="/en/2026/12/07/python-cached-property-concurrent-first-read/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/" selected>zh-CN</option><option value="/en/2026/12/07/python-cached-property-concurrent-first-read/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-06T19:09:02.000Z">2026-12-07</time>
+    </div>
+
+    <h1>两个线程同时首次读 cached_property，为什么各自算了一遍？</h1>
+
+    
+      <p class="post-hero__summary">用可运行的 Python 夹具验证重复首次计算，并核对同步、失效和业务交付的边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-06T19:09:02.000Z">2026-12-07</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/07/python-cached-property-concurrent-first-read/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>Python 3.12 起首次读可能并行计算。</li><li>实例属性只保留一个缓存结果。</li><li>唯一初始化与失效应单独验收。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Python 3.12 起，两个线程在同一实例上首次读取 <code>cached_property</code>，可以各自执行一次计算。装饰器等计算返回后才把结果写成普通实例属性。这段空档允许另一个线程也发现缓存尚不存在。希望初始化恰好执行一次的程序，需要把这项要求写进自己的同步和恢复协议。</p>
+<h2 id="最后只有一个值，仍然可能有两次计算"><a href="#最后只有一个值，仍然可能有两次计算" class="headerlink" title="最后只有一个值，仍然可能有两次计算"></a>最后只有一个值，仍然可能有两次计算</h2><p>设想报表预览对象保存了一份输入快照，两个工作线程几乎同时读取摘要属性。摘要如果只是纯计算，两次结果可以相同，代价主要是重复工作。如果属性计算顺便打开连接、生成临时文件或登记本次构建，两个调用可能各自产生一个结果。即使对象最终只留下一个缓存值，另外一次计算已经发生，留下的外部状态不会自动消失。报表服务只是教学场景，本次没有启动服务或创建报表。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/functools.html#functools.cached_property">Python 3.14 的 cached_property 文档</a>说明，实例上没有同名属性时才进入装饰器逻辑。计算完成后写入同名属性，后续访问和赋值使用实例属性。文档也说明 Python 3.12 移除了旧的内部锁。旧锁按属性而非实例分配，因此不同实例之间也可能互相等待。升级排查时应确认运行时版本，以及代码从哪个版本开始把唯一初始化交给应用负责。</p>
+<h2 id="同一个实例，两次进入函数"><a href="#同一个实例，两次进入函数" class="headerlink" title="同一个实例，两次进入函数"></a>同一个实例，两次进入函数</h2><p>下面的两个线程读取同一个属性。屏障放在 getter 里，只有两个调用都进去，计算才会返回。另一个锁保护教学用计数器，取得不同的编号以后立即释放，不覆盖整个读取。设置等待上限是为了让失配的环境显式失败。脚本只适用于移除旧锁后的实现，不能直接拿到较早版本推断会得到同样的结果。</p>
+<pre><code class="python">from concurrent.futures import ThreadPoolExecutor
+from functools import cached_property
+from threading import Barrier, Lock
+
+class Preview:
+    def __init__(self):
+        self.both_inside = Barrier(2, timeout=5)
+        self.counter_lock = Lock()
+        self.calls = 0
+
+    @cached_property
+    def token(self):
+        with self.counter_lock:
+            self.calls += 1
+            ticket = self.calls
+        self.both_inside.wait()
+        return ticket
+
+preview = Preview()
+with ThreadPoolExecutor(max_workers=2) as pool:
+    reads = [pool.submit(lambda: preview.token) for _ in range(2)]
+    observed = sorted(read.result(timeout=6) for read in reads)
+
+assert observed == [1, 2]
+assert preview.calls == 2
+assert preview.token in observed
+assert preview.calls == 2
+print(&quot;two initial getter calls; subsequent read hit the cache&quot;)
+</code></pre>
+<p>编辑在 macOS 上用 Python 3.14.5 运行了这段程序。不同的读取者各自得到一个编号，取值是一次和二次。等待两个读取都结束后再访问属性，只得到两个编号中的一个，计数没有增加。程序刻意没有断言哪个编号是最后的缓存值，因为屏障协调进入时机，并未规定两个线程写回的顺序。一次通过记录只证实给定顺序约束下能重复进入，不能给生产中的竞态发生频率或计算成本估值。</p>
+<p>如果测试只在单个线程里读取两次，第二次会命中缓存，这可以检验缓存生命周期，却回答不了首次争用。相反，若测试只是连续提交两个很快的计算，某个任务会在另一个线程开始前完成，测试即使重复运行通过，也未必覆盖空档。所以模拟竞争时应该控制两次读发生在首次填充之前，并分别查计算次数、每次调用的返回、最终实例属性。这里用的线程池仅为夹具承载，关停时的状态分辨见<a href="/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">线程池的关停边界</a>。</p>
+<h2 id="锁应覆盖你真正要求唯一的动作"><a href="#锁应覆盖你真正要求唯一的动作" class="headerlink" title="锁应覆盖你真正要求唯一的动作"></a>锁应覆盖你真正要求唯一的动作</h2><p>若摘要可重复计算且代价可接受，可以保留现有装饰器，记录实际业务允许的重复范围。另一种场景是一次性建立对象内部状态。可以用实例锁保护整个属性访问，也可以用普通属性方法封装锁和缓存，让它在锁内重新检查是否已经初始化。一把只包住 getter 计算正文的锁可能只让两次计算依次发生。因为两个线程在进锁之前都已经走过了装饰器的缓存检查，第二个线程拿到锁后仍可能再次计算。要减少这种错误，设计时应画出从检查、执行到公布结果的同一临界区。</p>
+<p>计划验证同步版时，需要另做一组与上述屏障不同的测试。让两个线程先在读取入口汇合，然后由第一个进入的线程等待测试主线程发放许可。在它返回后，核对第二个线程看到同一缓存结果，计数始终为一。把两个线程都要求进入 getter 的旧屏障搬过去会故意卡死正确实现。还可准备两个不同实例，观察一个对象的首次计算是否错误阻塞了另一个对象。上述同步版测试未执行。用锁的方案还需要测试失败后的可重试性。让第一个读取者在公布之前抛出预期异常，确认第二个读取者在接手时看不到半成品。如果对象需要从同一份输入登记一次失败，也应检查错误是否被业务状态记录。仅确认锁最后释放，无法告诉读者哪次计算被用作正式结果。</p>
+<p>如果 getter 发起外部登记，实例锁也只控制本进程中的这个对象。重复请求可能到别的进程，失去确认后的重试也可能再次执行。业务上要求只交付一份结果时，需要逻辑任务身份、可核对的结果记录及幂等约束。抛异常后是否重试、暂存文件归谁清理，在模块契约里应各自说明，勿把“属性已填充”写成外部系统生效的凭据。</p>
+<h2 id="删除缓存时，正在计算的旧值会停下吗？"><a href="#删除缓存时，正在计算的旧值会停下吗？" class="headerlink" title="删除缓存时，正在计算的旧值会停下吗？"></a>删除缓存时，正在计算的旧值会停下吗？</h2><p>删除同名实例属性可以让下一次读取重算，并不通知已经进入计算的线程。如果清除动作与读取并发，旧计算可能在清除后才返回并写入。假设管理员替换了报表输入，业务需要之后看到新版，就要一起同步清除和读取，或者给计算绑定输入版本，只允许同版本结果公布。若采用版本检查，可以用旧版本计算暂停、更新输入、新版本计算完成、旧任务最后恢复这个预设次序做反例。记录最终缓存携带的版本，不能只数 getter 调了几次。这个版本发布场景尚未执行。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/functools.html#functools.cached_property" rel="noopener">Python 3.14.10 — functools.cached_property</a></li><li><a target="_blank" href="https://www.python.org/downloads/release/python-3145/" rel="noopener">Python 3.14.5 release and editorial fixture</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--concurrency" href="/zh-CN/tags/Concurrency/">Concurrency</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fpython-cached-property-concurrent-first-read%2F&text=%E4%B8%A4%E4%B8%AA%E7%BA%BF%E7%A8%8B%E5%90%8C%E6%97%B6%E9%A6%96%E6%AC%A1%E8%AF%BB%20cached_property%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%90%84%E8%87%AA%E7%AE%97%E4%BA%86%E4%B8%80%E9%81%8D%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fpython-cached-property-concurrent-first-read%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E4%B8%A4%E4%B8%AA%E7%BA%BF%E7%A8%8B%E5%90%8C%E6%97%B6%E9%A6%96%E6%AC%A1%E8%AF%BB%20cached_property%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%90%84%E8%87%AA%E7%AE%97%E4%BA%86%E4%B8%80%E9%81%8D%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Fpython-cached-property-concurrent-first-read%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/07/python-weakkeydictionary-equal-key-lifetime/">
+              <span>上一篇</span>
+              <strong>相等的新对象还活着，弱键字典为什么丢了条目？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#最后只有一个值，仍然可能有两次计算">最后只有一个值，仍然可能有两次计算</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一个实例，两次进入函数">同一个实例，两次进入函数</a>
+          
+            <a class="toc-link toc-link--h2" href="#锁应覆盖你真正要求唯一的动作">锁应覆盖你真正要求唯一的动作</a>
+          
+            <a class="toc-link toc-link--h2" href="#删除缓存时，正在计算的旧值会停下吗？">删除缓存时，正在计算的旧值会停下吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>217</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">线程池停止接单后，哪些任务还能继续跑？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/python314-executor-map-buffersize-order/">Python 3.14 buffersize 限制了并行提交，却没有改变结果顺序</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/17/python-futures-as-completed-input-identity/">用 as_completed 取结果，为什么不能和输入按位置 zip？</a></h3>
+          <p>2026-11-17</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
