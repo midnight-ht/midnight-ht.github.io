@@ -1,0 +1,422 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>日志删了，进程为什么还能继续写旧文件？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用临时文件双句柄和同名重建说明Linux删名与对象寿命，分开核对持有关系、重开交接及空间指标。">
+  
+  
+    <meta name="keywords" content="unlink,打开文件寿命,日志重开">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/07/linux-unlinked-open-file-space/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="日志删了，进程为什么还能继续写旧文件？ | Midnight blog">
+    <meta property="og:description" content="用临时文件双句柄和同名重建说明Linux删名与对象寿命，分开核对持有关系、重开交接及空间指标。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/","name":"日志删了，进程为什么还能继续写旧文件？ | Midnight blog","description":"用临时文件双句柄和同名重建说明Linux删名与对象寿命，分开核对持有关系、重开交接及空间指标。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/","headline":"日志删了，进程为什么还能继续写旧文件？","description":"用临时文件双句柄和同名重建说明Linux删名与对象寿命，分开核对持有关系、重开交接及空间指标。","inLanguage":"zh-CN","datePublished":"2026-12-06T19:15:29.000Z","dateModified":"2026-12-06T19:15:29.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://man7.org/linux/man-pages/man2/unlink.2.html","https://man7.org/linux/man-pages/man2/stat.2.html"],"keywords":"Operations, Linux"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"日志删了，进程为什么还能继续写旧文件？","item":"https://www.zyweb.vip/zh-CN/2026/12/07/linux-unlinked-open-file-space/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/linux-unlinked-open-file-space/" selected>zh-CN</option><option value="/en/2026/12/07/linux-unlinked-open-file-space/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/07/linux-unlinked-open-file-space/" selected>zh-CN</option><option value="/en/2026/12/07/linux-unlinked-open-file-space/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--operations">Operations</span>
+      <time datetime="2026-12-06T19:15:29.000Z">2026-12-07</time>
+    </div>
+
+    <h1>日志删了，进程为什么还能继续写旧文件？</h1>
+
+    
+      <p class="post-hero__summary">用临时文件双句柄和同名重建说明Linux删名与对象寿命，分开核对持有关系、重开交接及空间指标。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-06T19:15:29.000Z">2026-12-07</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/07/linux-unlinked-open-file-space/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/07/linux-unlinked-open-file-space/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>删除名字不自动关闭现有描述符。</li><li>同名新文件不是旧句柄持有的对象。</li><li>空间恢复需要持有关系与实际指标证据。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>在 Linux 上删除日志路径，并不一定结束进程正在使用的文件。unlink 移除的是名字；最后一个名字已经移除、但仍有描述符打开该文件时，对象会继续存在，直到最后一个相关描述符关闭。排查“删了却还在写”时，应先找出持有者和实际对象，而不是对着同一个路径反复删除。</p>
+<h2 id="路径消失与对象结束要分别取证"><a href="#路径消失与对象结束要分别取证" class="headerlink" title="路径消失与对象结束要分别取证"></a>路径消失与对象结束要分别取证</h2><p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/unlink.2.html">Linux man-pages 的 unlink 手册</a>明确把最后一个链接和仍然打开的文件作为两个条件。本文依据二〇二六年十二月七日读取的原文解释 Linux 语义，没有在 Linux 主机执行空间回收实验，不外推到网络文件系统或其他操作系统。</p>
+<p>假设日志写入者打开了某个文件，目录中的名字后来被删除。写入者手中的描述符并没有因此重新按路径查找，它仍指向原对象。随后创建同名新文件，得到的又是一个对象。目录里看见的名字恢复了，却不能证明旧写入者已经转到新对象；这也是删除之后查看同名文件为空，容易造成误判的原因。</p>
+<p>“文件不在了”至少有两种含义：按某个路径查不到，或者对象已经不再被名字与打开引用保留。前者可以由目录观察判断，后者需要了解持有关系。若只把目录列表截图交给运维同事，信息不足以回答应用还在写哪里，更不能直接算出磁盘已经回收多少空间。</p>
+<h2 id="一个仅处理自身临时文件的完整对照"><a href="#一个仅处理自身临时文件的完整对照" class="headerlink" title="一个仅处理自身临时文件的完整对照"></a>一个仅处理自身临时文件的完整对照</h2><p>以下 Python 教学程序未运行，计划在隔离 Linux 环境使用。它只操作新建临时目录，两个句柄分别打开同一份无敏感文本；随后删除名字并创建同名新文件。不需要管理员权限，也不触碰服务日志。运行前仍须核对实际解释器与临时目录策略，不能把这一片段直接套到线上路径。</p>
+<pre><code class="python">import os
+import pathlib
+import tempfile
+
+with tempfile.TemporaryDirectory(prefix=&#39;unlink-lab-&#39;) as root:
+    path = pathlib.Path(root) / &#39;sample.log&#39;
+    with path.open(&#39;w+b&#39;, buffering=0) as writer:
+        writer.write(b&#39;old-body\n&#39;)
+        with path.open(&#39;rb&#39;, buffering=0) as reader:
+            before = os.fstat(writer.fileno())
+            path.unlink()
+            print(&#39;path_exists_after_unlink&#39;, path.exists())
+            print(&#39;old_links&#39;, os.fstat(writer.fileno()).st_nlink)
+            path.write_bytes(b&#39;new-body\n&#39;)
+            after = path.stat()
+            print(&#39;old_identity&#39;, before.st_dev, before.st_ino)
+            print(&#39;new_identity&#39;, after.st_dev, after.st_ino)
+            print(&#39;reader_old&#39;, reader.read())
+            print(&#39;path_new&#39;, path.read_bytes())
+        writer.seek(0, os.SEEK_END)
+        writer.write(b&#39;old-tail\n&#39;)
+        writer.seek(0)
+        print(&#39;writer_after_reader_close&#39;, writer.read())
+    print(&#39;path_after_old_handles_close&#39;, path.read_bytes())
+</code></pre>
+<p>预期首先看到删除后路径不存在，旧对象的链接数为零；同名重建后，旧句柄仍读到旧正文，路径读取则得到新正文。关闭读取者以后，写入者继续给旧对象追加尾部，再从它自身读取。最后关闭写入者，按路径读取仍应是新正文，而不是旧内容神奇搬进了新文件。这里列的是推演结果，没有保存过实际输出。</p>
+<p>这组对照故意保留两个独立句柄。若只关闭读取者就宣称旧对象结束，会漏掉仍然打开的写入者。反例也很直接：如果在删除前先关闭全部句柄，再按同名路径创建和读取，就没有覆盖“无名字但仍被持有”的状态。测试要保留那个状态，才能解释真实排查中目录视图与进程视图为何不同。</p>
+<p>设备号与 inode 组合用于区分本例同时存在的两个对象，不能只比较相同的文件名。<a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/stat.2.html">stat 手册</a>分别定义这些身份信息与链接计数。记录时也应标明文件系统和观察时间，不能把一个已经结束对象的历史 inode 编号当成永久业务标识；本例比较的是旧句柄仍然存活时的两个对象。</p>
+<h2 id="空间处置应从应用交接开始"><a href="#空间处置应从应用交接开始" class="headerlink" title="空间处置应从应用交接开始"></a>空间处置应从应用交接开始</h2><p>对日志服务而言，合理问题是它是否支持明确的重新打开协议，以及何时完成新旧句柄交接。若支持，应按该应用文档安排受控重开并验证新写入确实进入目标对象；若不支持，可能需要在允许的窗口内停止持有者。本文没有给任何服务发送信号，也不假定所有程序收到同一信号都会重开日志。</p>
+<p>验证重开应生成一条允许写入的教学标记，确认它出现在新对象中，同时核对旧引用是否已经结束。只看到进程还活着、命令返回零或目录出现新文件，都不足以完成这项判断。如果应用还有子进程、其他读取者或另一份打开引用，也要纳入持有关系；不能把“主写入者关闭”扩写成“最后一个引用关闭”。</p>
+<p>关闭引用与业务恢复仍有不同代价。直接停止进程可能中断正在处理的工作，强行修改它持有的对象可能破坏应用假设。因此，应先确认日志留存、工作交接与恢复责任，再决定使用受支持的重开还是受控停止，而不是为了尽快看到空间变化就操作不明描述符。这里不给按进程编号批量处理的命令。</p>
+<p><a href="/zh-CN/2026/11/10/linux-flock-descriptor-lifetime/">文件锁与描述符寿命</a>讨论另一个常见误判：锁文件名仍在，不代表锁仍被持有。本题方向相反，名字不在，也不代表文件对象已经结束。两者都要求确认关联对象，但不能把锁释放规则当成磁盘空间回收的测量结果。</p>
+<h2 id="存在另一个硬链接时，最后关闭就一定删除吗？"><a href="#存在另一个硬链接时，最后关闭就一定删除吗？" class="headerlink" title="存在另一个硬链接时，最后关闭就一定删除吗？"></a>存在另一个硬链接时，最后关闭就一定删除吗？</h2><p>不一定。原文的前提是移除的名字已经是最后一个链接。若另一个目录项仍引用它，对象还有名字，不能只根据某条路径删除和句柄关闭就推导结束。排查表应分别记录链接数与打开引用；符号链接又是另一种对象，删除符号链接名字不等于删除目标文件，不要把两类链接混写成同一条件。</p>
+<h2 id="清空新建的同名文件，会处理旧对象吗？"><a href="#清空新建的同名文件，会处理旧对象吗？" class="headerlink" title="清空新建的同名文件，会处理旧对象吗？"></a>清空新建的同名文件，会处理旧对象吗？</h2><p>不会因为名字相同就让两个对象合并。按新路径操作针对的是新对象，旧句柄仍指向旧对象；因此，它可能破坏新日志，却没有解决旧持有者。空间验收也不能把文件逻辑长度直接当作释放的物理块数，快照、分配方式和文件系统统计口径都可能影响观察。应在实际环境记录所需空间指标与条件；这份有限文本程序只说明身份和寿命，没有测量释放字节数或生产恢复效果。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://man7.org/linux/man-pages/man2/unlink.2.html" rel="noopener">Linux man-pages unlink(2) — open file lifetime</a></li><li><a target="_blank" href="https://man7.org/linux/man-pages/man2/stat.2.html" rel="noopener">Linux man-pages stat(2) — descriptor status and file identity</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+            <a class="tag tag--linux" href="/zh-CN/tags/linux/">Linux</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Flinux-unlinked-open-file-space%2F&text=%E6%97%A5%E5%BF%97%E5%88%A0%E4%BA%86%EF%BC%8C%E8%BF%9B%E7%A8%8B%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E8%83%BD%E7%BB%A7%E7%BB%AD%E5%86%99%E6%97%A7%E6%96%87%E4%BB%B6%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Flinux-unlinked-open-file-space%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E6%97%A5%E5%BF%97%E5%88%A0%E4%BA%86%EF%BC%8C%E8%BF%9B%E7%A8%8B%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E8%83%BD%E7%BB%A7%E7%BB%AD%E5%86%99%E6%97%A7%E6%96%87%E4%BB%B6%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F07%2Flinux-unlinked-open-file-space%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/07/prometheus-topk-range-series-union/">
+              <span>上一篇</span>
+              <strong>topk(1) 画出两条线，Prometheus 每一步选中了谁？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/07/jsonschema-contentencoding-annotation-boundary/">
+              <span>下一篇</span>
+              <strong>为什么 JSON Schema 写了 contentEncoding，坏 Base64 仍通过？</strong>
+              <small>2026-12-07</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#路径消失与对象结束要分别取证">路径消失与对象结束要分别取证</a>
+          
+            <a class="toc-link toc-link--h2" href="#一个仅处理自身临时文件的完整对照">一个仅处理自身临时文件的完整对照</a>
+          
+            <a class="toc-link toc-link--h2" href="#空间处置应从应用交接开始">空间处置应从应用交接开始</a>
+          
+            <a class="toc-link toc-link--h2" href="#存在另一个硬链接时，最后关闭就一定删除吗？">存在另一个硬链接时，最后关闭就一定删除吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#清空新建的同名文件，会处理旧对象吗？">清空新建的同名文件，会处理旧对象吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>217</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/prometheus-topk-range-series-union/">topk(1) 画出两条线，Prometheus 每一步选中了谁？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/docker-add-local-tar-versus-copy/">本地 tar 进 Docker 镜像，ADD 和 COPY 留下什么？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/nginx-proxy-pass-uri-prefix/">proxy_pass 多一个斜杠，上游路径为什么变了？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
