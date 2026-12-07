@@ -1,0 +1,401 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis PFCOUNT 两天都是三人，为什么合计只有四人？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测多键 PFCOUNT 与 PFMERGE 的并集估计，检查重算窗口和已有目标键。">
+  
+  
+    <meta name="keywords" content="Redis,PFCOUNT,PFMERGE,HyperLogLog">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/08/redis-pfcount-union-overlap-estimate/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis PFCOUNT 两天都是三人，为什么合计只有四人？ | Midnight blog">
+    <meta property="og:description" content="实测多键 PFCOUNT 与 PFMERGE 的并集估计，检查重算窗口和已有目标键。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/","name":"Redis PFCOUNT 两天都是三人，为什么合计只有四人？ | Midnight blog","description":"实测多键 PFCOUNT 与 PFMERGE 的并集估计，检查重算窗口和已有目标键。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/","headline":"Redis PFCOUNT 两天都是三人，为什么合计只有四人？","description":"实测多键 PFCOUNT 与 PFMERGE 的并集估计，检查重算窗口和已有目标键。","inLanguage":"zh-CN","datePublished":"2026-12-07T19:15:49.000Z","dateModified":"2026-12-07T19:15:49.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/pfcount/","https://redis.io/docs/latest/commands/pfmerge/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis PFCOUNT 两天都是三人，为什么合计只有四人？","item":"https://www.zyweb.vip/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/" selected>zh-CN</option><option value="/en/2026/12/08/redis-pfcount-union-overlap-estimate/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/" selected>zh-CN</option><option value="/en/2026/12/08/redis-pfcount-union-overlap-estimate/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-07T19:15:49.000Z">2026-12-08</time>
+    </div>
+
+    <h1>Redis PFCOUNT 两天都是三人，为什么合计只有四人？</h1>
+
+    
+      <p class="post-hero__summary">实测多键 PFCOUNT 与 PFMERGE 的并集估计，检查重算窗口和已有目标键。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-07T19:15:49.000Z">2026-12-08</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/08/redis-pfcount-union-overlap-estimate/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>多键估计并集而非相加</li><li>现成 PFMERGE 目标参与合并</li><li>审计需求保留准确身份记录</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>周报上周一有三名独立访客，周二也有三名。两天的访问人数应该是六，还是更少？如果同一个人两天都来过，六代表每天的独立访客数加总，不能回答两天来了多少不同的人。Redis <code>PFCOUNT</code> 对多个 HyperLogLog 键会临时合并并估计并集。先把数据窗口和访客身份统一，再将相应的日键一起查询，才得到周报所需要的指标。</p>
+<p><code>PFCOUNT</code> 在单键形式下返回该估计结构对应的基数，多键形式下返回多个结构所观察集合的并集估计。它没有把各日结果当作可相加的整数。官方给出的标准误差为 0.81%，这是误差的统计描述，不能把某次查询的差额承诺为一定不超过这个比例。即使下方的小样本刚好返回确切值，也未测试更大输入的误差分布。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/pfcount/">多键与误差说明</a></p>
+<h2 id="两天都返回三，为什么并集估计是四？"><a href="#两天都返回三，为什么并集估计是四？" class="headerlink" title="两天都返回三，为什么并集估计是四？"></a>两天都返回三，为什么并集估计是四？</h2><p>编辑在隔离的 Redis 7.4.12 实例执行下面的合成示例。第一天放 A、B、C，第二天放 B、C、D。两个日键分别返回三，多键查询却返回四。新周键用 <code>PFMERGE</code> 合并这两天，再查也返回四。另一份周键在合并前已经接受 X。用同一组日键填充，最终周键的估计为五。这里的五说明已有目标参与合并，并非两天的输入发生了变化。</p>
+<pre><code class="sh">redis-cli PFADD demo:day1 A B C
+redis-cli PFADD demo:day2 B C D
+redis-cli PFCOUNT demo:day1
+redis-cli PFCOUNT demo:day2
+redis-cli PFCOUNT demo:day1 demo:day2
+redis-cli PFMERGE demo:new-week demo:day1 demo:day2
+redis-cli PFCOUNT demo:new-week
+redis-cli PFADD demo:old-week X
+redis-cli PFMERGE demo:old-week demo:day1 demo:day2
+redis-cli PFCOUNT demo:old-week
+</code></pre>
+<p>这是两个不同操作。偶尔查看任意日期范围，可以直接调用多键 <code>PFCOUNT</code>，不用额外建立汇总键。需要重复读取已确定的汇总窗口时，可以先将所需日键用 <code>PFMERGE</code> 写成专门的结构，再从它读取估计。现成的目标键也会作为合并来源。若业务打算用一组重新发布的日数据全量重算，就不要把合并到旧目标当成从头计算。为重算分配新一代汇总键，验证它覆盖完整窗口后再让读取路径指向它。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/pfmerge/">目标参与合并规则</a></p>
+<p>并集也依赖输入使用相同的身份值。如果第一天按账户 ID 写入，第二天改成设备 ID，即使同一批真实用户回来，两个结构也不会自动知道这些代表同一个人。跨服务打点时要明确选用的业务身份是否一致，发布回执可以记录采集版本。对有登录与匿名两种流量的页面，应在统计约定里说明是否允许同一人先匿名再登录时出现两个身份。两天各放一个确定重叠的合成标识，可验证入口沿用了正确的身份设置。</p>
+<h2 id="怎样保证两种读法覆盖同一天窗口？"><a href="#怎样保证两种读法覆盖同一天窗口？" class="headerlink" title="怎样保证两种读法覆盖同一天窗口？"></a>怎样保证两种读法覆盖同一天窗口？</h2><p>需要先定义一天的开始和结束。按 UTC 分键而在报表里按业务时区展示时，午夜附近的输入可能归到不同日期。与其从含糊的键名推断范围，可以保存汇总窗口、采用的时区和应有的一组日键。验收应把同一个身份分别放在边界两边，核对两个日键和整个窗的结果。如果以后为日报补数，周报也要知道何时刷新派生键。没有某天的结构可能是当天没人来，也可能还没处理完，不能只凭返回的数字判断采集已齐。</p>
+<p>如果窗口要滚动，旧日期退出后也不要继续向同一个周键附加新日数据。合并会保留先前纳入的摘要信息，刚才的 X 就是一个可核对的例子。可以按新的日期清单重新构建窗口，或者在查询时直接提供当前这组日键。还要决定某个历史时点的报表能否重放。若当时的日数据已经过期，不能拿今天算出的另一组结构去补历史查询结果。至少记录当时合并了哪些版本，明确哪些窗口还可以恢复。</p>
+<h2 id="需要物化汇总时，什么时候让读者切换？"><a href="#需要物化汇总时，什么时候让读者切换？" class="headerlink" title="需要物化汇总时，什么时候让读者切换？"></a>需要物化汇总时，什么时候让读者切换？</h2><p>多个键合并时，服务器需要为这次查询处理各个输入。官方命令参考区分了单键和多键的开销。若报表每次查的日期不同，可能不值得为所有组合存一份汇总。若公司每小时读取同样的月度窗口，可以把重算和读取分开。先给新汇总写好半开日期窗、基础键版本和完成状态，读者只使用确认完成的代。这样部分日期暂时缺失时，不会把还没完整的结果替换到公众或内部报表上。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/pfcount/">PFCOUNT 单键与多键开销</a></p>
+<p>这一过程也需处理作业重试。如果写入新周键成功，但进程在标记完成前退出，下一次作业可以先核对原始的输入清单是否仍与该次生成相同。若输入被纠正，重新分配目标键，再验证新结果。若仅仅是回执丢失，可以用已完成结构与运行标识恢复任务状态。不要试图根据新旧估计差得多不多决定是否可复用，因为数字看起来接近的两个汇总仍然可能纳入不同日期或不同身份版本。</p>
+<h2 id="哪些问题需要完整成员名单？"><a href="#哪些问题需要完整成员名单？" class="headerlink" title="哪些问题需要完整成员名单？"></a>哪些问题需要完整成员名单？</h2><p>看板如果只关心访客量趋势，估计可能满足需要。投诉处理、逐条审核或以唯一身份为准的精确结算，需要另外持有能回答某个身份有没有出现的记录。HyperLogLog 的基数回复不能列出 B、C 是哪两个交叠成员。要按已保留的实际成员做集合交集，可参考 <a href="/zh-CN/2026/11/15/redis-sintercard-limit-threshold/">Redis SINTERCARD 的精确阈值语义</a>。不要用两天的估计和并集估计相减，再把三个误差叠加后的结果当成可核验的名单或精确交集。</p>
+<p>做实际验收时为每日、整周和补数重算分别准备独立断言。确认周统计读取的日期范围正确，旧目标的历史标识没有误混进重算。若规模足够小，可用可信的精确数据抽样作为校验基线，记录样本和读数，而不通过一次演练承诺所有生产查询都有同样偏差。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/pfcount/" rel="noopener">Redis PFCOUNT (since 2.8.9) — union estimates</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/pfmerge/" rel="noopener">Redis PFMERGE (since 2.8.9) — destination is included</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fredis-pfcount-union-overlap-estimate%2F&text=Redis%20PFCOUNT%20%E4%B8%A4%E5%A4%A9%E9%83%BD%E6%98%AF%E4%B8%89%E4%BA%BA%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%90%88%E8%AE%A1%E5%8F%AA%E6%9C%89%E5%9B%9B%E4%BA%BA%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fredis-pfcount-union-overlap-estimate%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20PFCOUNT%20%E4%B8%A4%E5%A4%A9%E9%83%BD%E6%98%AF%E4%B8%89%E4%BA%BA%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%90%88%E8%AE%A1%E5%8F%AA%E6%9C%89%E5%9B%9B%E4%BA%BA%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fredis-pfcount-union-overlap-estimate%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/">
+              <span>上一篇</span>
+              <strong>DuckDB 读两份 Parquet，为什么两条记录都叫第零行？</strong>
+              <small>2026-12-08</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/08/python-unittest-expectedfailure-unexpected-success/">
+              <span>下一篇</span>
+              <strong>unittest 标了 expectedFailure，为什么修好后反而报错？</strong>
+              <small>2026-12-08</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两天都返回三，为什么并集估计是四？">两天都返回三，为什么并集估计是四？</a>
+          
+            <a class="toc-link toc-link--h2" href="#怎样保证两种读法覆盖同一天窗口？">怎样保证两种读法覆盖同一天窗口？</a>
+          
+            <a class="toc-link toc-link--h2" href="#需要物化汇总时，什么时候让读者切换？">需要物化汇总时，什么时候让读者切换？</a>
+          
+            <a class="toc-link toc-link--h2" href="#哪些问题需要完整成员名单？">哪些问题需要完整成员名单？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>222</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/">Redis BITFIELD 中一项溢出，为什么另一项还是更新了？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/">Redis ZDIFF 为什么会移除分数不一样的成员？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/redis-hgetex-hash-field-expiry/">Redis HGETEX 读取字段时，为什么会让缓存续期？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
