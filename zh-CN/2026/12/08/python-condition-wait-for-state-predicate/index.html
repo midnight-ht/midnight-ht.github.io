@@ -1,0 +1,429 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Python 条件变量叫醒线程后，为什么还是没任务？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用一次入队和两条消费者线程区分唤醒、锁、任务归属，再检查关闭和超时。">
+  
+  
+    <meta name="keywords" content="Condition.wait_for,notify_all,shared predicate">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/08/python-condition-wait-for-state-predicate/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Python 条件变量叫醒线程后，为什么还是没任务？ | Midnight blog">
+    <meta property="og:description" content="用一次入队和两条消费者线程区分唤醒、锁、任务归属，再检查关闭和超时。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/","name":"Python 条件变量叫醒线程后，为什么还是没任务？ | Midnight blog","description":"用一次入队和两条消费者线程区分唤醒、锁、任务归属，再检查关闭和超时。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/","headline":"Python 条件变量叫醒线程后，为什么还是没任务？","description":"用一次入队和两条消费者线程区分唤醒、锁、任务归属，再检查关闭和超时。","inLanguage":"zh-CN","datePublished":"2026-12-07T19:13:58.000Z","dateModified":"2026-12-07T19:13:58.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/threading.html#threading.Condition.wait_for","https://docs.python.org/3.14/library/threading.html#threading.Condition.notify"],"keywords":"Python, Concurrency"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Python 条件变量叫醒线程后，为什么还是没任务？","item":"https://www.zyweb.vip/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/" selected>zh-CN</option><option value="/en/2026/12/08/python-condition-wait-for-state-predicate/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/" selected>zh-CN</option><option value="/en/2026/12/08/python-condition-wait-for-state-predicate/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-07T19:13:58.000Z">2026-12-08</time>
+    </div>
+
+    <h1>Python 条件变量叫醒线程后，为什么还是没任务？</h1>
+
+    
+      <p class="post-hero__summary">用一次入队和两条消费者线程区分唤醒、锁、任务归属，再检查关闭和超时。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-07T19:13:58.000Z">2026-12-08</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/08/python-condition-wait-for-state-predicate/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>通知不交付任务。</li><li>消费者持锁重新检查并取队首。</li><li>关闭和等待超时应返回不同结果。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Python 条件变量只让等待者有机会重新检查状态。同一批被唤醒的线程会重新竞争锁，先拿到锁的线程可以把唯一一份任务取走。其余线程要在同一把锁内再次检查队列。把一次通知当作一张可直接领取的任务票，会在队列已空时访问错误的状态。</p>
+<h2 id="从两条消费者时间线看通知的粒度"><a href="#从两条消费者时间线看通知的粒度" class="headerlink" title="从两条消费者时间线看通知的粒度"></a>从两条消费者时间线看通知的粒度</h2><p>假设两名工作者都在等标签打印任务。生产者拿着条件变量关联的锁，把一张标签放进队列，然后叫醒两个等待者。此时两人都离开了等待状态的第一道门，但生产者还没有放手。只有等生产者释放锁，工作者才能继续争取锁。工作者甲先获取锁，取出标签，随后退出临界区。工作者乙获得锁时，已经没有第二张标签。如果等待前只用一次判断检查队列，乙就可能继续执行取队首的动作。这里即使两条通知都准确到达，也没有第二项工作给乙。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/threading.html#threading.Condition.notify">Python 3.14 的 Condition.notify 文档</a>明确说明通知不会释放这把锁，等待者要在重新获得锁后才能从等待调用返回。<a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/threading.html#threading.Condition.wait_for">Condition.wait_for</a>在持锁状态下计算条件，未满足时可反复进入等待。条件应该指向可以检查的共享状态。列表是否有任务、接收是否结束，可以直接由程序读取。上一次是谁通知则不是任务的归属凭证。体现这一区别的代码把检查条件、从队列取出和修改关闭标志交给同一把锁。</p>
+<h2 id="用一次推送和一次关闭检查两个消费者"><a href="#用一次推送和一次关闭检查两个消费者" class="headerlink" title="用一次推送和一次关闭检查两个消费者"></a>用一次推送和一次关闭检查两个消费者</h2><p>下例让两条线程到达检查状态的位置，再放入唯一一张标签。就绪事件用于安排夹具中的顺序，队列是否有任务仍由条件变量保护。拿到标签的线程发出领取事件，主线程再关闭输入。这个夹具不使用外部打印设备。</p>
+<pre><code class="python">from collections import deque
+from threading import Condition, Event, Thread
+
+cv = Condition()
+jobs = deque()
+closed = False
+taken = []
+exited = []
+queued = [Event(), Event()]
+picked = Event()
+
+def worker(i):
+    with cv:
+        queued[i].set()
+        cv.wait_for(lambda: jobs or closed)
+        if jobs:
+            taken.append(jobs.popleft())
+            picked.set()
+        else:
+            exited.append(i)
+
+workers = [Thread(target=worker, args=(i,), daemon=True) for i in range(2)]
+for thread in workers:
+    thread.start()
+assert all(e.wait(2) for e in queued)
+with cv:
+    jobs.append(&quot;label-17&quot;)
+    cv.notify_all()
+assert picked.wait(2)
+with cv:
+    closed = True
+    cv.notify_all()
+for thread in workers:
+    thread.join(2)
+assert all(not t.is_alive() for t in workers)
+assert taken == [&quot;label-17&quot;] and len(exited) == 1
+print(&quot;one item taken; other consumer left on close&quot;)
+</code></pre>
+<p>本地 CPython 3.14.5 运行通过，断言确认只有一个领取结果且两条线程都退出。它不要求编号小的线程先领取，也不要求另一个线程在关闭前确实执行过几次条件函数。工作者可能已经再次进入等待，也可能在关闭后才有空重新获得锁。两种情况下，它都能通过共同保护的状态得出队列已经结束的结论。时间上限只让夹具在自身卡住时尽快失败，不能用来衡量真实服务的调度速度。</p>
+<p>如果要专门固定「有一人先取走，另一人发现队列为空」的失败路径，可以在测试替身中记录每次求值结果，并等到落空的线程报告当前为空后再关闭。应当等待测试事件，避免只用一段休眠假定线程一定走到了某行。建议同时覆盖生产者先提供任务、以及所有消费者已经在等待才提供任务的顺序。前者证明任务作为状态保存得住，后者检查通知能够让已等待的线程继续执行。这里的实测只走了后一类，额外的精确观测作为回归设计保留。</p>
+<h2 id="把关闭和超时表示成可判断的结果"><a href="#把关闭和超时表示成可判断的结果" class="headerlink" title="把关闭和超时表示成可判断的结果"></a>把关闭和超时表示成可判断的结果</h2><p>服务中常见的需求是输入结束后处理完已经排队的工作。条件可以允许「队列有内容或接收已关闭」，接着先判断是否有内容，最后才能返回关闭。若业务要求立即停止，条件可以一样，但分支优先级需要不同。假设先入队两张标签，随后在持锁状态把结束标志设为真。排空模式的测试应验证这两张标签仍能领走，立即停止模式则验证标签仍可交还给调用方，或者明确记录由谁丢弃。二者都不应靠发出两次通知来表达。</p>
+<p>等待者的条件不同，也会改变通知策略。假设同一队列既有只打印快件的线程，也有只打印普通件的线程。加入一张快件后只唤醒一个等待者，若它恰好负责普通件，检查条件后仍会继续等待。如果生产端未来没有新任务，能处理快件的线程可能一直没得到机会。尝试让生产者按类别通知不同的条件变量，或向共享条件通知所有等待者，然后由各自谓词筛选。回归测试可先放一张只供快件线程处理的标签，再检查它最终由正确的工作者领取，普通件工作者必须保留等待或转入关闭。这组用例不属于上面的实测。</p>
+<p>带等待超时时，要检查 <code>wait_for</code> 返回的是谓词最后一次计算值。在等待上限内没有可领取工作，是一次等待结果。调用者可能稍后重试，也可能按业务期限结束。若测试把超时一起处理成关闭，很难查出是生成工作太晚，还是服务真的不接受新任务。测试应分别构造未到达截止时刻就加入工作、一直没有工作、以及收到关闭三种情况。线程已经拿到的任务如何取消仍是另一个接口问题，参见 <a href="/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">线程池关闭与取消的边界</a>。</p>
+<h2 id="生产者在消费者开始等待前通知，会漏掉任务吗？"><a href="#生产者在消费者开始等待前通知，会漏掉任务吗？" class="headerlink" title="生产者在消费者开始等待前通知，会漏掉任务吗？"></a>生产者在消费者开始等待前通知，会漏掉任务吗？</h2><p>通知本身不会为未来的线程保留名额。若生产者已经在锁内写入队列，后来加入的消费者会先读到现有的任务，条件为真，可以直接取走。危险出现在系统只发送提醒却没留下共享状态，或者队列的读写绕过这把锁。条件不再能回答有没有工作。另一方面，如果程序已有一个标准队列所需的全部语义，可以直接使用现成队列，避免自行协调多个等待分支。使用条件变量更合适的场景是同一组状态包含队列、关闭和其他需要联动的不变量。选择这种方式，就应能写出每个状态变化时谁有资格继续，而不是只数发过多少条通知。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/threading.html#threading.Condition.wait_for" rel="noopener">threading — Thread-based parallelism · wait_for(predicate, timeout=None)¶</a></li><li><a target="_blank" href="https://docs.python.org/3.14/library/threading.html#threading.Condition.notify" rel="noopener">threading — Thread-based parallelism · notify(n=1)¶</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--concurrency" href="/zh-CN/tags/Concurrency/">Concurrency</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fpython-condition-wait-for-state-predicate%2F&text=Python%20%E6%9D%A1%E4%BB%B6%E5%8F%98%E9%87%8F%E5%8F%AB%E9%86%92%E7%BA%BF%E7%A8%8B%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E6%98%AF%E6%B2%A1%E4%BB%BB%E5%8A%A1%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fpython-condition-wait-for-state-predicate%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Python%20%E6%9D%A1%E4%BB%B6%E5%8F%98%E9%87%8F%E5%8F%AB%E9%86%92%E7%BA%BF%E7%A8%8B%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E6%98%AF%E6%B2%A1%E4%BB%BB%E5%8A%A1%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fpython-condition-wait-for-state-predicate%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/08/python-dataclasses-replace-rebuild-init-false/">
+              <span>上一篇</span>
+              <strong>dataclasses.replace 之后，旧对象的字段去哪了？</strong>
+              <small>2026-12-08</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/08/html-label-for-first-match-control/">
+              <span>下一篇</span>
+              <strong>label 写了 for，为什么仍没有关联到输入框？</strong>
+              <small>2026-12-08</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#从两条消费者时间线看通知的粒度">从两条消费者时间线看通知的粒度</a>
+          
+            <a class="toc-link toc-link--h2" href="#用一次推送和一次关闭检查两个消费者">用一次推送和一次关闭检查两个消费者</a>
+          
+            <a class="toc-link toc-link--h2" href="#把关闭和超时表示成可判断的结果">把关闭和超时表示成可判断的结果</a>
+          
+            <a class="toc-link toc-link--h2" href="#生产者在消费者开始等待前通知，会漏掉任务吗？">生产者在消费者开始等待前通知，会漏掉任务吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>221</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/python-cached-property-concurrent-first-read/">两个线程同时首次读 cached_property，为什么各自算了一遍？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/python-threadpool-shutdown-cancel-pending/">线程池停止接单后，哪些任务还能继续跑？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/28/python314-executor-map-buffersize-order/">Python 3.14 buffersize 限制了并行提交，却没有改变结果顺序</a></h3>
+          <p>2026-11-28</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

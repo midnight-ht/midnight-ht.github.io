@@ -1,0 +1,420 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite DROP COLUMN 为什么先报索引，删索引后又报视图？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测 SQLite 依赖阻断和事务回滚，再检查删列之后的模式及应用读取。">
+  
+  
+    <meta name="keywords" content="SQLite,DROP COLUMN,schema dependency,migration">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/08/sqlite-drop-column-dependent-schema/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite DROP COLUMN 为什么先报索引，删索引后又报视图？ | Midnight blog">
+    <meta property="og:description" content="实测 SQLite 依赖阻断和事务回滚，再检查删列之后的模式及应用读取。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/","name":"SQLite DROP COLUMN 为什么先报索引，删索引后又报视图？ | Midnight blog","description":"实测 SQLite 依赖阻断和事务回滚，再检查删列之后的模式及应用读取。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/","headline":"SQLite DROP COLUMN 为什么先报索引，删索引后又报视图？","description":"实测 SQLite 依赖阻断和事务回滚，再检查删列之后的模式及应用读取。","inLanguage":"zh-CN","datePublished":"2026-12-07T19:13:58.000Z","dateModified":"2026-12-07T19:13:58.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/lang_altertable.html#alter_table_drop_column","https://www.sqlite.org/lang_transaction.html"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite DROP COLUMN 为什么先报索引，删索引后又报视图？","item":"https://www.zyweb.vip/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/" selected>zh-CN</option><option value="/en/2026/12/08/sqlite-drop-column-dependent-schema/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/" selected>zh-CN</option><option value="/en/2026/12/08/sqlite-drop-column-dependent-schema/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-07T19:13:58.000Z">2026-12-08</time>
+    </div>
+
+    <h1>SQLite DROP COLUMN 为什么先报索引，删索引后又报视图？</h1>
+
+    
+      <p class="post-hero__summary">实测 SQLite 依赖阻断和事务回滚，再检查删列之后的模式及应用读取。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-07T19:13:58.000Z">2026-12-08</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/08/sqlite-drop-column-dependent-schema/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>删列后模式要能重新解析</li><li>先设计依赖对象的去留</li><li>验证失败回滚及成功状态</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>SQLite 应用已经停止读取旧列，迁移时执行 <code>ALTER TABLE ... DROP COLUMN</code> 却报错。先在索引里找到一个引用，删除索引后，数据库又报告一个视图仍用着同名字段。这些对象即使当前没被业务请求访问，仍是数据库模式的一部分。删列后它们必须能够继续解析。安排迁移时，应知道各引用是要移除还是要改写，并在同一事务内验证这组改动。</p>
+<p>SQLite 把模式定义存在 <code>sqlite_schema</code> 的 SQL 文本里。修改表结构后，数据库会重新解析模式；引用旧列的索引、视图、触发器或其他定义可能使操作失败。被删列本身还不能属于主键或具有唯一约束。删列会重写表内容，以去掉与该列关联的数据。因此成功完成的迁移既改变模式，也改变表内容，成本不能按一条纯元数据操作估算。<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_altertable.html#alter_table_drop_column">SQLite ALTER TABLE DROP COLUMN</a></p>
+<h2 id="先报索引，再报视图"><a href="#先报索引，再报视图" class="headerlink" title="先报索引，再报视图"></a>先报索引，再报视图</h2><p>编辑在 Python 绑定的 SQLite 3.53.1 中执行下方合成夹具。内存库的 task 表含旧列 legacy，索引和视图各引用一次。第一次执行删列报告索引依赖。先移除索引，再尝试时报告视图依赖。随后调用回滚，查询仍能找到原索引。第二个事务依次移除原视图和索引、删掉旧列，再用状态字段重建视图并提交。最终表只剩 id 与 state，视图返回编号一与状态 open。</p>
+<pre><code class="python">import sqlite3
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.executescript(&quot;&quot;&quot;
+CREATE TABLE task(id INTEGER PRIMARY KEY, legacy TEXT, state TEXT);
+INSERT INTO task VALUES(1,&#39;old&#39;,&#39;open&#39;);
+CREATE INDEX task_legacy ON task(legacy);
+CREATE VIEW task_view AS SELECT id, legacy FROM task;
+&quot;&quot;&quot;)
+
+def try_drop():
+    try:
+        db.execute(&quot;ALTER TABLE task DROP COLUMN legacy&quot;)
+    except sqlite3.OperationalError as exc:
+        print(str(exc))
+
+db.execute(&quot;BEGIN&quot;)
+try_drop()
+db.execute(&quot;DROP INDEX task_legacy&quot;)
+try_drop()
+db.rollback()
+print(db.execute(&quot;SELECT name FROM sqlite_schema WHERE name=&#39;task_legacy&#39;&quot;).fetchall())
+
+db.execute(&quot;BEGIN&quot;)
+db.execute(&quot;DROP VIEW task_view&quot;)
+db.execute(&quot;DROP INDEX task_legacy&quot;)
+db.execute(&quot;ALTER TABLE task DROP COLUMN legacy&quot;)
+db.execute(&quot;CREATE VIEW task_view AS SELECT id, state FROM task&quot;)
+db.commit()
+print(db.execute(&quot;SELECT * FROM task_view&quot;).fetchall())
+print([col[1] for col in db.execute(&quot;PRAGMA table_info(task)&quot;)])
+</code></pre>
+<p>这里捕获两个异常是为了对照 SQLite 在不同模式状态下报告什么。真正的迁移遇到未预期的失败，应该停止并按事务所有者的策略回滚，而不是根据错误字符串逐条在线尝试。夹具也展示了一处诊断盲点。第一次只报告索引，不表示没有依赖视图。不能从第一个报错反推数据库只剩一处引用。执行前先列出候选，确定每个对象的处理方式，再用一次性的复制库跑完整迁移。<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_transaction.html">SQLite 显式事务与回滚</a></p>
+<h2 id="触发器挂在另一张表上，要在哪里找？"><a href="#触发器挂在另一张表上，要在哪里找？" class="headerlink" title="触发器挂在另一张表上，要在哪里找？"></a>触发器挂在另一张表上，要在哪里找？</h2><p>先从表定义、索引、视图和触发器的模式文本中收集候选，再结合应用维护的迁移清单核对。触发器可以挂在另一张表，其程序体却读取目标表。只按对象所属表筛选，可能漏掉它。还要看部分索引的过滤条件、其他列的检查约束和生成列表达式。对于跨表外键，引用也未必都写在你打算改的创建语句里。将每个对象放回实际的表关系中审查，并验证新的定义仍能创建和运行。<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_altertable.html#alter_table_drop_column">删列常见失败条件</a></p>
+<p>文本搜索只适合作为线索。某个字段名可能出现在字符串常量里，或者不同对象用别名和限定名引用它。只凭搜索命中就删除对象，会让报表或入口丢失不相关的行为。反过来，单个名字没匹配也不能证明应用层不再依赖那列。保存一个迁移前对象清单、预期迁移后对象清单，以及常用读写路径的输入输出。视图仍叫原名不代表视图合同没变。本例把输出从 legacy 换成 state，正式接口若仍需旧输出，应待消费者升级或明确提供兼容接口。</p>
+<h2 id="要确认还能回滚，测试需要覆盖什么？"><a href="#要确认还能回滚，测试需要覆盖什么？" class="headerlink" title="要确认还能回滚，测试需要覆盖什么？"></a>要确认还能回滚，测试需要覆盖什么？</h2><p>至少覆盖两条路径。一条在依赖清理过程中主动制造失败，回滚之后核对索引、视图、旧列和已提交记录都在。另一条运行成功，确认新结构、视图列以及典型写入符合合同。样本中的失败发生在删列前，未测试大型库内容重写被打断的情形。对于真实批次，可以另在可弃用副本验证异常退出、文件大小和耗时，并留出回滚与备份所需空间。不要用这个单行内存库推断线上维护窗口。</p>
+<p>生命周期上还有一段容易忽略的窗口。假如桌面应用升级时，新程序不再读取旧列，但旧进程或后台导出器可能还在运行。可以先发布同时理解新旧结构的读取方，统计能否迁离旧列，再把删列安排在不再有老版本连接之后。如果旧版本仍受支持，保留兼容接口可能比立即丢掉字段更合适。对该类应用，测试不仅要打开迁移后的新库，还应确认旧版本遇到新模式时会采用可理解的错误信息或被升级流程拦下，不会写进一个支撑旧合同的半成品。</p>
+<p>迁移的重跑路径也要提前验证。若进程在成功提交后、写入外部版本台账前退出，启动器可能以为需要再次执行整段 SQL。可让版本标记和数据库结构在同一更新单元内提交，或在重试前重新核对模式与已完成的版本。仅发现旧列已消失时，不能自动推断替代视图和索引也都已经完成。夹具可以多模拟一次重启，分别检查已回滚和已提交两个副本该走哪条入口。恢复计划还必须知道已删除的数据来自哪份迁移前备份，不能用重建一个同名列补回原内容。</p>
+<p>如果被移除的索引同时服务别的查询，迁移之后也需要重新看查询计划。原索引曾按旧字段和状态组合排序，删去它可能让状态页变慢。是否建立新索引应根据仍受支持的查询和代表性数据决定。在迁移检查中保留典型过滤与排序，把运行时计划或测量与新模式绑定。这样结构验收说明数据库能打开、依赖能解析；另外的回归检查才决定应用的响应是否仍符合要求。</p>
+<p>如果需要改动多类约束、重塑列或生成新的表定义，专门的表重建流程也值得比较。它涉及按明确的列列表复制、恢复依赖对象和重新做一致性检查，属于另一类迁移。参见 <a href="/zh-CN/2026/12/01/sqlite-stored-generated-column-table-rebuild/">SQLite 新增 STORED 生成列时的重建</a>。本题仍以有明确影响范围的直接删列为主：先让引用方完成过渡，再完成数据库改动，最后检查表和依赖对象报告的是计划中的新状态。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/lang_altertable.html#alter_table_drop_column" rel="noopener">SQLite ALTER TABLE §5 DROP COLUMN</a></li><li><a target="_blank" href="https://www.sqlite.org/lang_transaction.html" rel="noopener">SQLite Transaction — explicit transactions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fsqlite-drop-column-dependent-schema%2F&text=SQLite%20DROP%20COLUMN%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%85%88%E6%8A%A5%E7%B4%A2%E5%BC%95%EF%BC%8C%E5%88%A0%E7%B4%A2%E5%BC%95%E5%90%8E%E5%8F%88%E6%8A%A5%E8%A7%86%E5%9B%BE%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fsqlite-drop-column-dependent-schema%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20DROP%20COLUMN%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%85%88%E6%8A%A5%E7%B4%A2%E5%BC%95%EF%BC%8C%E5%88%A0%E7%B4%A2%E5%BC%95%E5%90%8E%E5%8F%88%E6%8A%A5%E8%A7%86%E5%9B%BE%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fsqlite-drop-column-dependent-schema%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/08/systemd-environment-dollar-literal/">
+              <span>上一篇</span>
+              <strong>Environment 里引用另一个变量，为什么收到的是美元符号？</strong>
+              <small>2026-12-08</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/08/python-dataclasses-replace-rebuild-init-false/">
+              <span>下一篇</span>
+              <strong>dataclasses.replace 之后，旧对象的字段去哪了？</strong>
+              <small>2026-12-08</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先报索引，再报视图">先报索引，再报视图</a>
+          
+            <a class="toc-link toc-link--h2" href="#触发器挂在另一张表上，要在哪里找？">触发器挂在另一张表上，要在哪里找？</a>
+          
+            <a class="toc-link toc-link--h2" href="#要确认还能回滚，测试需要覆盖什么？">要确认还能回滚，测试需要覆盖什么？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>221</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/sqlite-vacuum-into-backup-output-boundary/">SQLite 的 VACUUM INTO 快照，文件出现后就能交付吗？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/sqlite-defer-foreign-keys-commit-retry/">SQLite 延迟外键检查后，为什么 COMMIT 失败？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

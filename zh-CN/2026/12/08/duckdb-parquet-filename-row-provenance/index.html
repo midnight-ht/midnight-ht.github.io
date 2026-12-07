@@ -1,0 +1,403 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 读两份 Parquet，为什么两条记录都叫第零行？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测文件名与文件内行号、过滤后的原位置，以及文件重写后的回执合同。">
+  
+  
+    <meta name="keywords" content="DuckDB,Parquet,filename,file_row_number">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/08/duckdb-parquet-filename-row-provenance/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 读两份 Parquet，为什么两条记录都叫第零行？ | Midnight blog">
+    <meta property="og:description" content="实测文件名与文件内行号、过滤后的原位置，以及文件重写后的回执合同。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/","name":"DuckDB 读两份 Parquet，为什么两条记录都叫第零行？ | Midnight blog","description":"实测文件名与文件内行号、过滤后的原位置，以及文件重写后的回执合同。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/","headline":"DuckDB 读两份 Parquet，为什么两条记录都叫第零行？","description":"实测文件名与文件内行号、过滤后的原位置，以及文件重写后的回执合同。","inLanguage":"zh-CN","datePublished":"2026-12-07T19:13:58.000Z","dateModified":"2026-12-07T19:13:58.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.duckdb.org/docs/1.5/data/parquet/overview#read_parquet-function"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 读两份 Parquet，为什么两条记录都叫第零行？","item":"https://www.zyweb.vip/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/" selected>zh-CN</option><option value="/en/2026/12/08/duckdb-parquet-filename-row-provenance/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/" selected>zh-CN</option><option value="/en/2026/12/08/duckdb-parquet-filename-row-provenance/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-07T19:13:58.000Z">2026-12-08</time>
+    </div>
+
+    <h1>DuckDB 读两份 Parquet，为什么两条记录都叫第零行？</h1>
+
+    
+      <p class="post-hero__summary">实测文件名与文件内行号、过滤后的原位置，以及文件重写后的回执合同。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-07T19:13:58.000Z">2026-12-08</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/08/duckdb-parquet-filename-row-provenance/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>来源文件和文件内行号配对</li><li>过滤后保留原定位</li><li>保留文件版本与独立业务 ID</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一条数据审核任务读了两个 Parquet 文件。两条记录的 <code>file_row_number</code> 都是零，却分别属于不同的文件。仅把零当作拒收回执的记录编号，供应商无法知道应该打开哪个文件。DuckDB 可以在读取时提供来源文件名和文件内行号。对于固定的一组输入文件，组合这两列能定位原始记录；如果同一地址后来写入了另一份文件，回执还需要保存它对应的文件版本。</p>
+<p>DuckDB 1.5 的 <code>read_parquet</code> 能接受单个文件、文件列表或通配路径。自 1.3 起可以引用 <code>filename</code> 虚拟列，取出当前记录的来源。需要文件内行号时，要打开 <code>file_row_number = true</code>。这两项描述扫描到的文件和源内位置，和下游先过滤再重新生成的行号用途不同。应在读取阶段保留它们，之后再排序、聚合或写出拒收清单。<a target="_blank" rel="noopener" href="https://www.duckdb.org/docs/1.5/data/parquet/overview#read_parquet-function">DuckDB 1.5 的 read_parquet 参数</a></p>
+<h2 id="两个文件，每个都有自己的零号行"><a href="#两个文件，每个都有自己的零号行" class="headerlink" title="两个文件，每个都有自己的零号行"></a>两个文件，每个都有自己的零号行</h2><p>编辑在 DuckDB 1.5.0 执行下方合成夹具。a 文件含编号十和二十，b 文件含三十和四十。完整扫描时两个文件内的行号都是零和一。再加上只保留编号至少二十的条件，a 的首条结果仍然带着行号一。b 的两条保持零和一。筛选没有把最终结果按新顺序重新编号。脚本输出使用文件基本名便于查看，真正的结果保留了扫描返回的来源地址。</p>
+<pre><code class="python">from pathlib import Path
+from tempfile import TemporaryDirectory
+import duckdb
+
+with TemporaryDirectory() as tmp:
+    db = duckdb.connect()
+    a = str(Path(tmp) / &quot;a.parquet&quot;)
+    b = str(Path(tmp) / &quot;b.parquet&quot;)
+    db.execute(&quot;COPY (SELECT * FROM (VALUES (10), (20)) t(id) ORDER BY id) TO ? (FORMAT parquet)&quot;, [a])
+    db.execute(&quot;COPY (SELECT * FROM (VALUES (30), (40)) t(id) ORDER BY id) TO ? (FORMAT parquet)&quot;, [b])
+    pattern = str(Path(tmp) / &quot;*.parquet&quot;)
+    for condition in (&quot;true&quot;, &quot;id &gt;= 20&quot;):
+        rows = db.execute(f&quot;&quot;&quot;
+            SELECT filename, file_row_number, id
+            FROM read_parquet(?, file_row_number = true)
+            WHERE {condition}
+            ORDER BY filename, file_row_number
+        &quot;&quot;&quot;, [pattern]).fetchall()
+        print([(Path(filename).name, row_no, item) for filename, row_no, item in rows])
+    db.close()
+</code></pre>
+<p>相同基名出现在不同目录时，只在报表里显示 a.parquet 会产生新的冲突。可以让操作页面显示简短标签，在底层回执保留能定位数据的完整路径、存储版本或归档标识。若来源地址可能包含中转信息，应按访问范围保存记录，避免把不可公开的内部路径或临时凭证带进错误输出。一个不用了解文件存放习惯的新值班人员，也应能用回执查询到当初用于导入的批次和受控访问位置。</p>
+<p>另一个常见边界是将扫描所得行与维度表连接。一个源行可能关联多个标签，结果里于是有多条记录重复引用同一文件位置。此时文件与行号能指回来源，却不适合当成最终导出记录的唯一键。若目的是记录“哪条原件未通过”，可按源位置汇总原因；若要定位某一次展开结果，要加上导致展开的业务标识。关于连接后位置信息丢失的另一类问题，可看 <a href="/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/">DuckDB 位置连接与中间漏行</a>。</p>
+<h2 id="文件重写后，为什么旧回执可能查到另一条记录？"><a href="#文件重写后，为什么旧回执可能查到另一条记录？" class="headerlink" title="文件重写后，为什么旧回执可能查到另一条记录？"></a>文件重写后，为什么旧回执可能查到另一条记录？</h2><p>假设库存文件会定时覆盖，导入者昨天读到的行号一属于编号二十。今天供应商重新导出，在靠前位置新增一条，旧的行号一便可能指向别的商品。路径相同无法证明内容仍是昨天读取的版本。为了让重送或审核有证据，可以在一个批次的输入清单中记录已实际读取的文件集，附上可核查的版本标识。消费者使用回执时先验证所读文件与批次对应，再根据行号找到原记录。</p>
+<p>如果上游无法保留原文件，至少要为允许回放的业务保存稳定标识或原输入片段。压实多个小文件、改变排序或者把记录移到另一个分区都会改变来源位置。可以用新旧两份目录演练：让同一业务记录出现在不同的文件位置，验收用户仍能通过业务编号追踪它，而原批次回执仍能明确引用哪份输入。若任务确实无法取回原件，应按合同显示无法复查，避免把当前文件中的同位置内容当成旧记录。</p>
+<h2 id="通配路径本身需要验收吗？"><a href="#通配路径本身需要验收吗？" class="headerlink" title="通配路径本身需要验收吗？"></a>通配路径本身需要验收吗？</h2><p>通配表达式是找文件的方法。它通常不是一份被冻结的批次清单。假设扫描时多出补传分区，使用相同通配表达式重跑可能获得不同输入。数据管道可先确认本次要读的完整文件名单，在任务记录里保存它，再把同一名单交给验证和写入两段处理。假如某个文件过大或为空，应按批次合同决定算成功、跳过还是报错。只看返回记录的文件列，找不到那些成功发现却没有返回记录的文件。</p>
+<p>遇到需要人工查看的拒收记录，还应明确这里的行号是文件内记录位置。它不是 Parquet 文件里的字节偏移，也不能和表格工具显示的文本行号直接换算。恢复脚本应使用同样的读取方式对目标文件做位置检查，然后比对业务标识或摘要。直接以文件打开顺序作为分片编号也容易出错。供应商若将两个文件重新排序传输，序号一可能从 a 变成 b。可以在测试中交换文件输入顺序，再确认回执按文件标识还原时不会混配。</p>
+<p>如果拒收回执本身会随着数据汇总而合并，也要考虑记录在哪一步被过滤掉。假如扫描先过滤掉不在统计日范围内的记录，审核任务就不会收到这些行的来源。若治理需求是报告日期不合法的记录，先保留过滤前的对象和定位信息，在审核步骤输出拒绝原因之后，才从正常数据集中去掉它。用同一文件做一个空集结果和一个确实没匹配到文件的试验，可以使流程知道没有数据是输入为空、过滤为空，还是文件枚举失败。</p>
+<p>原位置也不能替代稳定的业务去重键。例如同一发货事件因重传出现在两个 Parquet 文件中，来源位置不同，业务身份仍相同。输出时可以分别保留事件编号和入库证据，测试重复事件能依业务键抵消，同时每个拒绝原因仍能指回原文件。这样按原文件排查和按事件重放的数据合同不会混成同一套编号。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.duckdb.org/docs/1.5/data/parquet/overview#read_parquet-function" rel="noopener">DuckDB 1.5 Reading and Writing Parquet Files — read_parquet parameters</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fduckdb-parquet-filename-row-provenance%2F&text=DuckDB%20%E8%AF%BB%E4%B8%A4%E4%BB%BD%20Parquet%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%A4%E6%9D%A1%E8%AE%B0%E5%BD%95%E9%83%BD%E5%8F%AB%E7%AC%AC%E9%9B%B6%E8%A1%8C%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fduckdb-parquet-filename-row-provenance%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E8%AF%BB%E4%B8%A4%E4%BB%BD%20Parquet%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%A4%E6%9D%A1%E8%AE%B0%E5%BD%95%E9%83%BD%E5%8F%AB%E7%AC%AC%E9%9B%B6%E8%A1%8C%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F08%2Fduckdb-parquet-filename-row-provenance%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/08/html-label-for-first-match-control/">
+              <span>上一篇</span>
+              <strong>label 写了 for，为什么仍没有关联到输入框？</strong>
+              <small>2026-12-08</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两个文件，每个都有自己的零号行">两个文件，每个都有自己的零号行</a>
+          
+            <a class="toc-link toc-link--h2" href="#文件重写后，为什么旧回执可能查到另一条记录？">文件重写后，为什么旧回执可能查到另一条记录？</a>
+          
+            <a class="toc-link toc-link--h2" href="#通配路径本身需要验收吗？">通配路径本身需要验收吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>221</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/duckdb-columns-regex-report-schema/">DuckDB COLUMNS 为什么会在报表中多加一列？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/duckdb-except-all-reconciliation-counts/">DuckDB 的 EXCEPT 为什么漏掉多导的一条相同记录？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/05/duckdb-positional-join-missing-middle-row/">DuckDB 按行位置连接，少了中间一行会错配谁？</a></h3>
+          <p>2026-12-05</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
