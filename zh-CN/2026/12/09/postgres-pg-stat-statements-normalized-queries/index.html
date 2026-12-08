@@ -1,0 +1,403 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL pg_stat_statements 为什么把两种参数记成一条？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测常量归并、结构变化和调用次数，定位代表 SQL 与逐次请求证据的边界。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,pg_stat_statements,queryid,SQL normalization">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/09/postgres-pg-stat-statements-normalized-queries/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL pg_stat_statements 为什么把两种参数记成一条？ | Midnight blog">
+    <meta property="og:description" content="实测常量归并、结构变化和调用次数，定位代表 SQL 与逐次请求证据的边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/","name":"PostgreSQL pg_stat_statements 为什么把两种参数记成一条？ | Midnight blog","description":"实测常量归并、结构变化和调用次数，定位代表 SQL 与逐次请求证据的边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/","headline":"PostgreSQL pg_stat_statements 为什么把两种参数记成一条？","description":"实测常量归并、结构变化和调用次数，定位代表 SQL 与逐次请求证据的边界。","inLanguage":"zh-CN","datePublished":"2026-12-08T19:09:09.000Z","dateModified":"2026-12-08T19:09:09.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS","https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS-INFO"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL pg_stat_statements 为什么把两种参数记成一条？","item":"https://www.zyweb.vip/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/" selected>zh-CN</option><option value="/en/2026/12/09/postgres-pg-stat-statements-normalized-queries/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/" selected>zh-CN</option><option value="/en/2026/12/09/postgres-pg-stat-statements-normalized-queries/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-08T19:09:09.000Z">2026-12-09</time>
+    </div>
+
+    <h1>PostgreSQL pg_stat_statements 为什么把两种参数记成一条？</h1>
+
+    
+      <p class="post-hero__summary">实测常量归并、结构变化和调用次数，定位代表 SQL 与逐次请求证据的边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-08T19:09:09.000Z">2026-12-09</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/09/postgres-pg-stat-statements-normalized-queries/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>按四维保留统计身份</li><li>占位符不证明客户端调用形式</li><li>聚合不能还原每次执行的值</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>监控里记录了两次查询，一次查严重度一，一次查严重度二。打开 PostgreSQL 的 <code>pg_stat_statements</code>，只看到一条带 <code>$1</code> 的等值查询，调用次数是二。两个常量被归到同一个结构里。这一行只能说明这类查询执行过两次，不能说明每次请求用了什么参数。如果故障只发生在某个严重度上，汇总指标找得到查询家族，还需要别的证据定位这次请求。</p>
+<p>扩展按数据库 ID、执行者 ID、查询 ID 和是否为顶层语句组合记录统计。同一个查询 ID 也可能分处不同统计行。启用内置 query ID 计算时，通常只有常量值不同的同形语句会合并，具有代表性的查询文本用参数符号表示这些常量。这里的 <code>$1</code> 不表示调用方一定用了预编译语句。合成测试里发送的是直接含整数的 SQL，视图仍然把常量显示为占位符。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS">PostgreSQL 18 的 pg_stat_statements 统计视图</a></p>
+<h2 id="两次等值查询和一次范围查询"><a href="#两次等值查询和一次范围查询" class="headerlink" title="两次等值查询和一次范围查询"></a>两次等值查询和一次范围查询</h2><p>编辑在独立 PostgreSQL 18.7 实例加载扩展后运行下方合成 SQL。写入严重度一、一、二，前两个查询分别返回二和一。第三个查询使用大于等于，得到一。统计视图中，等值条件成为带 <code>$1</code> 的一行，<code>calls</code> 为二。大于等于条件有单独的代表文本，<code>calls</code> 为一。实际启动需要让 PostgreSQL 在 <code>shared_preload_libraries</code> 中载入扩展并启用查询 ID 计算。样本在全新的测试实例运行，没有清理生产统计。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/pgstatstatements.html">扩展加载与视图的官方参考</a></p>
+<pre><code class="sql">CREATE EXTENSION pg_stat_statements;
+CREATE TEMP TABLE ticket(severity integer);
+INSERT INTO ticket VALUES (1), (1), (2);
+
+SELECT count(*) FROM ticket WHERE severity = 1;
+SELECT count(*) FROM ticket WHERE severity = 2;
+SELECT count(*) FROM ticket WHERE severity &gt;= 2;
+
+SELECT query, calls
+FROM pg_stat_statements
+WHERE query LIKE &#39;SELECT count(*) FROM ticket WHERE severity %&#39;
+ORDER BY query;
+</code></pre>
+<p>这个夹具以固定表名拣出三条明确发出的查询，只为展示对照。正式采样应保留数据库、角色、顶层状态和查询 ID，并记录这次采样对应的环境。两个应用角色可能对同一查询结构运行不同的流量。简单按显示文本把它们相加，会看不出哪个服务正受影响。先决定用户想看全服务合计还是角色级别，再保留一份能拆回统计维度的证据。即使最后同屏合并，也不要在采集时丢掉原有分组。</p>
+<h2 id="故障只发生在某种参数时，怎样继续查？"><a href="#故障只发生在某种参数时，怎样继续查？" class="headerlink" title="故障只发生在某种参数时，怎样继续查？"></a>故障只发生在某种参数时，怎样继续查？</h2><p>如果严重度二只占少数，汇总平均时间可能主要由严重度一决定。最大时间可以提示某次执行特别慢，但视图里的代表 SQL 也不会指出那次调用用了哪个常量。可以从已允许使用的请求或慢查询证据中选取一组脱敏的参数，分别复现常见值、少数值和故障输入。对于数据分布会随版本改变的系统，附上当时的数据库、索引与统计条件。将参数级线索留在合适的诊断通道，避免把整份用户入参加入公开看板。</p>
+<p>这一步和计划分析各有作用。先用工作负载归并找到值得检查的语句形状，再用代表性输入核对执行计划。一次测试如果只给一个参数，不能说明生产里的所有调用都沿相同计划。另一个独立判断是这个查询是否因排序、网络或返回量显得慢。关于怎样使用计划与实际行数形成证据，参见 <a href="/zh-CN/2026/10/09/postgres-explain-evidence/">PostgreSQL 先看证据，再决定要不要加索引</a>。</p>
+<h2 id="同一张看板要不要展示顶层与嵌套调用？"><a href="#同一张看板要不要展示顶层与嵌套调用？" class="headerlink" title="同一张看板要不要展示顶层与嵌套调用？"></a>同一张看板要不要展示顶层与嵌套调用？</h2><p>如果应用直接访问表，例如前面的查询，能从入口记录得到一类证据。换成调用数据库函数后，内部仍可能执行同一形状的查询，但扩展是否记录它取决于跟踪设置。想区分直接调用和函数内部的工作，应先确认实际环境记录的是顶层还是也包括嵌套语句，再保留标记。不要把入口的总调用和它内部的所有语句计数直接当作独立用户请求加起来。可以构造一次函数调用涉及两次内部读取的合成场景，验收看板显示的是两层工作量，而不是三次外部请求。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-CONFIG-PARAMS">模块的顶层与嵌套跟踪设置</a></p>
+<p>代表文本也不宜承担业务标记。即使团队在同一查询结构附带不同操作注释，这里展示的是这一统计条目选用的一份代表语句，并不会保留每次请求的文字。区分报表、导出或用户交互请求时，最好由应用记录操作身份及时间范围，再与数据库样本关联。切换采集工具以后，可以让两条入口各发送一次结构一致的查询，确认应用报告能分别显示它们，数据库视图则按自己的归并规则工作。</p>
+<p>计算统计窗的平均耗时，分组与时间尺度都要一致。若要合并多个数据库统计行，可以用同一观察窗口内的总执行时间增量与调用次数增量相除，不宜直接对样本量不同的两个平均数求平均。一个角色的样本远比另一个密集时，等权相加会把少量调用放大。与此同时，整体平均低也可能是某一小类参数异常被稀释。让看板保留样本数量和来源，既能检查组合指标的计算方式，也能选择哪些请求样本值得进一步诊断。</p>
+<h2 id="可以直接把两次采样的-calls-相减吗？"><a href="#可以直接把两次采样的-calls-相减吗？" class="headerlink" title="可以直接把两次采样的 calls 相减吗？"></a>可以直接把两次采样的 calls 相减吗？</h2><p>同一统计行的累计调用数，只有在统计仍属于同一次连续观察时才适合做差。扩展有全局重置时间，也可能因为条目太多而淘汰数据。若前一次有一行、第二次没有，不能直接记为这段时间调用了零次。最好同时保留采样时间、查询维度和统计重置信号；对统计条目消失、重新出现或数值变小的情况，单独标注这个窗口的观测缺口。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS-INFO">pg_stat_statements_info 的重置与淘汰字段</a></p>
+<p>数据库升级或换集群时，也不要用单个 <code>queryid</code> 当长期业务身份。查询 ID 与解析后的结构有关，所引用对象和环境变化都可能影响它。反之，文本相同也不总能保证解析到同样对象。要跨环境追踪某类接口，可以用应用级的操作名作为主键，分别保存各环境观察到的查询 ID 及版本。上线测试可以在两个角色下执行同一类查询，确认内部看板不会默认把两种证据合成一条无法追溯的平均值。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS" rel="noopener">PostgreSQL 18 pg_stat_statements view</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/pgstatstatements.html#PGSTATSTATEMENTS-PG-STAT-STATEMENTS-INFO" rel="noopener">PostgreSQL 18 pg_stat_statements_info view</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fpostgres-pg-stat-statements-normalized-queries%2F&text=PostgreSQL%20pg_stat_statements%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%8A%8A%E4%B8%A4%E7%A7%8D%E5%8F%82%E6%95%B0%E8%AE%B0%E6%88%90%E4%B8%80%E6%9D%A1%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fpostgres-pg-stat-statements-normalized-queries%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20pg_stat_statements%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%8A%8A%E4%B8%A4%E7%A7%8D%E5%8F%82%E6%95%B0%E8%AE%B0%E6%88%90%E4%B8%80%E6%9D%A1%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fpostgres-pg-stat-statements-normalized-queries%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/09/python-doctest-normalize-whitespace-output-contract/">
+              <span>上一篇</span>
+              <strong>doctest 忽略空白后，哪些输出回归会漏掉？</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+              <span>下一篇</span>
+              <strong>DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两次等值查询和一次范围查询">两次等值查询和一次范围查询</a>
+          
+            <a class="toc-link toc-link--h2" href="#故障只发生在某种参数时，怎样继续查？">故障只发生在某种参数时，怎样继续查？</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一张看板要不要展示顶层与嵌套调用？">同一张看板要不要展示顶层与嵌套调用？</a>
+          
+            <a class="toc-link toc-link--h2" href="#可以直接把两次采样的-calls-相减吗？">可以直接把两次采样的 calls 相减吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/08/postgres-fetch-with-ties-boundary-order/">PostgreSQL FETCH WITH TIES 加了唯一编号，为什么同分少了一条？</a></h3>
+          <p>2026-12-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">PostgreSQL 并行报表怎样让多条连接读取同一快照？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/postgres-json-table-sibling-nested-paths/">PostgreSQL JSON_TABLE 展开两个数组，为什么得到五行？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

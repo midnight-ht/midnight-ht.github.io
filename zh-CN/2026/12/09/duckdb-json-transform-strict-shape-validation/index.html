@@ -1,0 +1,407 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 DuckDB 1.5.0 对照缺键、显式空值和错误类型，再区分投影与业务校验。">
+  
+  
+    <meta name="keywords" content="DuckDB,json_transform_strict,json_exists,嵌套结构">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？ | Midnight blog">
+    <meta property="og:description" content="用 DuckDB 1.5.0 对照缺键、显式空值和错误类型，再区分投影与业务校验。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/","name":"DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？ | Midnight blog","description":"用 DuckDB 1.5.0 对照缺键、显式空值和错误类型，再区分投影与业务校验。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/","headline":"DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？","description":"用 DuckDB 1.5.0 对照缺键、显式空值和错误类型，再区分投影与业务校验。","inLanguage":"zh-CN","datePublished":"2026-12-08T19:09:09.000Z","dateModified":"2026-12-08T19:09:09.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.duckdb.org/docs/1.5/data/json/json_functions#transforming-json-to-nested-types","https://www.duckdb.org/docs/1.5/data/json/json_functions#json-extraction-functions","https://github.com/duckdb/duckdb/blob/v1.5.0/extension/json/json_functions/json_transform.cpp"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？","item":"https://www.zyweb.vip/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/" selected>zh-CN</option><option value="/en/2026/12/09/duckdb-json-transform-strict-shape-validation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/" selected>zh-CN</option><option value="/en/2026/12/09/duckdb-json-transform-strict-shape-validation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-08T19:09:09.000Z">2026-12-09</time>
+    </div>
+
+    <h1>DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？</h1>
+
+    
+      <p class="post-hero__summary">用 DuckDB 1.5.0 对照缺键、显式空值和错误类型，再区分投影与业务校验。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-08T19:09:09.000Z">2026-12-09</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/09/duckdb-json-transform-strict-shape-validation/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>缺键与显式 null 分开验证</li><li>strict 可能接受可转换的字符串</li><li>把输入形状和业务约束独立检查</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>两条订单 JSON 都没有可用的数量。一条省略了 <code>qty</code>，另一条写了 <code>&quot;qty&quot;: null</code>。DuckDB 的普通 <code>json_transform</code> 会在转换后的结构里给两条都填空值。换成 <code>json_transform_strict</code>，缺键那条报错，显式空值那条仍然通过。选择 strict 之前，先确定要检查字段出现、值能转换、还是值属于业务允许范围。这三项不能只看最终是否为 SQL 空值。</p>
+<p>DuckDB 的 JSON 转换以指定结构生成 <code>STRUCT</code> 和 <code>LIST</code>。普通形式可以将缺的键放成 SQL 空值，并在不成功的转换路径留下空值。严格形式在类型转换失败时会抛错。版本参考页将两种函数并列说明，缺键补空的通用描述容易被读成 strict 也这样处理。实际运行显示缺键不通过；v1.5.0 的实现将缺键检查与严格转换一起开启。这个行为应绑定到测试使用的版本，升级时重新运行缺键用例。<a target="_blank" rel="noopener" href="https://www.duckdb.org/docs/1.5/data/json/json_functions#transforming-json-to-nested-types">嵌套 JSON 转换</a> <a target="_blank" rel="noopener" href="https://github.com/duckdb/duckdb/blob/v1.5.0/extension/json/json_functions/json_transform.cpp">版本化转换实现</a></p>
+<h2 id="五条记录分别通过了哪一步？"><a href="#五条记录分别通过了哪一步？" class="headerlink" title="五条记录分别通过了哪一步？"></a>五条记录分别通过了哪一步？</h2><p>编辑把下列合成输入交给 DuckDB 1.5.0。正常数量二被保留，未在目标结构声明的 note 没进入结果。普通转换下，缺键、显式空值及无法转成整数的 oops 都得到空。严格转换下，缺键报 <code>does not have key &quot;qty&quot;</code>，oops 报数字转换错误，显式 null 仍返回空值。字符串二可以转换为整数二，所以两种查询都放行。要检查原始 JSON 是否有字段，用这个例子中的 <code>json_exists</code>。它对缺键是 false，对显式 null 和不可转换的字符串都是 true。<a target="_blank" rel="noopener" href="https://www.duckdb.org/docs/1.5/data/json/json_functions#json-extraction-functions">路径是否存在</a></p>
+<pre><code class="python">import duckdb
+
+db = duckdb.connect()
+shape = &#39;{&quot;order&quot;:{&quot;qty&quot;:&quot;INTEGER&quot;,&quot;tags&quot;:[&quot;VARCHAR&quot;]}}&#39;
+samples = [
+    (&quot;present&quot;, &#39;{&quot;order&quot;:{&quot;qty&quot;:2,&quot;tags&quot;:[&quot;new&quot;],&quot;note&quot;:&quot;ignored&quot;}}&#39;),
+    (&quot;missing&quot;, &#39;{&quot;order&quot;:{&quot;tags&quot;:[&quot;new&quot;]}}&#39;),
+    (&quot;null&quot;, &#39;{&quot;order&quot;:{&quot;qty&quot;:null,&quot;tags&quot;:[&quot;new&quot;]}}&#39;),
+    (&quot;convertible&quot;, &#39;{&quot;order&quot;:{&quot;qty&quot;:&quot;2&quot;,&quot;tags&quot;:[&quot;new&quot;]}}&#39;),
+    (&quot;bad&quot;, &#39;{&quot;order&quot;:{&quot;qty&quot;:&quot;oops&quot;,&quot;tags&quot;:[&quot;new&quot;]}}&#39;),
+]
+
+for name, raw in samples:
+    qty_exists, loose = db.execute(&quot;&quot;&quot;
+        SELECT json_exists(?::JSON, &#39;$.order.qty&#39;),
+               json_transform(?::JSON, ?)
+    &quot;&quot;&quot;, [raw, raw, shape]).fetchone()
+    try:
+        strict = db.execute(
+            &quot;SELECT json_transform_strict(?::JSON, ?)&quot;, [raw, shape]
+        ).fetchone()[0]
+    except duckdb.InvalidInputException as exc:
+        strict = str(exc)
+    print(name, qty_exists, loose, strict)
+</code></pre>
+<p>脚本逐条调用，只为避免一个错误遮住其他四条结果。正式的导入查询若对整批使用严格转换，某条记录失败时查询可能无法完成。要求全量原子验收的任务正需要这个效果。对希望继续处理其余合法记录的任务，可以先保留原始载荷和来源标识，用宽松转换配合独立检查，再把解析失败的记录分到异常表。调用方还应决定是逐行收集详细错误，还是拒绝当前整个输入文件。两种策略的意义不同，不宜在看到错误后临时切换，导致导入条数无法和回执对齐。</p>
+<p>原始字段类型也是一个选择。字符串二能被转换，说明 strict 并没有规定原始值一定是 JSON 数字。若外部合同只允许 JSON 数字，应在转换前检查它的 JSON 类型，再判断整数范围和具体业务限制。某个数量在 JSON 里类型正确，还可能是负数、超过可处理范围，或与订单状态不一致。给这些情况设置可区分的拒绝原因，才能在页面上告诉供应商是改字段的写法，还是改这个值本身。</p>
+<h2 id="目标结构能约束所有必填和未知字段吗？"><a href="#目标结构能约束所有必填和未知字段吗？" class="headerlink" title="目标结构能约束所有必填和未知字段吗？"></a>目标结构能约束所有必填和未知字段吗？</h2><p>在这个版本的实测里，投影的缺键会引发严格转换错误，但原值为 null 的对应结构可以通过。若缺字段可以接受、值为 null 不允许，不能只用 strict 表达这份合同。可以先记录存在性，再依需求检查实际 JSON 类型、空值和业务值。另一个常见要求是拒绝外部输入的意外键。此例虽然使用严格转换，额外 note 仍然被忽略。应在业务校验中明确哪些字段允许出现。若需要前向兼容，新增的不相关字段也可以保留在原文里供排查，而无需放入正式写入列。</p>
+<p>对于有多层对象的 API，应把错误定位到层级。比如缺的是 <code>order</code>，还是存在这个对象但少了 <code>qty</code>，修复步骤并不一样。准备两个不同层次的缺失样本，再加一条列表元素类型错误的输入，观察实际入口怎样标记路径。需要保留逐条原文时，最好在可控制的拒绝记录里引用批次和行，而不是复制过量字段到普通日志。关于进入 DuckDB 后怎样区分已有空列和省略列的另一类问题，参见 <a href="/zh-CN/2026/12/01/duckdb-insert-by-name-union-defaults/">DuckDB 按名称插入与默认值</a>。</p>
+<h2 id="某些字段是可选项，怎样保留它们的状态？"><a href="#某些字段是可选项，怎样保留它们的状态？" class="headerlink" title="某些字段是可选项，怎样保留它们的状态？"></a>某些字段是可选项，怎样保留它们的状态？</h2><p>如果旧版合同允许不提供数量，就不能一开始把所有对象交给 strict，然后把缺键报错解释成供应商违约。一个办法是先分别记录字段是否出现、是否显式空和转换是否成功，再按版本作决定。对于确实允许缺省的行，可以在普通转换后使用合同定义的缺省值。对显式给了空值或非法字符串的行，则保留不同原因。假若这一步先将所有空结果填成零，报表就不能区分未提供值和供应商真的报告了零。</p>
+<p>同一批订单如果既有旧版本又有新版本，可以先用清单或明确的消息字段标注版本，再送入对应结构。与其在严格转换失败后自动尝试另一个版本，不如对未知版本保留单独的拒绝状态。否则一个本来应拒绝的新版本对象可能被旧模式截掉必要信息后写入。验收给两版各一个合法样本，交换版本后的错误也分别检查。这样能够确认版本路由、结构转换和落库约束确实一起实现了接口承诺。</p>
+<p>转换之后，还有必要按目标模式核对一次记录。取出结构成员并按预期顺序写入目标表，预先验证输出列名、类型和空值规则。如果上游订单结构改版，建议为每个支持版本单独配夹具，保留合法的缺省、明确的 null、可按合同转型的值和应该拒绝的值。这样当目标结构调整时，团队能判断是字段投影变了、写入限制变了，还是数据库版本的严格语义变了。</p>
+<p>导入回执若需要统计非法记录比例，应将宽松转换前的输入行数和明确拒绝的行数一起保留。只记录目标表中成功写入多少行，无法复核一条缺键是否已被当成了允许的空值。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.duckdb.org/docs/1.5/data/json/json_functions#transforming-json-to-nested-types" rel="noopener">DuckDB 1.5 JSON Processing: Transforming JSON to Nested Types</a></li><li><a target="_blank" href="https://www.duckdb.org/docs/1.5/data/json/json_functions#json-extraction-functions" rel="noopener">DuckDB 1.5 JSON Extraction Functions</a></li><li><a target="_blank" href="https://github.com/duckdb/duckdb/blob/v1.5.0/extension/json/json_functions/json_transform.cpp" rel="noopener">DuckDB v1.5.0 tagged JSON transform implementation</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fduckdb-json-transform-strict-shape-validation%2F&text=DuckDB%20json_transform_strict%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%8B%92%E7%BB%9D%E7%BC%BA%E9%94%AE%EF%BC%8C%E5%8D%B4%E6%8E%A5%E5%8F%97%E6%98%BE%E5%BC%8F%20null%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fduckdb-json-transform-strict-shape-validation%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20json_transform_strict%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%8B%92%E7%BB%9D%E7%BC%BA%E9%94%AE%EF%BC%8C%E5%8D%B4%E6%8E%A5%E5%8F%97%E6%98%BE%E5%BC%8F%20null%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fduckdb-json-transform-strict-shape-validation%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">
+              <span>上一篇</span>
+              <strong>PostgreSQL pg_stat_statements 为什么把两种参数记成一条？</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#五条记录分别通过了哪一步？">五条记录分别通过了哪一步？</a>
+          
+            <a class="toc-link toc-link--h2" href="#目标结构能约束所有必填和未知字段吗？">目标结构能约束所有必填和未知字段吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#某些字段是可选项，怎样保留它们的状态？">某些字段是可选项，怎样保留它们的状态？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/08/duckdb-parquet-filename-row-provenance/">DuckDB 读两份 Parquet，为什么两条记录都叫第零行？</a></h3>
+          <p>2026-12-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/duckdb-columns-regex-report-schema/">DuckDB COLUMNS 为什么会在报表中多加一列？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/duckdb-except-all-reconciliation-counts/">DuckDB 的 EXCEPT 为什么漏掉多导的一条相同记录？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
