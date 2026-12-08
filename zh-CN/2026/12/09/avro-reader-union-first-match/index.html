@@ -1,0 +1,398 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Avro 读端 union 交换分支，为什么 42 变成了 42.0？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测同一份 Avro 字节与两个读模式，区分联合顺序、类型晋升和应用验收。">
+  
+  
+    <meta name="keywords" content="Avro,reader union,schema resolution,type promotion">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/09/avro-reader-union-first-match/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Avro 读端 union 交换分支，为什么 42 变成了 42.0？ | Midnight blog">
+    <meta property="og:description" content="实测同一份 Avro 字节与两个读模式，区分联合顺序、类型晋升和应用验收。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/","name":"Avro 读端 union 交换分支，为什么 42 变成了 42.0？ | Midnight blog","description":"实测同一份 Avro 字节与两个读模式，区分联合顺序、类型晋升和应用验收。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/","headline":"Avro 读端 union 交换分支，为什么 42 变成了 42.0？","description":"实测同一份 Avro 字节与两个读模式，区分联合顺序、类型晋升和应用验收。","inLanguage":"zh-CN","datePublished":"2026-12-08T19:07:08.000Z","dateModified":"2026-12-08T19:07:08.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://avro.apache.org/docs/1.12.0/specification/#schema-resolution"],"keywords":"Avro"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Avro 读端 union 交换分支，为什么 42 变成了 42.0？","item":"https://www.zyweb.vip/zh-CN/2026/12/09/avro-reader-union-first-match/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/avro-reader-union-first-match/" selected>zh-CN</option><option value="/en/2026/12/09/avro-reader-union-first-match/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/avro-reader-union-first-match/" selected>zh-CN</option><option value="/en/2026/12/09/avro-reader-union-first-match/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--avro">Avro</span>
+      <time datetime="2026-12-08T19:07:08.000Z">2026-12-09</time>
+    </div>
+
+    <h1>Avro 读端 union 交换分支，为什么 42 变成了 42.0？</h1>
+
+    
+      <p class="post-hero__summary">实测同一份 Avro 字节与两个读模式，区分联合顺序、类型晋升和应用验收。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-08T19:07:08.000Z">2026-12-09</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/09/avro-reader-union-first-match/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/09/avro-reader-union-first-match/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>读联合选择第一个匹配分支</li><li>同字节可解析成不同宿主类型</li><li>用旧写模式和实际业务合同验收</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一条 Avro 旧消息的写模式是 <code>int</code>，值是四十二。消费者新加了一个读模式，声明可以接收 <code>long</code> 或 <code>double</code>。当两个分支先后交换时，Python 端分别读到了整数 <code>42</code> 和浮点数 <code>42.0</code>。数据和写模式都没有变。Avro 在读端遇到 union 时，会依声明顺序选取第一个能匹配写模式的分支。这使分支次序也成为消费者的行为合同。</p>
+<p>Avro 规范允许写端的 <code>int</code> 晋升为读端的 <code>long</code>、<code>float</code> 或 <code>double</code>。在此例中，两个候选分支都有资格，排在前面的被选中。阅读模式差异时，应先看旧写入值还会落在哪些类型，再检查新增分支是否把原本会走的路径挤到后面。一个兼容性检查只告诉团队读得出来，未必能说明下游拿到的类型或表示形状仍然相同。<a target="_blank" rel="noopener" href="https://avro.apache.org/docs/1.12.0/specification/#schema-resolution">Avro 1.12.0 的模式解析规则</a></p>
+<h2 id="同一份字节，两次读出不同的宿主类型"><a href="#同一份字节，两次读出不同的宿主类型" class="headerlink" title="同一份字节，两次读出不同的宿主类型"></a>同一份字节，两次读出不同的宿主类型</h2><p>编辑用 fastavro 1.12.1 执行下列合成代码。首先按 <code>int</code> 写入四十二，得到十六进制 <code>54</code>。随后以这同一份字节和同一个写模式为两个读取者提供数据。 <code>[&quot;long&quot;, &quot;double&quot;]</code> 返回 Python 整数 <code>42</code>，交换分支后返回 Python 浮点数 <code>42.0</code>。这里的宿主类型是这版 Python 库的观察，其他语言需要检查它们自己的结果对象。这个值在两种结果中都能准确表示，例子没有测精度损失。</p>
+<pre><code class="python">from io import BytesIO
+from fastavro import schemaless_reader, schemaless_writer
+
+writer = &quot;int&quot;
+output = BytesIO()
+schemaless_writer(output, writer, 42)
+payload = output.getvalue()
+print(payload.hex())
+
+for reader in ([&quot;long&quot;, &quot;double&quot;], [&quot;double&quot;, &quot;long&quot;]):
+    got = schemaless_reader(BytesIO(payload), writer, reader)
+    print(reader, repr(got), type(got).__name__)
+</code></pre>
+<p>差异往往会在 Avro 解码结束之后才显现。假设一个旧消费者只为整数类型走某个累计分支，浮点数会进入另一条逻辑。又或者报表把解码结果转回 JSON，原来输出无小数点的数字，现在可能输出带小数点的表示。选择某一分支时，验收既要看数值，也要看类型和后续编码。若业务允许两种输出，只需声明值的语义一致；若已经为特定输出形状写了合同，就应把这一点纳入模式升级测试。</p>
+<p>测试也不宜只放小整数。规范还允许 <code>long</code> 晋升为浮点类型。原本需要完整保留的较大整数可能无法被某种浮点表示区分。涉及不同数字类型时，可选择区分度足够的边界样本，用实际生产语言核对解码值与最后写出的数据。不能因为本例四十二在两个分支都能读，就把结论外推到任意精度或任意宿主实现。关于另一个由写模式决定数值意义的例子，参见 <a href="/zh-CN/2026/12/06/avro-decimal-scale-schema-resolution/">Avro decimal 如何用刻度解释同一字节</a>。</p>
+<h2 id="两侧都使用-union-时，谁先作选择？"><a href="#两侧都使用-union-时，谁先作选择？" class="headerlink" title="两侧都使用 union 时，谁先作选择？"></a>两侧都使用 union 时，谁先作选择？</h2><p>先取得写端当时实际选中的分支，再按读端的顺序找第一个与之匹配的分支。写端 union 存入数据时，会写入一个表示当时分支位置的索引，然后写相应值。所以解码器仍需要原写模式来理解那个索引。把读端的先后顺序用于解释旧写端的索引，会把两个阶段混在一起。排查时先记录实际用的写模式版本、写入时选到的分支，再列出当前读模式能匹配的备选分支。<a target="_blank" rel="noopener" href="https://avro.apache.org/docs/1.12.0/specification/#schema-resolution">Avro 的 union 二进制与模式解析</a></p>
+<p>如果没有可匹配的读端分支，规范要求报告错误。若有多个可选，才涉及排在前面的选择。验收可以分成三类：只有一个合法匹配、同时有多个合法匹配、完全无匹配。第一类确认基本可读，第二类捕获分支重排，第三类验证错误能否找到对应的模式版本。本文运行的是两条可选择的正例，后两侧复杂 union 等测试需要用自己的消息格式执行。</p>
+<h2 id="看起来更接近的分支一定先被选中吗？"><a href="#看起来更接近的分支一定先被选中吗？" class="headerlink" title="看起来更接近的分支一定先被选中吗？"></a>看起来更接近的分支一定先被选中吗？</h2><p>规则从列表开头找匹配，没有先收集所有可能类型再给它们打分。假如读端先放一种允许晋升的类型，之后才放与写模式同名的基本类型，不能指望读取器自动偏好后面那个完全相同的选项。审核时可列出旧写入类型、每个读分支是否匹配和实际第一个候选。如果产品希望保持原来的整数支路，应让整数分支在会接走同一批记录的浮点支路之前，或者在应用输出处明确统一。记住这个调整只讨论给定写模式的解析，不能借此改变新的生产者会选哪条写支路。</p>
+<p>一个可追溯的回放还需要区分样本选择和模式选择。假设归档按周目录分区，新旧生产者在交接那周可能都写过记录。只拿当周最晚的模式跑整周数据，会使观察结果受错误的元数据影响。让测试从记录实际携带的写模式标识出发，每种发布过的格式各留一组小样本。若出现无法找回写模式的记录，将它标成来源信息缺失，避免用当前读模式直接解释后又把差异错误地归给 union 次序。</p>
+<p>出现某个分支变化时，也要验证下游采用的比较语义。两个数值相等的宿主对象可能在序列化时生成不同文本，而对象类型一致也不证明报告接受了相同范围。可给版本验收分别设置三项：能够读出、读取值保持、应用交付形状保持。只有该接口明确要求的项通过，才算不会影响当前消费者。</p>
+<h2 id="在发布流程中怎样防止无意重排？"><a href="#在发布流程中怎样防止无意重排？" class="headerlink" title="在发布流程中怎样防止无意重排？"></a>在发布流程中怎样防止无意重排？</h2><p>模式生成工具如果为了让差异看起来整齐而按名称排序，会改动联合分支的优先级。把此类变化和字段注释的修改分别审查。可以用一组真实旧格式的合成数据重复跑新旧读模式，核对业务类型和输出。如果只想让某个新增类型作为旧类型无匹配时的补充，就保留已有分支的相对优先级，并用一条同时能匹配旧、新分支的输入证明它没有抢先。</p>
+<p>多语言消费者也需要用相同夹具才能互相核对。把合成原始字节、写模式与预期业务值放在一处，分别记录各库读出的宿主类型，再由接口定义哪些可在应用层统一。某个消费者无论从哪个联合分支读到值都会转换为业务整数，另一个消费端却可能把分支传入规则判断。要保留后者的行为，应直接测试节点收到的类型，避免只检查读端没有抛错。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://avro.apache.org/docs/1.12.0/specification/#schema-resolution" rel="noopener">Apache Avro 1.12.0 Specification — schema resolution</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--avro" href="/zh-CN/tags/Avro/">Avro</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Favro-reader-union-first-match%2F&text=Avro%20%E8%AF%BB%E7%AB%AF%20union%20%E4%BA%A4%E6%8D%A2%E5%88%86%E6%94%AF%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%2042%20%E5%8F%98%E6%88%90%E4%BA%86%2042.0%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Favro-reader-union-first-match%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Avro%20%E8%AF%BB%E7%AB%AF%20union%20%E4%BA%A4%E6%8D%A2%E5%88%86%E6%94%AF%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%2042%20%E5%8F%98%E6%88%90%E4%BA%86%2042.0%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Favro-reader-union-first-match%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/09/nginx-proxy-intercept-errors-status-layers/">
+              <span>上一篇</span>
+              <strong>上游返回错误，客户端为什么得到另一份成功响应？</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一份字节，两次读出不同的宿主类型">同一份字节，两次读出不同的宿主类型</a>
+          
+            <a class="toc-link toc-link--h2" href="#两侧都使用-union-时，谁先作选择？">两侧都使用 union 时，谁先作选择？</a>
+          
+            <a class="toc-link toc-link--h2" href="#看起来更接近的分支一定先被选中吗？">看起来更接近的分支一定先被选中吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#在发布流程中怎样防止无意重排？">在发布流程中怎样防止无意重排？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/avro-decimal-scale-schema-resolution/">Avro decimal 字节相同，为什么能读成两个数？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/04/avro-enum-reader-default-unknown-symbol/">Avro 枚举增加 PAUSED 后，旧读者会得到 UNKNOWN 吗？</a></h3>
+          <p>2026-12-04</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/01/avro-parsing-fingerprint-reader-alias/">Avro 读模式指纹相同，为什么旧字段解析结果不同？</a></h3>
+          <p>2026-12-01</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
