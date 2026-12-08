@@ -1,0 +1,418 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>How do SQLite query_only and mode=ro differ when both reject writes? | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Test two connections on one temporary database and distinguish write rejection from read visibility.">
+  
+  
+    <meta name="keywords" content="SQLite,PRAGMA query_only,mode=ro,SQLite connection">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="How do SQLite query_only and mode=ro differ when both reject writes? | Midnight blog">
+    <meta property="og:description" content="Test two connections on one temporary database and distinguish write rejection from read visibility.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/#webpage","url":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/","name":"How do SQLite query_only and mode=ro differ when both reject writes? | Midnight blog","description":"Test two connections on one temporary database and distinguish write rejection from read visibility.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/","headline":"How do SQLite query_only and mode=ro differ when both reject writes?","description":"Test two connections on one temporary database and distinguish write rejection from read visibility.","inLanguage":"en","datePublished":"2026-12-08T19:10:48.000Z","dateModified":"2026-12-08T19:10:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://www.sqlite.org/pragma.html#pragma_query_only","https://www.sqlite.org/uri.html#recognized_query_parameters"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"How do SQLite query_only and mode=ro differ when both reject writes?","item":"https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">zh-CN</option><option value="/en/2026/12/09/sqlite-query-only-connection-boundary/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">zh-CN</option><option value="/en/2026/12/09/sqlite-query-only-connection-boundary/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-08T19:10:48.000Z">2026-12-09</time>
+    </div>
+
+    <h1>How do SQLite query_only and mode=ro differ when both reject writes?</h1>
+
+    
+      <p class="post-hero__summary">Test two connections on one temporary database and distinguish write rejection from read visibility.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-08T19:10:48.000Z">2026-12-09</time> · Estimated read 13 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/09/sqlite-query-only-connection-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>Distinguish the connection guard and file opening mode</li><li>Exercise the intended driver&#39;s read and write paths</li><li>Verify visibility separately</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>A SQLite inspection script reads a record, then receives <code>SQLITE_READONLY</code> when testing an insert. It might have enabled <code>PRAGMA query_only</code> or opened the file with URI <code>mode=ro</code>. The two can produce the same read and write results while showing different connection settings. Define the file being protected, who opens it and what point in time the inspection should see.</p>
+<p><code>PRAGMA query_only</code> is a statement restriction on a connection. SQLite documents that it rejects common schema and data changes without changing what the low-level database read-only check reports. Another option is to open a target file in read-only mode with a recognized URI and <code>mode=ro</code>. Whether other connections may modify that file is a separate runtime condition. <a target="_blank" rel="noopener" href="https://www.sqlite.org/pragma.html#pragma_query_only">SQLite PRAGMA query_only</a> <a target="_blank" rel="noopener" href="https://www.sqlite.org/uri.html#recognized_query_parameters">SQLite URI open parameters</a></p>
+<h2 id="The-error-agrees-even-when-the-flags-differ"><a href="#The-error-agrees-even-when-the-flags-differ" class="headerlink" title="The error agrees even when the flags differ"></a>The error agrees even when the flags differ</h2><p>The editorial check ran the synthetic fixture below with Python&#39;s SQLite 3.53.1 binding. Both inspection connections use the same temporary file. The guard sets <code>query_only=ON</code> and reports one. The read-only URI connection reports zero for query_only. Both read one record, and both inserts return <code>SQLITE_READONLY</code>. The independent writer then commits a second row and the guard reads a count of two. The fixture checks local insert rejection and visibility. It does not test operating-system file permissions.</p>
+<pre><code class="python">import sqlite3
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / &quot;audit.db&quot;
+    with closing(sqlite3.connect(path)) as writer:
+        writer.execute(&quot;CREATE TABLE note(id INTEGER PRIMARY KEY)&quot;)
+        writer.execute(&quot;INSERT INTO note VALUES(1)&quot;)
+        writer.commit()
+
+        with closing(sqlite3.connect(path)) as guard, closing(
+            sqlite3.connect(path.as_uri() + &quot;?mode=ro&quot;, uri=True)
+        ) as readonly:
+            guard.execute(&quot;PRAGMA query_only=ON&quot;)
+            for name, db in [(&quot;guard&quot;, guard), (&quot;readonly&quot;, readonly)]:
+                print(name, db.execute(&quot;PRAGMA query_only&quot;).fetchone()[0])
+                print(db.execute(&quot;SELECT count(*) FROM note&quot;).fetchone()[0])
+                try:
+                    db.execute(&quot;INSERT INTO note VALUES(2)&quot;)
+                except sqlite3.OperationalError as exc:
+                    print(exc.sqlite_errorname)
+                    db.rollback()
+
+            writer.execute(&quot;INSERT INTO note VALUES(2)&quot;)
+            writer.commit()
+            print(guard.execute(&quot;SELECT count(*) FROM note&quot;).fetchone()[0])
+</code></pre>
+<p>If a pool sets query_only after checkout, tie the setting to the handle&#39;s lifecycle. One successful read only establishes that a particular statement ran. Read the setting back on the intended handle and perform a controlled write-negative test on a disposable database. An authorized connection can perform a normal write as a control. If inspection and mutations use separate pools, verify that inspection cannot be accidentally routed to a write pool. Logs of rejected writes alone cannot identify a misconfigured connection that has never attempted a write.</p>
+<p>With a URI, confirm that the driver actually recognizes its options. The Python example passes <code>uri=True</code>. Verify the file the deployed component opens and test write rejection on its intended path. A connection can involve the main file, temporary state or attachments. Document which files the inspection covers. When every real input has to be protected, verify an appropriate opening policy for each one.</p>
+<h2 id="Why-can-an-inspection-still-see-someone-else-39-s-new-record"><a href="#Why-can-an-inspection-still-see-someone-else-39-s-new-record" class="headerlink" title="Why can an inspection still see someone else&#39;s new record?"></a>Why can an inspection still see someone else&#39;s new record?</h2><p>Write restrictions and read visibility are different conditions. The fixture does not preserve an earlier read transaction through both reads, so the final count can include the writer&#39;s new committed row. If a report must keep one view over several queries, design its transaction or snapshot separately. Check whether the task makes one read or several, potentially across connections. Schedule a known commit between reads to test whether the contract requires keeping old values or accepting new ones. The query_only setting does not decide the result.</p>
+<p>A job that needs a reviewable file while production keeps running may instead generate and verify a consistent backup, then open the backup for inspection. Opening mode protects the inspection path. Snapshot creation defines the data version. A manifest points consumers to the intended artifact. See <a href="/en/2026/12/06/sqlite-vacuum-into-backup-output-boundary/">SQLite VACUUM INTO output boundaries</a>. Record all three so an unexpected result can be traced to the wrong source version or the wrong connection.</p>
+<h2 id="How-should-an-inspection-handle-a-missing-file"><a href="#How-should-an-inspection-handle-a-missing-file" class="headerlink" title="How should an inspection handle a missing file?"></a>How should an inspection handle a missing file?</h2><p>A mistyped path can send a tool to a different location. Verify source identity or schema version at startup so it opens the intended database. A read-only opening policy also gives a useful negative fixture: a missing path should fail instead of quietly creating an empty database and reporting no business records. Test an existing source and an absent path separately. Distinguish failure to open, failure to query and a successful query without matches.</p>
+<p>To check that the inspector leaves its source unchanged, start with a dedicated copy. With no other writers, record the before and after data and file state required by the contract. Use a separate case with a permitted writer to verify read visibility. Otherwise a file change could come from someone else, and one before-and-after comparison cannot identify what the inspector did. A fixture for each requirement can locate later failures in open parameters, connection assignment, query execution or external changes.</p>
+<h2 id="What-belongs-in-a-verification-receipt"><a href="#What-belongs-in-a-verification-receipt" class="headerlink" title="What belongs in a verification receipt?"></a>What belongs in a verification receipt?</h2><p>Record which configuration created the inspection connection, what source it opened, any open or execution failure, and the version of the data checked. Keep business payloads and access credentials out of ordinary receipts. A view-only tool can constrain process and file access while using SQLite settings to define its own connection behavior. The query_only documentation leaves room for some maintenance operations. A flag here does not prove that the whole process cannot write files. Verify the actual driver, file and runtime policies separately.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://www.sqlite.org/pragma.html#pragma_query_only" rel="noopener">SQLite PRAGMA query_only</a></li><li><a target="_blank" href="https://www.sqlite.org/uri.html#recognized_query_parameters" rel="noopener">SQLite URI filenames: recognized query parameters</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--sqlite" href="/en/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F09%2Fsqlite-query-only-connection-boundary%2F&text=How%20do%20SQLite%20query_only%20and%20mode%3Dro%20differ%20when%20both%20reject%20writes%3F" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F09%2Fsqlite-query-only-connection-boundary%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=How%20do%20SQLite%20query_only%20and%20mode%3Dro%20differ%20when%20both%20reject%20writes%3F&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F09%2Fsqlite-query-only-connection-boundary%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+              <span>Previous Post</span>
+              <strong>Why does DuckDB json_transform_strict reject a missing key but accept null?</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/09/python-statistics-quantiles-inclusive-exclusive/">
+              <span>Next Post</span>
+              <strong>Why can Python quantiles return different quartiles for the same data?</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#The-error-agrees-even-when-the-flags-differ">The error agrees even when the flags differ</a>
+          
+            <a class="toc-link toc-link--h2" href="#Why-can-an-inspection-still-see-someone-else-39-s-new-record">Why can an inspection still see someone else&amp;#39;s new record?</a>
+          
+            <a class="toc-link toc-link--h2" href="#How-should-an-inspection-handle-a-missing-file">How should an inspection handle a missing file?</a>
+          
+            <a class="toc-link toc-link--h2" href="#What-belongs-in-a-verification-receipt">What belongs in a verification receipt?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>224</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>122</b></a>
+          
+            <a class="series-row" href="/en/tags/Quality/"><span>Quality</span><b>91</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/08/sqlite-drop-column-dependent-schema/">Why does SQLite DROP COLUMN fail on an index, then on a view?</a></h3>
+          <p>2026-12-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/07/sqlite-pragma-optimize-connection-history/">Why can SQLite PRAGMA optimize differ between two connections?</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/06/sqlite-vacuum-into-backup-output-boundary/">When is a SQLite VACUUM INTO snapshot ready to hand off?</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

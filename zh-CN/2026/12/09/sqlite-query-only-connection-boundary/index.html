@@ -1,0 +1,418 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite query_only 与 mode=ro 都拒绝写入，区别在哪？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用一份临时库验证两条连接的标志、只读拒绝和独立写入的可见性。">
+  
+  
+    <meta name="keywords" content="SQLite,PRAGMA query_only,mode=ro,SQLite connection">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/09/sqlite-query-only-connection-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite query_only 与 mode=ro 都拒绝写入，区别在哪？ | Midnight blog">
+    <meta property="og:description" content="用一份临时库验证两条连接的标志、只读拒绝和独立写入的可见性。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/","name":"SQLite query_only 与 mode=ro 都拒绝写入，区别在哪？ | Midnight blog","description":"用一份临时库验证两条连接的标志、只读拒绝和独立写入的可见性。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/","headline":"SQLite query_only 与 mode=ro 都拒绝写入，区别在哪？","description":"用一份临时库验证两条连接的标志、只读拒绝和独立写入的可见性。","inLanguage":"zh-CN","datePublished":"2026-12-08T19:10:48.000Z","dateModified":"2026-12-08T19:10:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/pragma.html#pragma_query_only","https://www.sqlite.org/uri.html#recognized_query_parameters"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite query_only 与 mode=ro 都拒绝写入，区别在哪？","item":"https://www.zyweb.vip/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/" selected>zh-CN</option><option value="/en/2026/12/09/sqlite-query-only-connection-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/" selected>zh-CN</option><option value="/en/2026/12/09/sqlite-query-only-connection-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-08T19:10:48.000Z">2026-12-09</time>
+    </div>
+
+    <h1>SQLite query_only 与 mode=ro 都拒绝写入，区别在哪？</h1>
+
+    
+      <p class="post-hero__summary">用一份临时库验证两条连接的标志、只读拒绝和独立写入的可见性。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-08T19:10:48.000Z">2026-12-09</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/09/sqlite-query-only-connection-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/09/sqlite-query-only-connection-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>语句约束与目标文件打开方式分别核对</li><li>对真正使用的读路径做负例</li><li>按数据合同另测可见性</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一个 SQLite 诊断脚本读出一条业务记录，随后测试写入时收到 <code>SQLITE_READONLY</code>。它可能启用了 <code>PRAGMA query_only</code>，也可能用文件打开模式 <code>mode=ro</code> 建立了连接。两种情况下，读取与写入的现象可以相同，能够从连接上观察的设置却不同。要验收只读检查器，先写清要求保护哪个数据库文件、由谁创建连接、这些读应看到哪一个数据时点。</p>
+<p><code>PRAGMA query_only</code> 是连接上的语句约束。SQLite 文档列出启用后会拒绝常见的建表、删表和数据变更语句，也指出该设置不会改变底层接口对数据库只读状态的判断。另一个选择是在 SQLite 识别 URI 的前提下，用 <code>mode=ro</code> 让目标文件以只读模式打开。其他连接是否也能修改同一文件，是另外一项运行条件。<a target="_blank" rel="noopener" href="https://www.sqlite.org/pragma.html#pragma_query_only">SQLite PRAGMA query_only</a> <a target="_blank" rel="noopener" href="https://www.sqlite.org/uri.html#recognized_query_parameters">SQLite URI 打开参数</a></p>
+<h2 id="同样的只读错误，两个标志不同"><a href="#同样的只读错误，两个标志不同" class="headerlink" title="同样的只读错误，两个标志不同"></a>同样的只读错误，两个标志不同</h2><p>编辑在 Python 的 SQLite 3.53.1 内置绑定中运行下方合成示例。它用同一个临时文件创建两个检查连接。guard 设置 <code>query_only=ON</code>，读回标志一；readonly 通过 URI 只读打开，读回 query_only 标志零。两个连接都读到一条记录，尝试插入都报告 <code>SQLITE_READONLY</code>。随后，独立写连接成功写入第二条，guard 再次读到的计数变成二。这个夹具只验证本地数据库的插入拒绝和可见性，没有测文件在系统权限层的写入情况。</p>
+<pre><code class="python">import sqlite3
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / &quot;audit.db&quot;
+    with closing(sqlite3.connect(path)) as writer:
+        writer.execute(&quot;CREATE TABLE note(id INTEGER PRIMARY KEY)&quot;)
+        writer.execute(&quot;INSERT INTO note VALUES(1)&quot;)
+        writer.commit()
+
+        with closing(sqlite3.connect(path)) as guard, closing(
+            sqlite3.connect(path.as_uri() + &quot;?mode=ro&quot;, uri=True)
+        ) as readonly:
+            guard.execute(&quot;PRAGMA query_only=ON&quot;)
+            for name, db in [(&quot;guard&quot;, guard), (&quot;readonly&quot;, readonly)]:
+                print(name, db.execute(&quot;PRAGMA query_only&quot;).fetchone()[0])
+                print(db.execute(&quot;SELECT count(*) FROM note&quot;).fetchone()[0])
+                try:
+                    db.execute(&quot;INSERT INTO note VALUES(2)&quot;)
+                except sqlite3.OperationalError as exc:
+                    print(exc.sqlite_errorname)
+                    db.rollback()
+
+            writer.execute(&quot;INSERT INTO note VALUES(2)&quot;)
+            writer.commit()
+            print(guard.execute(&quot;SELECT count(*) FROM note&quot;).fetchone()[0])
+</code></pre>
+<p>当工程工具在连接借出后设置 query_only，应把其生命周期与池的使用方式绑定。一次读取成功只能说明某条查询被接受。可以让同一个连接在启动时回读设置，在验收夹具执行有意的写入负例。另用一个经允许的连接执行正常写入，用于证明被拒绝的原因来自该条检查路径。如果应用的读作业和写作业有各自的池，验收也应确认读作业不会偶尔申请到写路径。单独在后台告警里搜索只读错误，找不到那些因为没有尝试写而从未暴露的连接配置错误。</p>
+<p>另一方面，使用 URI 不能只把参数拼进字符串就算完成。某些调用接口要明确启用 URI 模式。示例在 Python 连接中传入了 <code>uri=True</code>。在待部署的接口上，核对文件确实从预期位置打开，并在一次性数据库验证不能通过本来只读的那条路径修改数据。调用方使用的真实驱动可能同时看见主文件、临时状态或其他附加文件。如果保护范围限于其中某一个，应在运维说明里明确说明对应文件；如果要求所有实际输入都不可写，应为各输入分别建立可验证的打开合同。</p>
+<h2 id="不能修改，为什么仍然能看到另外一条记录？"><a href="#不能修改，为什么仍然能看到另外一条记录？" class="headerlink" title="不能修改，为什么仍然能看到另外一条记录？"></a>不能修改，为什么仍然能看到另外一条记录？</h2><p>写入能力和读可见性分别由不同条件决定。示例最后的查询没有维持一个早先开启的读事务，因此能看到授权写连接已经提交的第二条数据。若报告要求反复读取同一个数据时点，应另行规划事务或快照。首先确认任务在一个查询内完成，还是会多次访问，甚至跨连接运行。验收时可在两次读取之间安排一次受控提交，观察报告应保持旧值还是读到新值。对只读查看器而言，两种结果都可能符合不同合同，不能用 query_only 的开关推断。</p>
+<p>如果需要让生产写入继续，同时把一个文件交给审核或恢复，可能更适合先生成并验证一致备份，之后只读打开备份。此时打开模式保护的是审核路径，生成快照负责输入内容时点，成品清单负责指向正确版本。关于独立 SQLite 快照何时可以交付，参见 <a href="/zh-CN/2026/12/06/sqlite-vacuum-into-backup-output-boundary/">VACUUM INTO 的输出边界</a>。把三个环节写进同一请求回执，排障时能定位是拿了错误快照，还是检查工具误用了写连接。</p>
+<h2 id="找不到数据库时，诊断脚本应该怎样退出？"><a href="#找不到数据库时，诊断脚本应该怎样退出？" class="headerlink" title="找不到数据库时，诊断脚本应该怎样退出？"></a>找不到数据库时，诊断脚本应该怎样退出？</h2><p>一次常见的实施错误是路径拼写不正确，工具却继续在另一位置找文件。读程序可以在启动时核对来源的身份或模式版本，确保读取到的是调用者要求检查的那个库。用只读的打开模式还有一个适合做负例的结果：路径缺失时应失败，不能悄悄新建一个空库，然后把“查不到记录”作为业务结论。测试为仍存在的库和缺失路径各准备一条，分别验收正常读入与明确的打开失败。线上回执要区分打开失败、查询失败与成功但没有匹配行。</p>
+<p>如果验收要求确认检查器不改变原件，可以从专用夹具开始设计。把没有其他写进程的副本交给工具，按需要记录前后数据和已有文件状态。再单独用存在授权写连接的情形核对数据可见性。否则文件变化可能确实来自另一个写者，单次前后差异无法说明检查器执行过写入，更不能据此找出是哪一条语句造成变化。让每个案例只验证一种合同，会更容易在回归失败时判断问题落在打开参数、连接分配、执行器还是外部写入上。</p>
+<h2 id="除了语句失败，还应该记录什么？"><a href="#除了语句失败，还应该记录什么？" class="headerlink" title="除了语句失败，还应该记录什么？"></a>除了语句失败，还应该记录什么？</h2><p>运维记录可以区分读连接由哪段配置创建、打开了哪一类来源、遇到的打开失败或执行错误，以及被核验数据的版本。输出里不必带着业务内容或内部访问凭证。对于确实只允许查看的工具，可以在独立进程和文件访问策略上限制范围，再用 SQLite 设置表达这条连接自己的行为要求。SQLite 文档提醒 query_only 并不阻止所有维护动作，所以不能凭一个标志承诺整个进程不会产生文件写入。交付时应按实际驱动、文件与运行环境分别核对。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/pragma.html#pragma_query_only" rel="noopener">SQLite PRAGMA query_only</a></li><li><a target="_blank" href="https://www.sqlite.org/uri.html#recognized_query_parameters" rel="noopener">SQLite URI filenames: recognized query parameters</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fsqlite-query-only-connection-boundary%2F&text=SQLite%20query_only%20%E4%B8%8E%20mode%3Dro%20%E9%83%BD%E6%8B%92%E7%BB%9D%E5%86%99%E5%85%A5%EF%BC%8C%E5%8C%BA%E5%88%AB%E5%9C%A8%E5%93%AA%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fsqlite-query-only-connection-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20query_only%20%E4%B8%8E%20mode%3Dro%20%E9%83%BD%E6%8B%92%E7%BB%9D%E5%86%99%E5%85%A5%EF%BC%8C%E5%8C%BA%E5%88%AB%E5%9C%A8%E5%93%AA%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fsqlite-query-only-connection-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/09/duckdb-json-transform-strict-shape-validation/">
+              <span>上一篇</span>
+              <strong>DuckDB json_transform_strict 为什么拒绝缺键，却接受显式 null？</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/09/python-statistics-quantiles-inclusive-exclusive/">
+              <span>下一篇</span>
+              <strong>同一组数，Python quantiles 为什么能算出不同的四分位点？</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同样的只读错误，两个标志不同">同样的只读错误，两个标志不同</a>
+          
+            <a class="toc-link toc-link--h2" href="#不能修改，为什么仍然能看到另外一条记录？">不能修改，为什么仍然能看到另外一条记录？</a>
+          
+            <a class="toc-link toc-link--h2" href="#找不到数据库时，诊断脚本应该怎样退出？">找不到数据库时，诊断脚本应该怎样退出？</a>
+          
+            <a class="toc-link toc-link--h2" href="#除了语句失败，还应该记录什么？">除了语句失败，还应该记录什么？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/08/sqlite-drop-column-dependent-schema/">SQLite DROP COLUMN 为什么先报索引，删索引后又报视图？</a></h3>
+          <p>2026-12-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">SQLite 的 PRAGMA optimize 为什么在不同连接上结果不同？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/sqlite-vacuum-into-backup-output-boundary/">SQLite 的 VACUUM INTO 快照，文件出现后就能交付吗？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
