@@ -1,0 +1,394 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="实测范围物化对旧成员、旧 TTL 和空结果的影响，再定义可追查的刷新状态。">
+  
+  
+    <meta name="keywords" content="Redis,ZRANGESTORE,sorted set,TTL">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？ | Midnight blog">
+    <meta property="og:description" content="实测范围物化对旧成员、旧 TTL 和空结果的影响，再定义可追查的刷新状态。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/","name":"Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？ | Midnight blog","description":"实测范围物化对旧成员、旧 TTL 和空结果的影响，再定义可追查的刷新状态。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/","headline":"Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？","description":"实测范围物化对旧成员、旧 TTL 和空结果的影响，再定义可追查的刷新状态。","inLanguage":"zh-CN","datePublished":"2026-12-08T19:12:29.000Z","dateModified":"2026-12-08T19:12:29.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/zrangestore/","https://redis.io/docs/latest/commands/expire/","https://github.com/redis/redis/blob/7.4.12/src/t_zset.c#L3101-L3116","https://redis.io/docs/latest/commands/ttl/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？","item":"https://www.zyweb.vip/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/" selected>zh-CN</option><option value="/en/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/" selected>zh-CN</option><option value="/en/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-08T19:12:29.000Z">2026-12-09</time>
+    </div>
+
+    <h1>Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？</h1>
+
+    
+      <p class="post-hero__summary">实测范围物化对旧成员、旧 TTL 和空结果的影响，再定义可追查的刷新状态。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-08T19:12:29.000Z">2026-12-09</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/09/redis-zrangestore-empty-destination-lifecycle/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>范围存储覆盖目标</li><li>空结果可以删除已有目标</li><li>独立发布生成状态和到期策略</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一个 Redis 榜单定时把源有序集合的分数范围写到一个查询键。今天没有记录落在范围内，刷新返回零。调用方以为查询键保留着上一次结果，实际键已经不在了。 <code>ZRANGESTORE</code> 把当前范围当作目标的新结果。在实测的 Redis 7.4.12 中，非空结果覆盖旧目标，空结果删除已有目标。对读页面来说，“最近一次计算得到空集”和“这个榜单还没生成”因此可能表现成同一个缺键。</p>
+<p><code>ZRANGESTORE</code> 自 Redis 6.2 提供，用于把源有序集合的一段内容写进目标键，并返回存入条数。它不是向目标追加成员，与只读取范围的 <code>ZRANGE</code> 用途不同。非空结果会替换目标数据。Redis 的过期文档说明，覆盖目标的 STORE 类命令会清除目标原来的过期设置。如果每份榜单只允许存活五分钟，要在成功物化后按该代结果自己的发布合同设置期限。Redis 7.4.12 的实现处理零结果时会删除目标。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/zrangestore/">范围物化命令</a> <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/expire/">覆盖操作与过期时间</a> <a target="_blank" rel="noopener" href="https://github.com/redis/redis/blob/7.4.12/src/t_zset.c#L3101-L3116">版本化实现</a></p>
+<h2 id="先命中两项，再变成零"><a href="#先命中两项，再变成零" class="headerlink" title="先命中两项，再变成零"></a>先命中两项，再变成零</h2><p>编辑在独立的 Redis 7.4.12 运行下方合成命令。源有 A 十分、B 二十分、C 三十分，目标预存 Old 并设置三百秒的过期时间。按分数二十到三十物化时，返回二，读回仅有 B 和 C。目标仍存在，但 <code>TTL</code> 返回负一。再给源增加二十五分的 D，已经写出的目标依旧只有 B 和 C。接着物化十一到十九之间的空范围，返回零，目标 <code>EXISTS</code> 为零，<code>TTL</code> 为负二。负一区分的是键存在但无过期，负二区分的是键不存在。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/ttl/">过期应答约定</a></p>
+<pre><code class="sh">redis-cli --json ZADD demo:source 10 A 20 B 30 C
+redis-cli --json ZADD demo:result 99 Old
+redis-cli --json EXPIRE demo:result 300
+redis-cli --json ZRANGESTORE demo:result demo:source 20 30 BYSCORE
+redis-cli --json ZRANGE demo:result 0 -1 WITHSCORES
+redis-cli --json TTL demo:result
+redis-cli --json ZADD demo:source 25 D
+redis-cli --json ZRANGE demo:result 0 -1 WITHSCORES
+redis-cli --json ZRANGESTORE demo:result demo:source 11 19 BYSCORE
+redis-cli --json EXISTS demo:result
+redis-cli --json TTL demo:result
+</code></pre>
+<p>已有目标如果包含别的业务作用，覆盖后那些成员不会继续被读到。因此目标应使用专门的派生键，名字和写入者都明确。将源和目标用在同一类榜单但不同版本时，更要让调用方知道自己查询的是哪个来源窗口。这里按分数选择。若改成字典序，另外要保证数据排序符合该模式的要求，参见 <a href="/zh-CN/2026/12/04/redis-zrange-bylex-same-score-invariant/">Redis BYLEX 同分前提</a>。范围模式和目标重建是两件需要独立验证的事。</p>
+<p>分数发生变化时，更新源只改变下一次物化所用的输入。缓存没有得到源库的实时视图。如果接口向用户承诺每次展示都足够新，应提供可审核的版本或生成时刻，再决定旧结果要保留多久、读失败时能不能回源。验收可以先读取已生成版本，再改变源并观察读者仍取到旧榜单，最后完成刷新并验证切换。本文夹具跑了前两步，应用级的读者切换属于建议测试。</p>
+<h2 id="空榜单、过期和没生成，读者怎样区别？"><a href="#空榜单、过期和没生成，读者怎样区别？" class="headerlink" title="空榜单、过期和没生成，读者怎样区别？"></a>空榜单、过期和没生成，读者怎样区别？</h2><p>只在读路径执行 <code>ZRANGE</code> 往往拿到空数组，但这不足以解释发生了什么。例如上一个版本过期、新版本还在生成，以及新版本正确地算出零条，都可能没有目标键。可以将生成状态与成员集合分别记录。成功但为空应带有完成态和一次计算的窗口；未完成需要回退或等待；异常则按产品决定保留旧结果还是返回明确错误。没有状态记录时，读者只能报告未发现数据，无法给出更强结论。</p>
+<p>对不允许读到过期结果的页面，部署前分别测试正结果、空结果和过期边界。刷新脚本不能把设置期限失败当成已完成。若物化和写入期限之间发生任务中断，应让读者避开未完成版本，再由刷新作业重跑或清理。多个作业如果可能并发刷新，也要防止先启动但晚完成的任务把较新结果覆盖。可以分别生成带版本的目标，在通过成员数、期限和输入窗口核对后发布当前指针。具体验收按系统实际可用的原子提交能力安排。</p>
+<h2 id="怎么核对结果确实属于这一轮输入？"><a href="#怎么核对结果确实属于这一轮输入？" class="headerlink" title="怎么核对结果确实属于这一轮输入？"></a>怎么核对结果确实属于这一轮输入？</h2><p>任务开始时可以保存源键身份、筛选规则和此次运行的批次号。单独记录 SQL 或命令参数有时还不够，因为源集合可能一直更新，同一个区间在两个版本里能返回不同成员。对需要完整追踪的统计切片，明确由哪个上游版本形成源数据，再把该版本写进生成状态。若源不提供可复查的版本，可以至少记录生成时间与实际数量，并让运维了解无法按原件复核的范围。验收故意在两个运行之间改动源集合，确认页面的来源说明与已发布的批次一致。</p>
+<p>同样不要只拿成员数量作发布判断。假设一个二十名榜单保持二十条，但一名退出、另一名进入，总数没有变化。抽取几个有明确分数和编号的控制记录，用实际应答核对这些成员是否正确。在源数据旁还可以准备一个分数刚好落在边界上的成员，以及一名刚刚越界的成员，向业务确认是否应选中。缓存刷新若错误地读了另一个范围，成员总数也可能一样。这样的对照让验收能发现范围错误，而不只是写入是否报错。</p>
+<p>若刷新报表需要展示失败原因，生成回执可记录操作返回值和与之相关的目标状态。未拿到命令应答时，不要把网络超时直接解释成零条结果。可以在授权环境回查对应代的结果及身份，再决定重试或回退。否则一次不确定的失败可能被记录成“没有候选人”，用户却已经看到了不完整数据。空结果的准确含义应由完成回执和观测状态共同证明。</p>
+<p>如果读者只偶尔查询某个短范围，直接读取源还能避免管理派生状态。需要复用固定片段时才有必要把它物化。选择这两条路径时，比较可接受的陈旧程度、可观察的缺键原因以及维护代价。然后用同一次生成的回执验证实际成员、结果为空时的状态和到期后的行为，减少值班时在“真的没有候选”和“缓存没有准备好”之间反复猜测。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/zrangestore/" rel="noopener">Redis ZRANGESTORE command since 6.2.0</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/expire/" rel="noopener">Redis EXPIRE overwrite semantics</a></li><li><a target="_blank" href="https://github.com/redis/redis/blob/7.4.12/src/t_zset.c#L3101-L3116" rel="noopener">Redis 7.4.12 zset implementation: zrange result transition</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/ttl/" rel="noopener">Redis TTL command, missing and non-expiring keys</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fredis-zrangestore-empty-destination-lifecycle%2F&text=Redis%20ZRANGESTORE%20%E6%B2%A1%E6%9C%89%E5%91%BD%E4%B8%AD%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E6%97%A7%E7%9B%AE%E6%A0%87%E9%94%AE%E4%B9%9F%E6%B2%A1%E4%BA%86%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fredis-zrangestore-empty-destination-lifecycle%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20ZRANGESTORE%20%E6%B2%A1%E6%9C%89%E5%91%BD%E4%B8%AD%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E6%97%A7%E7%9B%AE%E6%A0%87%E9%94%AE%E4%B9%9F%E6%B2%A1%E4%BA%86%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F09%2Fredis-zrangestore-empty-destination-lifecycle%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/09/docker-user-explicit-group-supplementary/">
+              <span>上一篇</span>
+              <strong>USER 显式写了组，原有补充组为什么不见了？</strong>
+              <small>2026-12-09</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先命中两项，再变成零">先命中两项，再变成零</a>
+          
+            <a class="toc-link toc-link--h2" href="#空榜单、过期和没生成，读者怎样区别？">空榜单、过期和没生成，读者怎样区别？</a>
+          
+            <a class="toc-link toc-link--h2" href="#怎么核对结果确实属于这一轮输入？">怎么核对结果确实属于这一轮输入？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>224</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>86</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/">Redis PFCOUNT 两天都是三人，为什么合计只有四人？</a></h3>
+          <p>2026-12-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/redis-bitfield-overflow-per-operation/">Redis BITFIELD 中一项溢出，为什么另一项还是更新了？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/06/redis-zdiff-member-exclusion-scores/">Redis ZDIFF 为什么会移除分数不一样的成员？</a></h3>
+          <p>2026-12-06</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
