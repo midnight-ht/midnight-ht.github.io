@@ -1,0 +1,392 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL JSONPath 递归查询为何把两个读数变成四行？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="拆开 `.**` 递归查找和 lax 的数组解包，用确定的路径守住事件行数，保留值相同的不同事件。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,JSONPath,JSONB,递归匹配">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL JSONPath 递归查询为何把两个读数变成四行？ | Midnight blog">
+    <meta property="og:description" content="拆开 `.**` 递归查找和 lax 的数组解包，用确定的路径守住事件行数，保留值相同的不同事件。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/","name":"PostgreSQL JSONPath 递归查询为何把两个读数变成四行？ | Midnight blog","description":"拆开 `.**` 递归查找和 lax 的数组解包，用确定的路径守住事件行数，保留值相同的不同事件。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/","headline":"PostgreSQL JSONPath 递归查询为何把两个读数变成四行？","description":"拆开 `.**` 递归查找和 lax 的数组解包，用确定的路径守住事件行数，保留值相同的不同事件。","inLanguage":"zh-CN","datePublished":"2026-12-09T19:12:53.000Z","dateModified":"2026-12-09T19:12:53.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-json.html#FUNCTIONS-SQLJSON-STRICT-AND-LAX-MODES"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL JSONPath 递归查询为何把两个读数变成四行？","item":"https://www.zyweb.vip/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/" selected>zh-CN</option><option value="/en/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/" selected>zh-CN</option><option value="/en/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-09T19:12:53.000Z">2026-12-10</time>
+    </div>
+
+    <h1>PostgreSQL JSONPath 递归查询为何把两个读数变成四行？</h1>
+
+    
+      <p class="post-hero__summary">拆开 `.**` 递归查找和 lax 的数组解包，用确定的路径守住事件行数，保留值相同的不同事件。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-09T19:12:53.000Z">2026-12-10</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>lax 自动解包与递归查找叠加时可能重复匹配。</li><li>固定路径可以限定报表的数据来源。</li><li>保留事件身份与相同值反例。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>两台设备各报一次温度，用 <code>lax $.**.degrees</code> 在 PostgreSQL 里查找，却可能报出四个读数。<code>.**</code> 找得到装着读数的数组，也找得到数组里的对象。lax 模式随后访问 <code>.degrees</code> 时对数组自动解包，同一个字段就有两种查找机会。若数据路径固定，用 strict 模式明确写出哪一层数组要展开，并把预期的事件行数写进回归测试。</p>
+<h2 id="同一份-JSON-跑三条路径"><a href="#同一份-JSON-跑三条路径" class="headerlink" title="同一份 JSON 跑三条路径"></a>同一份 JSON 跑三条路径</h2><p>编辑核对在隔离的 PostgreSQL <code>18.7</code> 实例执行了下面的单行样例。<code>jsonb_path_query_array</code> 把匹配项收成 JSON 数组，便于在一行内对比；用返回多行的 <code>jsonb_path_query</code> 时，同样的多重匹配会变成多行。示例中的东侧和西侧标签只用于标记两个原始事件。</p>
+<pre><code class="sql">WITH docs(x) AS (
+  VALUES (&#39;{&quot;readings&quot;:[
+    {&quot;sensor&quot;:&quot;east&quot;,&quot;degrees&quot;:18},
+    {&quot;sensor&quot;:&quot;west&quot;,&quot;degrees&quot;:21}
+  ]}&#39;::jsonb)
+)
+SELECT jsonb_path_query_array(x, &#39;lax $.**.degrees&#39;) AS recursive_lax,
+       jsonb_path_query_array(x, &#39;strict $.**.degrees&#39;) AS recursive_strict,
+       jsonb_path_query_array(x, &#39;strict $.readings[*].degrees&#39;) AS known_shape
+FROM docs;
+</code></pre>
+<p>这条查询得到 <code>[18, 21, 18, 21]</code>、<code>[18, 21]</code> 和 <code>[18, 21]</code>。先想象递归访问选中的候选项。候选集合中既有整个 <code>readings</code> 数组，也有东侧对象和西侧对象。对前者执行 lax 的成员访问，会进入数组拿到两个值。递归访问已经走到两个对象时，成员访问还会各自取一次字段。两个机会来自不同的中间候选项，最终读到的是同一对温度。strict 模式的递归表达式仍会遍历，但成员访问不会通过数组替你完成这一跨层动作。官方文档以同样的机制解释重复匹配，并建议与递归访问器搭配时用 strict。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-json.html#FUNCTIONS-SQLJSON-STRICT-AND-LAX-MODES">PostgreSQL 18 strict 与 lax 模式</a></p>
+<p>显式路径可以让下一位维护者从表达式读出输入约定：根有 <code>readings</code>，该成员是一组对象，各对象提供温度。如果还有另一个产品功能也叫 <code>degrees</code>，比如阈值设置或设备自检，它不会被这条路径一起收进去。strict 递归保住了这个最小例子的计数，却还会查找新结构里的同名成员。当报表指标定义只允许设备上报事件贡献读数，固定路径就把这个边界留在了查询里。若任务本来要在已知不同层级收集匹配，再由后续程序区分来源，则要保留路径来源或对象标识。</p>
+<h2 id="按数值去重会把不同事件合成一个"><a href="#按数值去重会把不同事件合成一个" class="headerlink" title="按数值去重会把不同事件合成一个"></a>按数值去重会把不同事件合成一个</h2><p>把西侧读数也改成 18，两个设备仍各贡献一个事件。正确的提取结果依然有两个 18。把前一条 lax 查询放到子查询，再做 <code>DISTINCT</code>，只能告诉你有哪些不同温度值。它无法分辨一个传感器被遍历两次，或两个传感器恰好测到了同一温度。这种修补会让温度分布的去重统计看似合理，同时少算事件数。平均数有时还恰好相同，尤其当每个读数都等比例重复时。因此验收应包含温度相同的两条事件与带传感器身份的预期结果，测试应断言事件数和身份。</p>
+<p>若业务允许重复上报同一事件，再做第二层判断。按设备上报生成的稳定事件号去重，或定义设备和采集序号组合成键，每次去重都由输入系统作出业务承诺。二者不可混用：路径错误是在读取时访问同一个输入节点两次，重复上报是在输入中确实存在两项记录。可把两类样例拆开维护，以便批次变绿时确认实际通过的是哪项契约。关系投影后的行数还会受其他因素影响，例如把不同的子路径拼成关系结果。<a href="/zh-CN/2026/12/06/postgres-json-table-sibling-nested-paths/">JSON_TABLE 兄弟嵌套路径的输出行数</a>讨论了关系展开的另一处边界。</p>
+<h2 id="一条采集记录少了-degrees，该怎样看出是漏数据？"><a href="#一条采集记录少了-degrees，该怎样看出是漏数据？" class="headerlink" title="一条采集记录少了 degrees，该怎样看出是漏数据？"></a>一条采集记录少了 degrees，该怎样看出是漏数据？</h2><p>把缺失字段、字段明确为 JSON null、读数数组为空三种输入分别放进样例。先按产品要求明确某种数据是应拒绝、出一行缺失状态，还是允许为空。显式 strict 路径对不满足预期结构的输入可能报错。放宽整个数据查询以求继续出报表，会改变对结构意外的处理方式。一个常见的组织办法是先从上报数组中取对象和设备标识，再在每个对象上检查温度属性，允许报告具体是哪条记录缺字段。这样即便经过质量过滤，仍可对照投入的事件数、可用读数数和错误数，知道三者怎么对应。</p>
+<p>上线前可以为解析入口留一份与报表时间窗口一致的对照。输入从固定文档开始，然后另加一个测试文档，故意在配置分支也放一个 <code>degrees</code>。如果报表结果多出一个匹配项，直接检查是否允许这一分支进入当前指标。对实际数据做迁移时，可以先在同一来源快照上旁路运行旧查询和新查询，按事件身份保留差异。差异样例能告诉维护者行数变化来自重复路径、合法的相同读数、结构不合规，还是意外吃进了配置分支。显式写出每个指标允许读取的对象，是团队可以在下一次 JSON 生产者升级时重新核对的条件。</p>
+<p>如果这条规则服务于定时汇总，还可以提前定义一种处置方式。遇到第一次出现的新形状时，将整批出数暂停，适合漏数会直接影响结算的情况；允许其他已验收的记录先进入报表，则要把问题记录单独落账，并使报表显出这次覆盖范围。两种方式都需要保存输入批次、读取规则版本和可重新定位的事件身份。重新解析时按同一批次和规则对照，把此前未进入指标的事件补回，而不是把校正后的整体结果又为已经记过的日期追加一份。</p>
+<p>对最终的监控面板，再核对异常事件是否能回到原批次记录。即使负责人没有数据库访问权，也应能按批号辨认空数据、已筛掉的记录和正常的零值。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-json.html#FUNCTIONS-SQLJSON-STRICT-AND-LAX-MODES" rel="noopener">PostgreSQL 18 JSON Functions and Operators, Strict and Lax Modes</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F10%2Fpostgres-jsonpath-lax-recursive-duplicate-matches%2F&text=PostgreSQL%20JSONPath%20%E9%80%92%E5%BD%92%E6%9F%A5%E8%AF%A2%E4%B8%BA%E4%BD%95%E6%8A%8A%E4%B8%A4%E4%B8%AA%E8%AF%BB%E6%95%B0%E5%8F%98%E6%88%90%E5%9B%9B%E8%A1%8C%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F10%2Fpostgres-jsonpath-lax-recursive-duplicate-matches%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20JSONPath%20%E9%80%92%E5%BD%92%E6%9F%A5%E8%AF%A2%E4%B8%BA%E4%BD%95%E6%8A%8A%E4%B8%A4%E4%B8%AA%E8%AF%BB%E6%95%B0%E5%8F%98%E6%88%90%E5%9B%9B%E8%A1%8C%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F10%2Fpostgres-jsonpath-lax-recursive-duplicate-matches%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">
+              <span>上一篇</span>
+              <strong>asyncio.Queue 立即关闭后，join 返回代表任务做完了吗？</strong>
+              <small>2026-12-10</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一份-JSON-跑三条路径">同一份 JSON 跑三条路径</a>
+          
+            <a class="toc-link toc-link--h2" href="#按数值去重会把不同事件合成一个">按数值去重会把不同事件合成一个</a>
+          
+            <a class="toc-link toc-link--h2" href="#一条采集记录少了-degrees，该怎样看出是漏数据？">一条采集记录少了 degrees，该怎样看出是漏数据？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>225</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>88</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">PostgreSQL pg_stat_statements 为什么把两种参数记成一条？</a></h3>
+          <p>2026-12-09</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/08/postgres-fetch-with-ties-boundary-order/">PostgreSQL FETCH WITH TIES 加了唯一编号，为什么同分少了一条？</a></h3>
+          <p>2026-12-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/07/postgres-export-snapshot-parallel-readers/">PostgreSQL 并行报表怎样让多条连接读取同一快照？</a></h3>
+          <p>2026-12-07</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

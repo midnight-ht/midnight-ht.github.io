@@ -1,0 +1,428 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>asyncio.Queue 立即关闭后，join 返回代表任务做完了吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用三组 asyncio.Queue 停机时序核对 join、未完成计数与任务丢弃，区分正常排空、立即关停及领取后尚未确认的任务。">
+  
+  
+    <meta name="keywords" content="asyncio.Queue,shutdown,Queue.join">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="asyncio.Queue 立即关闭后，join 返回代表任务做完了吗？ | Midnight blog">
+    <meta property="og:description" content="用三组 asyncio.Queue 停机时序核对 join、未完成计数与任务丢弃，区分正常排空、立即关停及领取后尚未确认的任务。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/","name":"asyncio.Queue 立即关闭后，join 返回代表任务做完了吗？ | Midnight blog","description":"用三组 asyncio.Queue 停机时序核对 join、未完成计数与任务丢弃，区分正常排空、立即关停及领取后尚未确认的任务。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/","headline":"asyncio.Queue 立即关闭后，join 返回代表任务做完了吗？","description":"用三组 asyncio.Queue 停机时序核对 join、未完成计数与任务丢弃，区分正常排空、立即关停及领取后尚未确认的任务。","inLanguage":"zh-CN","datePublished":"2026-12-09T19:12:53.000Z","dateModified":"2026-12-09T19:12:53.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.shutdown","https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.join","https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.task_done"],"keywords":"Python, asyncio"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"asyncio.Queue 立即关闭后，join 返回代表任务做完了吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/" selected>zh-CN</option><option value="/en/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/" selected>zh-CN</option><option value="/en/2026/12/10/python-asyncio-queue-shutdown-join-invariant/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-09T19:12:53.000Z">2026-12-10</time>
+    </div>
+
+    <h1>asyncio.Queue 立即关闭后，join 返回代表任务做完了吗？</h1>
+
+    
+      <p class="post-hero__summary">用三组 asyncio.Queue 停机时序核对 join、未完成计数与任务丢弃，区分正常排空、立即关停及领取后尚未确认的任务。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-09T19:12:53.000Z">2026-12-10</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/10/python-asyncio-queue-shutdown-join-invariant/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/10/python-asyncio-queue-shutdown-join-invariant/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>等待队列计数和验证业务产物是两件事。</li><li>已领取条目不会被立即清空，仍可能需要确认。</li><li>用持久记录追踪已经交付和等待重试的条目。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>给 <code>asyncio.Queue</code> 调用 <code>shutdown(immediate=True)</code> 后，<code>join()</code> 返回只说明队列的未完成计数已归零。立即关闭会清空尚未领取的条目，并从这个计数扣掉它们。这次返回无法证明消费者处理过所有条目。正常排空和主动丢弃要分别记录，尤其是停机回执会触发重试或补偿的服务。<a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.shutdown">Python 队列关闭 API</a></p>
+<h2 id="数的是还没确认的工作"><a href="#数的是还没确认的工作" class="headerlink" title="数的是还没确认的工作"></a>数的是还没确认的工作</h2><p><code>qsize()</code> 查询仍在队列里的数量；<code>join()</code> 等待的是另一个计数。每个成功放入的条目增加一次未完成计数，消费者通过 <code>get()</code> 取走条目后，这笔计数还在。处理流程在合适的地方执行 <code>task_done()</code>，计数才减少一次。一个已经取走、正在调用外部依赖的任务可以让 <code>qsize()</code> 为零，同时让 <code>join()</code> 继续等待。这比用两个打印结果猜是否卡死更容易诊断。先看没人领取的数，再看已领取但没有确认的工作，各自可能由不同控制面负责。<a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.join">Python join</a> · <a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.task_done">Python task_done</a></p>
+<p>默认的 <code>shutdown()</code> 立即禁止再放入，同时允许消费者把已有条目陆续取出；队列耗尽以后再取就抛出 <code>QueueShutDown</code>。在计数准确的实现中，这保留了先完成处理、再结束等待的含义。当外部依赖持续失效或服务超过自己的停机时限，调用方可能决定舍弃仍在缓冲区的工作。这时立即关闭把被丢掉的条目从未完成计数中扣除，<code>join()</code> 仍然按计数判断。已经领取的任务没有参与这次清空，是否还有未完成计数取决于领取与确认的实际位置。两个模式之所以得出不同业务含义，在于计数减少的原因发生了变化。</p>
+<h2 id="同一解释器观察三种时序"><a href="#同一解释器观察三种时序" class="headerlink" title="同一解释器观察三种时序"></a>同一解释器观察三种时序</h2><p>这段夹具假设字母表示进程内待处理的任务。第一组无人领取，第二组先取一项再关，第三组排空后继续读。故意让第二组的协程获得一次运行机会再观察等待状态。没有用工作者的错误日志作为证据，所有动作都在函数内执行。一秒超时负责让异常等待在本地夹具中失败。</p>
+<pre><code class="python">import asyncio
+
+async def check():
+    queued = asyncio.Queue()
+    queued.put_nowait(&quot;A&quot;)
+    queued.put_nowait(&quot;B&quot;)
+    queued.shutdown(immediate=True)
+    await asyncio.wait_for(queued.join(), 1)
+    print(&quot;all waiting: join returned; nothing was processed&quot;)
+
+    mixed = asyncio.Queue()
+    mixed.put_nowait(&quot;A&quot;)
+    mixed.put_nowait(&quot;B&quot;)
+    active = mixed.get_nowait()
+    mixed.shutdown(immediate=True)
+    wait = asyncio.create_task(mixed.join())
+    await asyncio.sleep(0)
+    print(&quot;mixed before task_done:&quot;, active, mixed.qsize(), wait.done())
+    assert not wait.done()
+    mixed.task_done()
+    await asyncio.wait_for(wait, 1)
+
+    graceful = asyncio.Queue()
+    graceful.put_nowait(&quot;A&quot;)
+    graceful.shutdown()
+    received = await graceful.get()
+    graceful.task_done()
+    await asyncio.wait_for(graceful.join(), 1)
+    try:
+        await graceful.get()
+    except asyncio.QueueShutDown:
+        print(&quot;graceful:&quot;, received, &quot;then QueueShutDown&quot;)
+    else:
+        raise AssertionError(&quot;shutdown was not reported&quot;)
+
+asyncio.run(check())
+</code></pre>
+<p>在本地 CPython 3.14.5 中，第一组延续到输出，没有任何 <code>get()</code> 调用。第二组打印出 <code>A 0 False</code>，调用 <code>task_done()</code> 后等待结束。第三组打印先拿到 A，再收到关闭异常。这里的 A 和 B 只是合成工作，示例没有外部请求。若测试只等待 <code>join()</code> 并确认它没有超时，前两组都会通过，既发现不了第一组什么都没做，也发现不了第二组丢了 B。分别断言领取记录、处理结果和结束原因，才能让三个用例的行为可区分。</p>
+<h2 id="把停机选择表达在业务状态中"><a href="#把停机选择表达在业务状态中" class="headerlink" title="把停机选择表达在业务状态中"></a>把停机选择表达在业务状态中</h2><p>假设一个服务把待生成的预览图先放在队列里，任务 ID 已写进数据库。理想情况下，服务停止接受新图，从队列取出旧图，持久化输出，在自己的处理合同达成后确认；退出回执可以记录哪些任务已产出。超过停机时限需要立即关队列时，数据库里仍会有未完成的任务。恢复程序可以根据持久化的结果或可回收的租约重新安排，重试逻辑要允许第一次其实已经把图写完而更新确认更晚到的情况。对于没有外部记录的队列，接口不会返回一张已清空条目的清单，应用也无法只靠这次 <code>join()</code> 列出待补做的任务。</p>
+<p>工作者确认的时机由具体合同决定。举例来说，如果整个工作只要求把数据交给另一个持久化服务，拿到该服务承诺的写入结果之后即可确认。若图像需要可读、校验通过且元数据绑定正确，就得让测试检查这些较晚的状态。某些工作者会在 <code>finally</code> 里归还队列计数，无论处理成功还是异常都会结束等待。这个选择能让本进程知道一次尝试结束，却要求业务记录另外区分成功、失败和可能重试。测试把一个失败夹在两个成功之间，检查回执是否保留失败 ID，比只等队列为空更接近上线风险。</p>
+<p><code>Queue.shutdown()</code> 从 Python 3.13 起提供，例子在单事件循环内运行。旧版做法可能使用哨兵或应用自己的停机协议，需要按实际协议测试。同进程队列的计数也没有提供跨进程持久化或重放，跨重启恢复由持久化机制决定。等待共享条件时看到的状态也必须贴着具体谓词理解。<a href="/zh-CN/2026/12/08/python-condition-wait-for-state-predicate/">Python 条件变量与状态谓词</a></p>
+<h2 id="关机回执里要能追到每个条目"><a href="#关机回执里要能追到每个条目" class="headerlink" title="关机回执里要能追到每个条目"></a>关机回执里要能追到每个条目</h2><p>可以用一套固定时序演练回执。先发布三条合成任务，让工作者拿住第一条并停在写入之前，再发出停止接单信号。生产者此后写队列遇到关闭异常时，应把这次操作落到应用的拒绝或稍后重试分支；如果此前任务还停在等待放入队列的协程里，它还没有进入未完成计数。把该状态和已经成功放入的另外两条分开记录，可以找到入口返回了成功而后台没收到任务的错误。再让停机期限到达，检查边界时刻的输出包含第一条仍在处理，以及另外两条从进程缓冲区丢弃、可按持久状态重新发现。</p>
+<p>这个演练最好还跑一次边界条件：紧挨期限时工作者已经提交输出，但最后一条确认消息仍没送到。检查恢复器是否能够通过任务 ID 识别既有产物，避免把一次超时确认误判为从未处理。队列可以替你协调消费者什么时候等待和退出。应用管理的结果账本负责记录哪些承诺在退出前已经履行。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.shutdown" rel="noopener">Queues — Python 3.14.11 documentation · shutdown(immediate=False)</a></li><li><a target="_blank" href="https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.join" rel="noopener">Queues — Python 3.14.11 documentation · async join()</a></li><li><a target="_blank" href="https://docs.python.org/3.14/library/asyncio-queue.html#asyncio.Queue.task_done" rel="noopener">Queues — Python 3.14.11 documentation · task_done()</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--asyncio" href="/zh-CN/tags/asyncio/">asyncio</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F10%2Fpython-asyncio-queue-shutdown-join-invariant%2F&text=asyncio.Queue%20%E7%AB%8B%E5%8D%B3%E5%85%B3%E9%97%AD%E5%90%8E%EF%BC%8Cjoin%20%E8%BF%94%E5%9B%9E%E4%BB%A3%E8%A1%A8%E4%BB%BB%E5%8A%A1%E5%81%9A%E5%AE%8C%E4%BA%86%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F10%2Fpython-asyncio-queue-shutdown-join-invariant%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=asyncio.Queue%20%E7%AB%8B%E5%8D%B3%E5%85%B3%E9%97%AD%E5%90%8E%EF%BC%8Cjoin%20%E8%BF%94%E5%9B%9E%E4%BB%A3%E8%A1%A8%E4%BB%BB%E5%8A%A1%E5%81%9A%E5%AE%8C%E4%BA%86%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F10%2Fpython-asyncio-queue-shutdown-join-invariant%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/10/python-fractions-limit-denominator-approximation/">
+              <span>上一篇</span>
+              <strong>Python Fraction 怎样在分母上限内选最接近的值？</strong>
+              <small>2026-12-10</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">
+              <span>下一篇</span>
+              <strong>PostgreSQL JSONPath 递归查询为何把两个读数变成四行？</strong>
+              <small>2026-12-10</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#数的是还没确认的工作">数的是还没确认的工作</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一解释器观察三种时序">同一解释器观察三种时序</a>
+          
+            <a class="toc-link toc-link--h2" href="#把停机选择表达在业务状态中">把停机选择表达在业务状态中</a>
+          
+            <a class="toc-link toc-link--h2" href="#关机回执里要能追到每个条目">关机回执里要能追到每个条目</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>225</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Quality/"><span>Quality</span><b>88</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/18/python-asyncio-bounded-semaphore-overrelease/">并发上限设成 1，为什么 Semaphore 后来可以进两次？</a></h3>
+          <p>2026-11-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/14/python-asyncio-contextvar-task-snapshot/">父任务改了 ContextVar，已经创建的子任务为什么仍读到旧值？</a></h3>
+          <p>2026-11-14</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/01/python-asyncio-queue-join-accounting/">asyncio.Queue.join 返回，不等于每条业务都成功了</a></h3>
+          <p>2026-11-01</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
