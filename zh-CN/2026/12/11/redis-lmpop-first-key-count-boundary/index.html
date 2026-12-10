@@ -1,0 +1,395 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis LMPOP 为什么没有从第二个列表补足 COUNT？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用两条队列复现 LMPOP 的单来源上限，区分短批次与空回执，并为优先级和补量定义消费规则。">
+  
+  
+    <meta name="keywords" content="Redis,LMPOP,Redis List,COUNT">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/11/redis-lmpop-first-key-count-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis LMPOP 为什么没有从第二个列表补足 COUNT？ | Midnight blog">
+    <meta property="og:description" content="用两条队列复现 LMPOP 的单来源上限，区分短批次与空回执，并为优先级和补量定义消费规则。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/","name":"Redis LMPOP 为什么没有从第二个列表补足 COUNT？ | Midnight blog","description":"用两条队列复现 LMPOP 的单来源上限，区分短批次与空回执，并为优先级和补量定义消费规则。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/","headline":"Redis LMPOP 为什么没有从第二个列表补足 COUNT？","description":"用两条队列复现 LMPOP 的单来源上限，区分短批次与空回执，并为优先级和补量定义消费规则。","inLanguage":"zh-CN","datePublished":"2026-12-10T19:08:32.000Z","dateModified":"2026-12-10T19:08:32.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/lmpop/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis LMPOP 为什么没有从第二个列表补足 COUNT？","item":"https://www.zyweb.vip/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/" selected>zh-CN</option><option value="/en/2026/12/11/redis-lmpop-first-key-count-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/" selected>zh-CN</option><option value="/en/2026/12/11/redis-lmpop-first-key-count-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-10T19:08:32.000Z">2026-12-11</time>
+    </div>
+
+    <h1>Redis LMPOP 为什么没有从第二个列表补足 COUNT？</h1>
+
+    
+      <p class="post-hero__summary">用两条队列复现 LMPOP 的单来源上限，区分短批次与空回执，并为优先级和补量定义消费规则。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-10T19:08:32.000Z">2026-12-11</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/11/redis-lmpop-first-key-count-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>LMPOP 只在第一个非空列表弹出。</li><li>COUNT 是单来源上限。</li><li>分别验收短批次、空回执与公平性。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>把优先队列和普通队列一起交给 Redis <code>LMPOP</code>，并设置 <code>COUNT 4</code>，优先队列只有两条时，调用就只返回两条。它按给出的键顺序选择第一个非空列表，只从那个列表弹出数据。剩下两个名额不会交给第二个列表。编辑核对用两个列表把这个差异固定下来，适合检查消费者是否把短批次误判成整体没有待办。</p>
+<h2 id="先看哪个列表真的改变了"><a href="#先看哪个列表真的改变了" class="headerlink" title="先看哪个列表真的改变了"></a>先看哪个列表真的改变了</h2><p>例子把两类任务视为普通字符串，并在隔离的 Redis <code>7.4.12</code> 容器内核对。两条列表的名字用了简短的示例键，可在空的测试实例原样输入。以下右栏是编辑核对回显，用 CLI 的 JSON 表示观察嵌套回复。</p>
+<pre><code class="text">RPUSH priority p1 p2                          -&gt; 2
+RPUSH regular r1 r2 r3                        -&gt; 3
+LMPOP 2 priority regular LEFT COUNT 4        -&gt; [&quot;priority&quot;,[&quot;p1&quot;,&quot;p2&quot;]]
+LLEN regular                                 -&gt; 3
+EXISTS priority                              -&gt; 0
+LMPOP 2 priority regular RIGHT COUNT 4       -&gt; [&quot;regular&quot;,[&quot;r3&quot;,&quot;r2&quot;,&quot;r1&quot;]]
+LMPOP 2 priority regular LEFT COUNT 4        -&gt; null
+</code></pre>
+<p>第一次调用后普通列表仍有三条，优先键因最后一个元素被弹出而消失。第二次调用再次从参数顺序开始检查键，此时优先键没有数据，于是返回普通列表。使用 <code>RIGHT</code> 是从选定列表的尾部弹出，所以普通列表输出为 <code>r3, r2, r1</code>。方向参数决定怎样访问已选中的列表，键参数顺序仍决定优先筛选哪一个列表。一次选中的列表有多少条，命令就最多返回多少条，还受 <code>COUNT</code> 限制；未给出 <code>COUNT</code> 时用一。成功结果中第一个部分是实际来源键，第二个部分是弹出的成员数组。找不到可弹出的列表时，是空回执。在协议和客户端映射上查看随库文档确认空回执的类型，不要把上面的 CLI JSON 形式当作所有客户端的表示。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/lmpop/">Redis LMPOP 命令</a></p>
+<p>这里的短批次是正常的成功回复。若应用需要将处理结果归属到入队渠道，可保留回复里的来源，而不是按第一项键名推断。优先列表已经被其他消费者取空时，本次调用可能来自普通列表。同样，监控页面不应因为没拿满四条就显示“两类任务均已处理完”。一条调用只能说明当时从哪条列表取走几项；后面的列表可能仍有任务，或者生产者在回复到达前已有新写入。把短批、源键、取到的数量和 nil 分开记录，仪表板就不会用一项统计替代这种运行状态。</p>
+<h2 id="键参数体现优先规则，也可能形成长期饥饿"><a href="#键参数体现优先规则，也可能形成长期饥饿" class="headerlink" title="键参数体现优先规则，也可能形成长期饥饿"></a>键参数体现优先规则，也可能形成长期饥饿</h2><p>顺序固定在前的列表持续非空时，正常列表可能迟迟拿不到处理机会。若业务明确要求高优先级任务永远先处理，这类等待是所选策略可以产生的结果，仍应监控普通队列的最长等待时间。如果要求两个队列都有吞吐机会，可在消费层明确定义何时轮到普通队列，例如每完成若干高优先级批次进行一次普通读取。另一个办法是用有界的时间片，根据待办相对时限选择来源。两种办法都需要把调度状态和消费进度连起来，单条命令没有跨多次调用持续维护公平性。</p>
+<p>若多个消费者各自轮转，单个进程满足本地轮转并不能说明全局调度符合合同。所有进程可能同时从高优先级切到普通队列，也可能因为独立重启而改变效果。需要保证整体的最大等待时间时，应按任务进入队列的时间做验证，观察持续高流量中普通任务的完成时延。仅比较两个列表的长度抓不到原有的等待；一个一直很短的队列同样可能存着一条迟迟轮不到的旧任务。</p>
+<h2 id="想凑满四项，循环再取有什么代价？"><a href="#想凑满四项，循环再取有什么代价？" class="headerlink" title="想凑满四项，循环再取有什么代价？"></a>想凑满四项，循环再取有什么代价？</h2><p>短批后可继续读取以凑出一批，但每一次读取都是各自执行的。两次调用之间，生产者可能补进前一条列表，另一个消费者也可能取走原本打算接续的工作。如果继续使用相同键顺序，下一次读取可以再次选中优先队列。若要改从普通队列补足，需要明确把它作为后续读取的来源，并记录每段回执。设置每轮的剩余额度和最多调用次数，避免把一条收集请求变成直到有够多任务才结束的无限循环。</p>
+<p>这还关系到任务的交接要求。弹出动作在回执之前可能已完成，只有出队的列表无法让程序知道哪些任务仍在处理中。需要在失败后恢复任务时，可以先评估<a href="/zh-CN/2026/11/12/redis-lmove-processing-recovery/">Redis LMOVE 的处理中队列与恢复流程</a>，并依据任务的处理合同选择有状态的交接方式。如果使用集群，应单独按部署约束核对多键操作；上面的命令在单个实例内执行，不能推断不同分片上的键也可作为同一份输入。</p>
+<p>最后为消费者加一个可自动校验的序列。让优先列表只有两条、普通列表有三条，断言第一批来源与成员都精确匹配，并读回普通列表仍有三条。两条都清空后再断言 nil。再准备持续写入高优先级任务的模拟，检查普通列表达到允许等待阈值时路由是否改变。这样既验证了单条命令的行为，也验证了实际消费协议要求的跨次策略。</p>
+<p>面向批处理接口时，还应说明为什么调用提前结束。一种情况是已经达到允许的取量，一种是没有待办，另一种是累计用完了时间或尝试预算。短批次可附来源列表与结束原因，供调用方决定稍后再取或先处理到手的部分。若每批的来源都需要审计，保留各次响应和任务的稳定标识，避免把来自不同队列的结果合成一串无从追溯的任务名。测试既要模拟某次调用以后暂时没有任务，也要模拟准备取下一批时队列刚好发生变化。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/lmpop/" rel="noopener">Redis LMPOP command, available since Redis OSS 7.0.0</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F11%2Fredis-lmpop-first-key-count-boundary%2F&text=Redis%20LMPOP%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%B2%A1%E6%9C%89%E4%BB%8E%E7%AC%AC%E4%BA%8C%E4%B8%AA%E5%88%97%E8%A1%A8%E8%A1%A5%E8%B6%B3%20COUNT%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F11%2Fredis-lmpop-first-key-count-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20LMPOP%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%B2%A1%E6%9C%89%E4%BB%8E%E7%AC%AC%E4%BA%8C%E4%B8%AA%E5%88%97%E8%A1%A8%E8%A1%A5%E8%B6%B3%20COUNT%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F11%2Fredis-lmpop-first-key-count-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/11/sqlite-json-each-null-missing-cardinality/">
+              <span>上一篇</span>
+              <strong>SQLite json_each 为什么给 JSON null 一行？</strong>
+              <small>2026-12-11</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/11/python-gettext-pgettext-context-fallback/">
+              <span>下一篇</span>
+              <strong>为什么 gettext 有译文，pgettext 仍显示原文？</strong>
+              <small>2026-12-11</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先看哪个列表真的改变了">先看哪个列表真的改变了</a>
+          
+            <a class="toc-link toc-link--h2" href="#键参数体现优先规则，也可能形成长期饥饿">键参数体现优先规则，也可能形成长期饥饿</a>
+          
+            <a class="toc-link toc-link--h2" href="#想凑满四项，循环再取有什么代价？">想凑满四项，循环再取有什么代价？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>229</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>89</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/10/redis-linsert-pivot-return-contract/">Redis LINSERT 返回 0 和 -1，列表该怎样恢复？</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？</a></h3>
+          <p>2026-12-09</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/08/redis-pfcount-union-overlap-estimate/">Redis PFCOUNT 两天都是三人，为什么合计只有四人？</a></h3>
+          <p>2026-12-08</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
