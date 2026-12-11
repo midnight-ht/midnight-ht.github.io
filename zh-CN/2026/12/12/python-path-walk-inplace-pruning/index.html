@@ -1,0 +1,411 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>为什么 Path.walk 过滤后仍会进入被排除的目录？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照 Path.walk 的局部重绑、自顶向下原地修改和自底向上遍历，用访问记录区分过滤结果与真正剪枝。">
+  
+  
+    <meta name="keywords" content="Path.walk,dirnames,filesystem traversal">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/12/python-path-walk-inplace-pruning/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="为什么 Path.walk 过滤后仍会进入被排除的目录？ | Midnight blog">
+    <meta property="og:description" content="对照 Path.walk 的局部重绑、自顶向下原地修改和自底向上遍历，用访问记录区分过滤结果与真正剪枝。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/","name":"为什么 Path.walk 过滤后仍会进入被排除的目录？ | Midnight blog","description":"对照 Path.walk 的局部重绑、自顶向下原地修改和自底向上遍历，用访问记录区分过滤结果与真正剪枝。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/","headline":"为什么 Path.walk 过滤后仍会进入被排除的目录？","description":"对照 Path.walk 的局部重绑、自顶向下原地修改和自底向上遍历，用访问记录区分过滤结果与真正剪枝。","inLanguage":"zh-CN","datePublished":"2026-12-11T19:14:51.000Z","dateModified":"2026-12-11T19:14:51.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.walk"],"keywords":"Python"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"为什么 Path.walk 过滤后仍会进入被排除的目录？","item":"https://www.zyweb.vip/zh-CN/2026/12/12/python-path-walk-inplace-pruning/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/12/python-path-walk-inplace-pruning/" selected>zh-CN</option><option value="/en/2026/12/12/python-path-walk-inplace-pruning/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/12/python-path-walk-inplace-pruning/" selected>zh-CN</option><option value="/en/2026/12/12/python-path-walk-inplace-pruning/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-11T19:14:51.000Z">2026-12-12</time>
+    </div>
+
+    <h1>为什么 Path.walk 过滤后仍会进入被排除的目录？</h1>
+
+    
+      <p class="post-hero__summary">对照 Path.walk 的局部重绑、自顶向下原地修改和自底向上遍历，用访问记录区分过滤结果与真正剪枝。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-11T19:14:51.000Z">2026-12-12</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/12/python-path-walk-inplace-pruning/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/12/python-path-walk-inplace-pruning/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>自顶向下时就地修改目录列表。</li><li>用访问记录验证确实跳过子树。</li><li>遇到不可读目录要区分跳过和扫描失败。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Python 的 <code>Path.walk()</code> 在自顶向下模式中允许调用者原地修改产出的子目录列表，从而限制接下来进入哪些目录。把列表变量重绑到一个新列表，或者只过滤最后展示的路径，都不会缩小遍历范围。这三种写法可能给出同一张清单，却访问了不同的树。<a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.walk">Python Path.walk</a></p>
+<h2 id="决定要约束输出还是实际访问"><a href="#决定要约束输出还是实际访问" class="headerlink" title="决定要约束输出还是实际访问"></a>决定要约束输出还是实际访问</h2><p>设想构建验收程序给交付物生成文件清单。源码目录之外还有工具缓存。需求是让展示结果只含交付物，还是要求验收器完全不进入缓存？只希望隐藏缓存时，可以扫完再按规则过滤。若缓存里有频繁变化的文件，而且验收只承诺检查交付目录，就应让遍历器提前跳过它。只检查最终表格时，这两个实现可以同时交出同一组路径。区别必须通过访问记录验证，比如在每次收到目录时记下它，然后确认排除根及其后代都没出现。</p>
+<p>遍历器会先产出当前目录、子目录名和文件名。在默认自顶向下模式里，消费方得到这个三元组时，下一层还没被访问。将原列表里的某些名称移走，遍历器之后看到的是修改后的列表。给局部变量另外赋值，只创建了新的引用，遍历器仍然持有原列表。若请求自底向上，当前目录出现时底下已经访问完，改列表也无助于缩小范围。这种模式适用于确实需要在处理父级前先知道子级结果的工作，对扫描前剪枝的要求则应选顶部优先。</p>
+<h2 id="同一棵小树、三种筛选方法"><a href="#同一棵小树、三种筛选方法" class="headerlink" title="同一棵小树、三种筛选方法"></a>同一棵小树、三种筛选方法</h2><p>夹具只使用本地临时目录。目录 <code>cache</code> 下有一个子目录，旁边还有应保留的 <code>input</code>。尝试局部重绑、自顶向下原地修改、自底向上原地修改。为了稳定展示，输出将已访问集合排序。测试的判据是是否真正访问了缓存后代，从而不依赖文件系统返回子目录的原始顺序。</p>
+<pre><code class="python">from pathlib import Path
+from tempfile import TemporaryDirectory
+
+def visit(root, mode):
+    seen = []
+    for directory, names, _ in root.walk(top_down=mode != &quot;bottom-up&quot;):
+        seen.append(directory.relative_to(root).as_posix())
+        listed = [name for name in names if name != &quot;cache&quot;]
+        if mode == &quot;rebind&quot;:
+            names = listed
+        else:
+            names[:] = listed
+    return sorted(seen)
+
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / &quot;cache&quot; / &quot;nested&quot;).mkdir(parents=True)
+    (root / &quot;input&quot;).mkdir()
+    for mode in (&quot;rebind&quot;, &quot;in-place&quot;, &quot;bottom-up&quot;):
+        out = visit(root, mode)
+        print(mode, out)
+        assert (&quot;cache/nested&quot; in out) == (mode != &quot;in-place&quot;)
+</code></pre>
+<p>在本地 CPython <code>3.14.5</code>，重绑与自底向上两组都列出缓存和它的后代。只有自顶向下的原地组记录为根和输入目录。这个结果针对稳定的小树。若程序借遍历做目录清理，这个只读夹具没有验证删除动作。也不要从列表排序后的显示结果推断遍历顺序。如果需要控制访问顺序，例如让一组依赖先进入清单，应在自顶向下阶段原地排序，并增加一组保留未排序访问记录的测试，核对处理动作确实采用了约定顺序。</p>
+<h2 id="让错误和空结果留下不同证据"><a href="#让错误和空结果留下不同证据" class="headerlink" title="让错误和空结果留下不同证据"></a>让错误和空结果留下不同证据</h2><p>文档说明默认遍历会忽略扫描目录时报出的某些系统错误。对临时诊断工具，记录错误后继续可能是合理的。对要求完整性的交付清单，跳过失败目录却仍输出通过，可能让漏读被解释成空目录。可以使用 <code>on_error</code> 保存系统异常及路径，并决定这次验收是否失败。测试应区分按规则剪枝、没有内容、目录存在但无法扫描。前两种行为属于正常输入合同。最后一种需要留下错误记录，不能只根据输出长度判定结果。</p>
+<p>目录名和文件名属于不同列表。想跳过一个缓存目录时操作的是子目录名，想忽略某类临时文件时可在消费文件名的环节处理。两个规则可以同时生效，但验证也需要分开。本例可以另放一份同名普通文件在其他支路，让它是否被清单排除取决于文件规则，并且要保证放置该文件的支路确实被访问。对整棵树的真实交付验收，还要结合输入是否可能在扫描期间被改变；如果文件不断生成或目录在变更，清单难以解释。可以在输入停止写入后再做扫描，或对稳定快照生成清单，再用内容比对确定需要的证据。<a href="/zh-CN/2026/12/09/python-filecmp-shallow-cache-signature/">文件比较的签名与缓存</a></p>
+<h3 id="为什么保留符号链接相关的输入约定"><a href="#为什么保留符号链接相关的输入约定" class="headerlink" title="为什么保留符号链接相关的输入约定"></a>为什么保留符号链接相关的输入约定</h3><p><code>Path.walk()</code> 从 Python <code>3.12</code> 起提供，默认不跟随符号链接。文档也说明，在这种模式下，指向目录的符号链接可归到文件名列表。只处理子目录名单，并不等于已经有了符号链接的清单规则。如果制品允许符号链接，验收应该先确定需记录链接本身，还是要把目标内容也算进去，并分别测试。若开启跟随链接，还得面对重复路径和循环。小树实验没有创建任何链接，也没有验证权限或竞争条件。它能回答在哪一步剪枝，不能替代正式交付的目录类型和错误合同。</p>
+<p>设计排除规则时，另要明确匹配的位置。比如规则只排除根目录下的工具缓存，组件内部可能也有叫缓存的合法输入目录。单按名字移走每层同名目录，测试树若只在根下有一个缓存，误删不会暴露。扩充用例时，把相同名称分别放在根和组件目录里，期望前者没有访问记录，后者仍然出现。若规则反过来适用于任意层，写明这项合同并保留两处都被剪掉的断言。对于覆盖目录的验收，可以单独输出被排除的根及排除理由，让报告接收者知道缺少的条目是有意过滤。同时让实际访问记录独立保存，避免排除说明代替了真实执行证据。在切换新规则以前，可以先对同一份稳定输入比较两种清单，再检查访问记录里确实少了预期的子树。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.walk" rel="noopener">pathlib — Object-oriented filesystem paths — Python 3.14.11 documentation · Path.walk(top_down=True, on_error=None, follow_symlinks=False)</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fpython-path-walk-inplace-pruning%2F&text=%E4%B8%BA%E4%BB%80%E4%B9%88%20Path.walk%20%E8%BF%87%E6%BB%A4%E5%90%8E%E4%BB%8D%E4%BC%9A%E8%BF%9B%E5%85%A5%E8%A2%AB%E6%8E%92%E9%99%A4%E7%9A%84%E7%9B%AE%E5%BD%95%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fpython-path-walk-inplace-pruning%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E4%B8%BA%E4%BB%80%E4%B9%88%20Path.walk%20%E8%BF%87%E6%BB%A4%E5%90%8E%E4%BB%8D%E4%BC%9A%E8%BF%9B%E5%85%A5%E8%A2%AB%E6%8E%92%E9%99%A4%E7%9A%84%E7%9B%AE%E5%BD%95%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fpython-path-walk-inplace-pruning%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/12/python-resource-as-file-extraction-lifetime/">
+              <span>上一篇</span>
+              <strong>为什么 Python as_file 返回的路径离开 with 就可能失效？</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/12/python-difflib-unified-diff-line-termination/">
+              <span>下一篇</span>
+              <strong>为什么 Python unified_diff 输出会把多行粘在一起？</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#决定要约束输出还是实际访问">决定要约束输出还是实际访问</a>
+          
+            <a class="toc-link toc-link--h2" href="#同一棵小树、三种筛选方法">同一棵小树、三种筛选方法</a>
+          
+            <a class="toc-link toc-link--h2" href="#让错误和空结果留下不同证据">让错误和空结果留下不同证据</a>
+          
+            <a class="toc-link toc-link--h3" href="#为什么保留符号链接相关的输入约定">为什么保留符号链接相关的输入约定</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>230</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>96</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/python-chainmap-delete-shadowing-view/">为什么 ChainMap 删除覆盖后会读到旧值？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/python-difflib-unified-diff-line-termination/">为什么 Python unified_diff 输出会把多行粘在一起？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/python-resource-as-file-extraction-lifetime/">为什么 Python as_file 返回的路径离开 with 就可能失效？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
