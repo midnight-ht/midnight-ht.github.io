@@ -1,0 +1,398 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL NTILE 为什么会把两个九十分分到不同桶？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="区分按行数均衡的 NTILE、同分共享的累积分布与明确的等级阈值，避免把批次编号用成业务评级。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,NTILE,cume_dist,window functions">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL NTILE 为什么会把两个九十分分到不同桶？ | Midnight blog">
+    <meta property="og:description" content="区分按行数均衡的 NTILE、同分共享的累积分布与明确的等级阈值，避免把批次编号用成业务评级。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/","name":"PostgreSQL NTILE 为什么会把两个九十分分到不同桶？ | Midnight blog","description":"区分按行数均衡的 NTILE、同分共享的累积分布与明确的等级阈值，避免把批次编号用成业务评级。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/","headline":"PostgreSQL NTILE 为什么会把两个九十分分到不同桶？","description":"区分按行数均衡的 NTILE、同分共享的累积分布与明确的等级阈值，避免把批次编号用成业务评级。","inLanguage":"zh-CN","datePublished":"2026-12-11T19:13:14.000Z","dateModified":"2026-12-11T19:13:14.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-window.html#FUNCTIONS-WINDOW-TABLE"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL NTILE 为什么会把两个九十分分到不同桶？","item":"https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/" selected>zh-CN</option><option value="/en/2026/12/12/postgres-ntile-peer-bucket-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/" selected>zh-CN</option><option value="/en/2026/12/12/postgres-ntile-peer-bucket-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-11T19:13:14.000Z">2026-12-12</time>
+    </div>
+
+    <h1>PostgreSQL NTILE 为什么会把两个九十分分到不同桶？</h1>
+
+    
+      <p class="post-hero__summary">区分按行数均衡的 NTILE、同分共享的累积分布与明确的等级阈值，避免把批次编号用成业务评级。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-11T19:13:14.000Z">2026-12-12</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/12/postgres-ntile-peer-bucket-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>NTILE 尽量平均分配行数。</li><li>分数相同仍可跨桶。</li><li>按目标分别验证工作批次与评级。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>PostgreSQL 的 <code>NTILE(4)</code> 尽量让四个桶的行数相等，分界处有两条同分记录时，完全可能一人进一个桶。如果桶号代表工作批次，这通常符合需要；如果桶号决定业务等级，而同分必须同级，就应采用明确的分值阈值或同分共享的位置规则。只增加一个稳定的次序键，会让分桶可重跑，但无法保证同分同级。</p>
+<h2 id="八条成绩均分，边界刚好切在九十分"><a href="#八条成绩均分，边界刚好切在九十分" class="headerlink" title="八条成绩均分，边界刚好切在九十分"></a>八条成绩均分，边界刚好切在九十分</h2><p>编辑在隔离的 PostgreSQL <code>18.7</code> 实例执行下面这条查询。假定每行代表一个人，分数越高排序越靠前。给分桶附加唯一的数字 ID，让同分时具体哪一条靠前可以从输入重建；累积分布只使用分数作为次序。</p>
+<pre><code class="sql">WITH scores(id, score) AS (
+  VALUES (1,95),(2,90),(3,90),(4,80),
+         (5,75),(6,75),(7,60),(8,50)
+)
+SELECT id, score,
+       ntile(4) OVER (ORDER BY score DESC, id) AS bucket,
+       cume_dist() OVER (ORDER BY score DESC) AS distribution
+FROM scores
+ORDER BY id;
+</code></pre>
+<p>两条九十分分别进入桶 1 和桶 2，其累积分布值则都为 <code>0.375</code>。八条记录的桶号依次为一、一、二、二、三、三、四、四。对照两条七十五分记录，它们恰好都在桶三，因为两条记录的排序位置都落在桶三这段。这说明同分能否留在同一桶，与它所处的位置段有关。增删一条独立记录，就可能把原本留在同一段的同分组推到边界上。</p>
+<p><code>NTILE</code> 的度量对象是分区中的行。结果随窗口内排序变化，哪一条在第一个桶后面由排序键决定。<code>CUME_DIST</code> 按当前行之前或和它同一排序组的行数除以总行数。对九十分而言，一条九十五分在前，两条九十分互相同列，分子是三、分母是八。不要把 ID 放进这个窗口的排序，否则两个九十分的组合排序键已经不同，函数也就不再把它们当作同一排名组。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-window.html#FUNCTIONS-WINDOW-TABLE">PostgreSQL 18 窗口函数</a></p>
+<h2 id="先决定桶编号是在分工作还是在划等级"><a href="#先决定桶编号是在分工作还是在划等级" class="headerlink" title="先决定桶编号是在分工作还是在划等级"></a>先决定桶编号是在分工作还是在划等级</h2><p>如果目标是让审阅人员分到接近一样多的记录，同分被切开通常可以接受。附加能唯一标识记录、每次重跑一致的键，可以明确哪份工作落给谁。但同时要保存分桶运行所用的输入快照或结果明细。下周同一人仍然有九十分，新增记录也可能改变他在全体中的相对位置，测试重跑可复现所依赖的是相同的输入集合，而非相同的个人分数。</p>
+<p>如果目标是让相同分数都得到相同评级，先问评级靠绝对分值还是相对位置。绝对阈值可在规则中逐项写清，比如九十分及以上进入同一类别，适合不同批次需共享标准的场景。用相对位置定义的等级反映的是本组人群的分布，必须同时给出排序方向和怎样处置跨界的同分组。示例里，把累积分布不超过四分之一的样本归为最高组，九十分组的值是八分之三，会整个留在外面；如果业务要求边界遇同分全部纳入，可能让最高组比四分之一大。<a href="/zh-CN/2026/12/08/postgres-fetch-with-ties-boundary-order/">按 PostgreSQL FETCH WITH TIES 保留边界同分</a>给出了保留末位同分的另一种取舍。</p>
+<p>因此不能同时向调用方保证桶大小完全一样、同分都同级，而且每个桶非空。假设某个批次的参与者分数完全相同，同分必须同级的接口只能给这一批一个等级。若还要分给四名审阅人员，可以另算处理批次，把二者写成两列。显示结果时解释哪个标签决定任务归属，哪个标签决定用户权益。报表若把两个标签混在一个下拉筛选里，读者也很难从结果猜中是依照容量还是分值处理的。</p>
+<h2 id="人数比桶数少，或部分分数缺失怎么办？"><a href="#人数比桶数少，或部分分数缺失怎么办？" class="headerlink" title="人数比桶数少，或部分分数缺失怎么办？"></a>人数比桶数少，或部分分数缺失怎么办？</h2><p>同一实例另外验证了前三行进四桶的情况：实际输出只有一、二、三，没有标签为四的记录。需要展示四个槽位的报表可从自己的桶维表左连接聚合结果，显示四号桶为空；需要生成四份工作清单的系统则应明确空桶是否仍创建文件。输入数据不满时，窗口函数的返回值只有当前存在的行可以承载。与报表设计商量如何表达空桶，避免把无记录显示成生成失败。</p>
+<p>缺失分数也应先定义资格。若空值指尚未评审，应从分桶输入中排除并独立报告，否则它仍可能占用桶位置。若规则允许将未评分者放到一端，显式写出空值顺序，并留出说明，因为它也会影响其它人的相对位置。最后用三类输入验收：同分横跨桶线、全部同分以及某组人数少于桶数。平衡任务时断言每个桶的行数和稳定归属；同分评级时断言同一分值所有记录的等级一致，并如实报告实际等级人数。这两套断言分别验证合同，在短小样例里就能证明是哪种判断决定了输出。</p>
+<p>这个区别还会在数据合并时暴露。若两家门店分别做审阅和评级，查询可以按门店分区；这时两个店同样的九十分可能面对不同的分布和容量。用一个分区中算出来的相对标签回答跨门店是否同级，没有共同的比较依据。若组织要跨店公示统一等级，可以先以共同准则计算等级，再在各店内部独立分配工作；若关于相对位置的指标本来只在各店内部有效，应把所在分区放入结果，让读者知道分母是谁。</p>
+<p>历史数据用排名结果触发通知时，补录也可能带来后续动作。一次迟到的评分会把前次已通知的人推过计算边界。是否更正通知取决于业务定义的是某个截点的快照，还是随数据修订更新的实时相对位置。验收时可以固定一个通知批次，补一条会跨越边界的记录，再分别读取原批次和新计算，确认通知系统引用的版本和分配规则相同。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-window.html#FUNCTIONS-WINDOW-TABLE" rel="noopener">PostgreSQL 18 Window Functions, General-Purpose Window Functions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fpostgres-ntile-peer-bucket-boundary%2F&text=PostgreSQL%20NTILE%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E6%8A%8A%E4%B8%A4%E4%B8%AA%E4%B9%9D%E5%8D%81%E5%88%86%E5%88%86%E5%88%B0%E4%B8%8D%E5%90%8C%E6%A1%B6%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fpostgres-ntile-peer-bucket-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20NTILE%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E6%8A%8A%E4%B8%A4%E4%B8%AA%E4%B9%9D%E5%8D%81%E5%88%86%E5%88%86%E5%88%B0%E4%B8%8D%E5%90%8C%E6%A1%B6%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fpostgres-ntile-peer-bucket-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/12/sqlite-update-of-trigger-misspelled-column/">
+              <span>上一篇</span>
+              <strong>SQLite UPDATE OF 写错列名，为什么迁移仍能成功？</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/12/html-input-minlength-programmatic-edit-boundary/">
+              <span>下一篇</span>
+              <strong>脚本填入短值，minlength 为什么没报错？</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#八条成绩均分，边界刚好切在九十分">八条成绩均分，边界刚好切在九十分</a>
+          
+            <a class="toc-link toc-link--h2" href="#先决定桶编号是在分工作还是在划等级">先决定桶编号是在分工作还是在划等级</a>
+          
+            <a class="toc-link toc-link--h2" href="#人数比桶数少，或部分分数缺失怎么办？">人数比桶数少，或部分分数缺失怎么办？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>230</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>91</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/postgres-array-position-lower-bound-null-match/">array_position 返回负数时，怎样读 PostgreSQL 数组下标？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">PostgreSQL JSONPath 递归查询为何把两个读数变成四行？</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">PostgreSQL pg_stat_statements 为什么把两种参数记成一条？</a></h3>
+          <p>2026-12-09</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

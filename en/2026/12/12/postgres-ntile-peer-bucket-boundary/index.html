@@ -1,0 +1,398 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Why PostgreSQL NTILE Puts Equal Scores in Different Buckets | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Distinguish balanced workload buckets from score tiers, and test what happens when a tie crosses a boundary.">
+  
+  
+    <meta name="keywords" content="PostgreSQL,NTILE,cume_dist,window functions">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Why PostgreSQL NTILE Puts Equal Scores in Different Buckets | Midnight blog">
+    <meta property="og:description" content="Distinguish balanced workload buckets from score tiers, and test what happens when a tie crosses a boundary.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/#webpage","url":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/","name":"Why PostgreSQL NTILE Puts Equal Scores in Different Buckets | Midnight blog","description":"Distinguish balanced workload buckets from score tiers, and test what happens when a tie crosses a boundary.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/","headline":"Why PostgreSQL NTILE Puts Equal Scores in Different Buckets","description":"Distinguish balanced workload buckets from score tiers, and test what happens when a tie crosses a boundary.","inLanguage":"en","datePublished":"2026-12-11T19:13:14.000Z","dateModified":"2026-12-11T19:13:14.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://www.postgresql.org/docs/18/functions-window.html#FUNCTIONS-WINDOW-TABLE"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"Why PostgreSQL NTILE Puts Equal Scores in Different Buckets","item":"https://www.zyweb.vip/en/2026/12/12/postgres-ntile-peer-bucket-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">zh-CN</option><option value="/en/2026/12/12/postgres-ntile-peer-bucket-boundary/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">zh-CN</option><option value="/en/2026/12/12/postgres-ntile-peer-bucket-boundary/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-11T19:13:14.000Z">2026-12-12</time>
+    </div>
+
+    <h1>Why PostgreSQL NTILE Puts Equal Scores in Different Buckets</h1>
+
+    
+      <p class="post-hero__summary">Distinguish balanced workload buckets from score tiers, and test what happens when a tie crosses a boundary.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-11T19:13:14.000Z">2026-12-12</time> · Estimated read 10 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/12/postgres-ntile-peer-bucket-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>NTILE balances row counts.</li><li>Equal scores can cross NTILE boundaries.</li><li>Use distinct acceptance criteria for workloads and grades.</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>PostgreSQL’s <code>NTILE(4)</code> divides rows as evenly as it can. Two equal scores can end up in different buckets if the split falls between them. That can work for assigning review batches. If equal scores must receive the same grade, use a score threshold or a distribution rule that gives peers the same position. A stable secondary sort makes the split repeatable without keeping tied scores together.</p>
+<h2 id="Eight-scores-and-a-boundary-at-90"><a href="#Eight-scores-and-a-boundary-at-90" class="headerlink" title="Eight scores and a boundary at 90"></a>Eight scores and a boundary at 90</h2><p>The editorial check executed the following on an isolated PostgreSQL <code>18.7</code> instance. Each row represents one person. Higher scores sort first. The unique ID resolves ties for the bucket assignment. The cumulative distribution orders by score alone.</p>
+<pre><code class="sql">WITH scores(id, score) AS (
+  VALUES (1,95),(2,90),(3,90),(4,80),
+         (5,75),(6,75),(7,60),(8,50)
+)
+SELECT id, score,
+       ntile(4) OVER (ORDER BY score DESC, id) AS bucket,
+       cume_dist() OVER (ORDER BY score DESC) AS distribution
+FROM scores
+ORDER BY id;
+</code></pre>
+<p>The two scores of 90 landed in buckets 1 and 2, but both had a cumulative distribution of <code>0.375</code>. The bucket sequence was 1, 1, 2, 2, 3, 3, 4, 4. Both scores of 75 happened to fit in bucket 3. Keeping tied values together in one part of a report does not establish a tie rule. Adding or deleting another row can move a tied group across a bucket boundary.</p>
+<p><code>NTILE</code> divides rows. Its window order governs which row goes before the split. <code>CUME_DIST</code> divides the number of preceding and peer rows by the partition size. For a score of 90, one score of 95 precedes it and both scores of 90 contribute as peers, giving three out of eight. Adding ID to that window order would make the two ordering keys different. They would no longer share a peer result. <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-window.html#FUNCTIONS-WINDOW-TABLE">PostgreSQL 18 window functions</a></p>
+<h2 id="Decide-what-the-bucket-number-does"><a href="#Decide-what-the-bucket-number-does" class="headerlink" title="Decide what the bucket number does"></a>Decide what the bucket number does</h2><p>If staff need workloads of nearly equal size, splitting equal scores is usually acceptable. Add a stable unique key so reassignment can be explained on the same input. Keep the input snapshot or the assignment produced for that run. A person may have the same score next week yet fall in a different part of a larger batch. Repeatability assumes the input set and the ordering have stayed the same.</p>
+<p>If equal scores must get equal grades, decide whether the grade uses an absolute score or a relative position. A fixed threshold can place everyone at or above 90 in the same tier and apply the rule consistently across batches. A relative rule needs a sort direction and a policy for peers crossing the boundary. If the top tier requires a cumulative distribution of at most one quarter, the 90 group falls outside it because its result is three eighths. Including all boundary ties can put more than one quarter of rows in that tier. The <a href="/en/2026/12/08/postgres-fetch-with-ties-boundary-order/">PostgreSQL FETCH WITH TIES article</a> shows that choice for limited result sets.</p>
+<p>Equal bucket sizes, equal grades for equal scores, and nonempty buckets cannot all be guaranteed for arbitrary inputs. If everyone has the same score, a same-score policy has one grade for that batch. For four reviewers, compute a separate work assignment. Publish the two fields distinctly so a consumer can tell which label controls workload and which affects the person’s grade.</p>
+<h2 id="What-if-there-are-fewer-rows-than-buckets"><a href="#What-if-there-are-fewer-rows-than-buckets" class="headerlink" title="What if there are fewer rows than buckets?"></a>What if there are fewer rows than buckets?</h2><p>Using the first three records from the fixture in a four-bucket query produced labels 1, 2, and 3. There was no row with label 4. If a dashboard must display four slots, join the aggregated result to a table that already names the slots. Decide whether an empty reviewer assignment warrants an empty artifact or no artifact. Neither can be inferred from a nonexistent result row.</p>
+<p>Decide how missing scores affect eligibility as well. Exclude unreviewed people before bucketing if they should not consume a slot, and report their count separately. If the agreement intentionally sorts missing scores to one end, make NULL ordering explicit because those rows affect the relative positions of the others. Test a tie across the boundary, a fully tied group, and a partition smaller than the bucket count. For workloads, assert per-bucket counts and reproducible assignment. For grades, assert that equal scores share labels and show the actual number of people in each tier.</p>
+<p>The distinction also matters across partitions. Two stores may each divide local work and compute local distributions. The same score can then sit at different relative positions. If grades apply across stores, calculate them under a shared rule and allocate work separately within stores. If a relative statistic is local, include the partition in its result so the reader knows the denominator.</p>
+<p>Late data can affect downstream actions. A belated score may move someone who already received a notification across the boundary. Decide whether the notice reflects a named snapshot or a ranking that changes as data is corrected. In a release test, retain an issued batch, add a row that moves the boundary, and read the old and new outputs separately. Verify the notification still references the intended assignment version.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-window.html#FUNCTIONS-WINDOW-TABLE" rel="noopener">PostgreSQL 18 Window Functions, General-Purpose Window Functions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--postgresql" href="/en/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F12%2Fpostgres-ntile-peer-bucket-boundary%2F&text=Why%20PostgreSQL%20NTILE%20Puts%20Equal%20Scores%20in%20Different%20Buckets" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F12%2Fpostgres-ntile-peer-bucket-boundary%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Why%20PostgreSQL%20NTILE%20Puts%20Equal%20Scores%20in%20Different%20Buckets&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F12%2Fpostgres-ntile-peer-bucket-boundary%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/12/sqlite-update-of-trigger-misspelled-column/">
+              <span>Previous Post</span>
+              <strong>Why SQLite Accepts a Misspelled UPDATE OF Trigger Column</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/12/html-input-minlength-programmatic-edit-boundary/">
+              <span>Next Post</span>
+              <strong>Why does a scripted short value pass minlength checks?</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#Eight-scores-and-a-boundary-at-90">Eight scores and a boundary at 90</a>
+          
+            <a class="toc-link toc-link--h2" href="#Decide-what-the-bucket-number-does">Decide what the bucket number does</a>
+          
+            <a class="toc-link toc-link--h2" href="#What-if-there-are-fewer-rows-than-buckets">What if there are fewer rows than buckets?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>230</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>122</b></a>
+          
+            <a class="series-row" href="/en/tags/Quality/"><span>Quality</span><b>93</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/11/postgres-array-position-lower-bound-null-match/">Why PostgreSQL array_position Can Return a Negative Index</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">Why PostgreSQL JSONPath Turns Two Readings Into Four Matches</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/09/postgres-pg-stat-statements-normalized-queries/">Why does PostgreSQL pg_stat_statements group two parameter values together?</a></h3>
+          <p>2026-12-09</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
