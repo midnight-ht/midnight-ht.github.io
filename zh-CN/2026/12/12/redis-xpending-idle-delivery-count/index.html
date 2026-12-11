@@ -1,0 +1,400 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis XPENDING 投递两次，等于业务任务失败两次吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 Redis Streams 实测历史重读、接管与确认，区分待确认项的空闲时间、投递计数和业务结果。">
+  
+  
+    <meta name="keywords" content="Redis,XPENDING,Redis Streams,consumer groups">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/12/redis-xpending-idle-delivery-count/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis XPENDING 投递两次，等于业务任务失败两次吗？ | Midnight blog">
+    <meta property="og:description" content="用 Redis Streams 实测历史重读、接管与确认，区分待确认项的空闲时间、投递计数和业务结果。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/","name":"Redis XPENDING 投递两次，等于业务任务失败两次吗？ | Midnight blog","description":"用 Redis Streams 实测历史重读、接管与确认，区分待确认项的空闲时间、投递计数和业务结果。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/","headline":"Redis XPENDING 投递两次，等于业务任务失败两次吗？","description":"用 Redis Streams 实测历史重读、接管与确认，区分待确认项的空闲时间、投递计数和业务结果。","inLanguage":"zh-CN","datePublished":"2026-12-11T19:16:42.000Z","dateModified":"2026-12-11T19:16:42.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/xpending/#extended-form-of-xpending","https://redis.io/docs/latest/commands/xclaim/#optional-arguments"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis XPENDING 投递两次，等于业务任务失败两次吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/" selected>zh-CN</option><option value="/en/2026/12/12/redis-xpending-idle-delivery-count/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/" selected>zh-CN</option><option value="/en/2026/12/12/redis-xpending-idle-delivery-count/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-11T19:16:42.000Z">2026-12-12</time>
+    </div>
+
+    <h1>Redis XPENDING 投递两次，等于业务任务失败两次吗？</h1>
+
+    
+      <p class="post-hero__summary">用 Redis Streams 实测历史重读、接管与确认，区分待确认项的空闲时间、投递计数和业务结果。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-11T19:16:42.000Z">2026-12-12</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/12/redis-xpending-idle-delivery-count/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>XPENDING 查的是消费组待确认的已投递消息。</li><li>历史重读与 JUSTID 对计数的影响不同。</li><li>用业务回执判断真正的处理尝试。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Redis Streams 的 <code>XPENDING</code> 记录的是消费组已经投递但还没确认的消息。详情里的空闲时间按最近一次投递计算，投递次数也由 Redis 的投递动作改变。重读自己尚未确认的历史消息就可以增加次数，即使应用没有运行一次处理逻辑。排查卡住的任务时，可以从这些列定位消息和当前消费者，再用业务处理日志核实尝试和失败。</p>
+<h2 id="表里只有一条消息，数字也会变"><a href="#表里只有一条消息，数字也会变" class="headerlink" title="表里只有一条消息，数字也会变"></a>表里只有一条消息，数字也会变</h2><p>编辑用隔离的 Redis <code>7.4.12</code> 单实例和本地 Unix socket 执行下面的命令。先创建一条可识别的消息，再让组从头开始读。第一次读取使用 <code>&gt;</code>，随后同一消费者用 <code>0</code> 读取自己的待确认历史。命令可在空的测试实例依次执行。如果想看到两次观察之间明显的时间差，可在第一次投递之后等约两百毫秒，时间不参与命令成功条件。</p>
+<pre><code class="text">XADD jobs 1-0 type archive
+XGROUP CREATE jobs g 0
+XREADGROUP GROUP g worker-a COUNT 1 STREAMS jobs &gt;
+XPENDING jobs g - + 10
+XREADGROUP GROUP g worker-a COUNT 1 STREAMS jobs 0
+XPENDING jobs g - + 10
+XCLAIM jobs g worker-b 0 1-0 JUSTID
+XPENDING jobs g - + 10
+XPENDING jobs g
+XACK jobs g 1-0
+XPENDING jobs g
+</code></pre>
+<p>三次详情抽样分别观察到 <code>[&quot;1-0&quot;,&quot;worker-a&quot;,206,1]</code>、<code>[&quot;1-0&quot;,&quot;worker-a&quot;,4,2]</code> 和 <code>[&quot;1-0&quot;,&quot;worker-b&quot;,3,2]</code>。前两个字段表示消息 ID 和当前消费者，后两个字段分别是空闲毫秒数和投递次数。重读历史让同一条消息的次数从一变成二，空闲时间重新计起。在第三次观察之前，<code>XCLAIM ... JUSTID</code> 已经让消息改属另一消费者，但没有累加投递次数。三条采样中的毫秒值只是该次进程间隔，不是项目应写死的阈值。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/xpending/#extended-form-of-xpending">Redis XPENDING 详情</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/xclaim/#optional-arguments">Redis XCLAIM 可选参数</a></p>
+<p>概要模式不需要读取每条的时间与次数。确认之前，样例概要中有一条 PEL 记录，最小和最大 ID 都是这条消息，扣在 worker-b 名下。确认之后，组概要的待确认项数降为零。这个零所说的是该组没有待确认的已投递项。它不能说明流里没有消息，也不能保证还未投递的任务都已处理。若监控要回答还有多少从未交付的工作，应单独观察消费组的读取进展，别用同一个数担当两个指标。</p>
+<h2 id="空闲时间适合筛查候选，任务年龄从别处取"><a href="#空闲时间适合筛查候选，任务年龄从别处取" class="headerlink" title="空闲时间适合筛查候选，任务年龄从别处取"></a>空闲时间适合筛查候选，任务年龄从别处取</h2><p>假定一份归档任务在早上进入流。它先被消费者收到一次，中午有人重新阅读，目前才过去几秒。详情里的空闲值会比较小，业务却仍然可能自早上起一直没收到完成结果。要量整个过程，可从任务提交或入队时的业务时间开始计算，等持久完成回执写入时结束。消息 ID 也应谨慎解释：示例选了 <code>1-0</code> 来稳定回归，数字不能代替真实提交时间。队列若另外存有尝试记录，应把消费者、消息 ID 和业务操作身份连起来，便于判断某次重新投递以前到底发生了什么。</p>
+<p>把空闲阈值应用到接管决策，也要看正常处理时长。处理器可能在一个大归档上运行很久，而 Redis 已经很久没有再次投递。这类消息会成为待核对项，却尚未证明原消费者停止工作。可先读业务进度或租约状态，再决定接管。领取流程本身可能由扫描命令驱动，可以结合<a href="/zh-CN/2026/12/01/redis-xautoclaim-empty-page-cursor/">Redis XAUTOCLAIM 返回空页时的游标处理</a>阅读；一页观察结果只是读取当时的状态，下一次操作仍要检查当前前提。</p>
+<p>命令支持限制返回条数和按所有者筛选。单个组的记录较多时，可使用显式 ID 范围、分段读取并保留所见的起止位置。如果想直接筛指定空闲下限，官方提醒使用 <code>IDLE</code> 时成本与扫描的记录数相关。限制返回条数也不等于把扫描范围固定为同一个数。排障界面可以先用概要找出异常消费者，再按需要追某个所有者或很小的 ID 区间。多次读取之间可能有人确认消息，导出的列表应标有观察时间，并对与概要数量不一致的情况有所说明。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/xpending/">Redis XPENDING 命令与复杂度</a></p>
+<h2 id="重试上限应该用哪个次数？"><a href="#重试上限应该用哪个次数？" class="headerlink" title="重试上限应该用哪个次数？"></a>重试上限应该用哪个次数？</h2><p>如果业务上限指某条归档实际失败三次，应用要维护自己的开始与完成回执，记录具体尝试身份和失败原因。仅投递或者诊断工具读历史时，不应直接计成三次失败里的某一次。若上限用来发现重新投递太频繁，则可以参考 Redis 的计数，但仍需记录领取选项会改变它的解释。上面第三次检查中持有者已经变更而计数没有增加，这尤其适合作为消费者切换的回归样例。</p>
+<p>对消费应用可另做两种失败注入。让工作进程先收到消息但没开始处理就退出，断言 Redis 待确认记录出现而业务尝试数还没变；让另一个进程完成业务写入但尚未确认就结束，断言恢复流程能检查原完成回执，避免把既有写入当作尚未处理。对需要手动确认的组，把确认条件写进处理顺序，再测试失败重放。这样，空闲毫秒数用于筛出值得检查的消息，Redis 投递数用于说明交接过程，真正的业务状态依然能从持久回执中查到。</p>
+<p>同一条流若服务多个消费组，还要在观测表中同时保存流键和组名。归档组对一个消息确认完毕，可能另一个用于校验的组还没接收，或者持有它等待核对。只以消息 ID 聚合不同组的详情，会把不同的负责人、最近投递时刻合成一个模糊状态。设置告警时，明确阈值面向哪一个组，以及谁负责处理该组的待确认项。测试可以让两个组分别收到相同的消息，只确认其中一组，然后逐一检查这两个组的概要和业务处理记录。</p>
+<p>如果排障页面支持按老化程度找记录，使用明确的时间单位，并让操作员看到那是从最近一次投递算起。将任务首次提交时间放在独立字段；当来源没有提交时间时，在页面留出未知状态。用最近投递的时刻补填，会让第一次排查与重读历史后的两次页面记录显示出两个相互矛盾的任务年龄。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/xpending/#extended-form-of-xpending" rel="noopener">Redis XPENDING, Extended Form of XPENDING</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/xclaim/#optional-arguments" rel="noopener">Redis XCLAIM, Optional Arguments</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fredis-xpending-idle-delivery-count%2F&text=Redis%20XPENDING%20%E6%8A%95%E9%80%92%E4%B8%A4%E6%AC%A1%EF%BC%8C%E7%AD%89%E4%BA%8E%E4%B8%9A%E5%8A%A1%E4%BB%BB%E5%8A%A1%E5%A4%B1%E8%B4%A5%E4%B8%A4%E6%AC%A1%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fredis-xpending-idle-delivery-count%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20XPENDING%20%E6%8A%95%E9%80%92%E4%B8%A4%E6%AC%A1%EF%BC%8C%E7%AD%89%E4%BA%8E%E4%B8%9A%E5%8A%A1%E4%BB%BB%E5%8A%A1%E5%A4%B1%E8%B4%A5%E4%B8%A4%E6%AC%A1%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F12%2Fredis-xpending-idle-delivery-count%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/12/css-object-fit-scale-down-no-upscale/">
+              <span>上一篇</span>
+              <strong>scale-down 为什么没有把小图填满？</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/12/json-seq-record-separator-truncation/">
+              <span>下一篇</span>
+              <strong>JSON 文本序列里有一条损坏记录，怎样继续读？</strong>
+              <small>2026-12-12</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#表里只有一条消息，数字也会变">表里只有一条消息，数字也会变</a>
+          
+            <a class="toc-link toc-link--h2" href="#空闲时间适合筛查候选，任务年龄从别处取">空闲时间适合筛查候选，任务年龄从别处取</a>
+          
+            <a class="toc-link toc-link--h2" href="#重试上限应该用哪个次数？">重试上限应该用哪个次数？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>231</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>96</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/">Redis LMPOP 为什么没有从第二个列表补足 COUNT？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/10/redis-linsert-pivot-return-contract/">Redis LINSERT 返回 0 和 -1，列表该怎样恢复？</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/09/redis-zrangestore-empty-destination-lifecycle/">Redis ZRANGESTORE 没有命中，为什么旧目标键也没了？</a></h3>
+          <p>2026-12-09</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
