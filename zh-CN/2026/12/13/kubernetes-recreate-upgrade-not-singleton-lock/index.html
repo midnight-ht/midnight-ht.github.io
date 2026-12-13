@@ -1,0 +1,451 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Deployment 用 Recreate，是否任何时候都只有一个实例？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用未执行的单副本清单区分模板升级与ReplicaSet删除补建，按UID、版本与进程证据核对，保留StatefulSet身份和外部独占边界。">
+  
+  
+    <meta name="keywords" content="Deployment Recreate,删除补建路径,单例语义">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Deployment 用 Recreate，是否任何时候都只有一个实例？ | Midnight blog">
+    <meta property="og:description" content="用未执行的单副本清单区分模板升级与ReplicaSet删除补建，按UID、版本与进程证据核对，保留StatefulSet身份和外部独占边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/","name":"Deployment 用 Recreate，是否任何时候都只有一个实例？ | Midnight blog","description":"用未执行的单副本清单区分模板升级与ReplicaSet删除补建，按UID、版本与进程证据核对，保留StatefulSet身份和外部独占边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/","headline":"Deployment 用 Recreate，是否任何时候都只有一个实例？","description":"用未执行的单副本清单区分模板升级与ReplicaSet删除补建，按UID、版本与进程证据核对，保留StatefulSet身份和外部独占边界。","inLanguage":"zh-CN","datePublished":"2026-12-13T02:42:52.000Z","dateModified":"2026-12-13T02:42:52.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://kubernetes.io/docs/concepts/workloads/controllers/deployment/","https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/"],"keywords":"Kubernetes, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Deployment 用 Recreate，是否任何时候都只有一个实例？","item":"https://www.zyweb.vip/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/" selected>zh-CN</option><option value="/en/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/" selected>zh-CN</option><option value="/en/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--kubernetes">Kubernetes</span>
+      <time datetime="2026-12-13T02:42:52.000Z">2026-12-13</time>
+    </div>
+
+    <h1>Deployment 用 Recreate，是否任何时候都只有一个实例？</h1>
+
+    
+      <p class="post-hero__summary">用未执行的单副本清单区分模板升级与ReplicaSet删除补建，按UID、版本与进程证据核对，保留StatefulSet身份和外部独占边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T02:42:52.000Z">2026-12-13</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>Recreate的先终止后创建保证带着升级前提。</li><li>替代对象创建、进程运行与业务独占是不同结论。</li><li>单副本和控制器名称不能替代外部写入所有权验证。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Deployment 的副本数是一，策略又是 Recreate，也不能把它当成任何操作下都不会重叠的单例锁。该策略约束模板升级时旧 Pod 与新 Pod 的替换顺序；手动删除后的 ReplicaSet 补建走另一条路径。若需求是外部写入始终只有一个拥有者，还需要额外的所有权证据。</p>
+<h2 id="官方保证带着升级这个前提"><a href="#官方保证带着升级这个前提" class="headerlink" title="官方保证带着升级这个前提"></a>官方保证带着升级这个前提</h2><p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment">Kubernetes 的 Recreate 说明</a>指出，升级时旧版本的 Pod 先被终止，等待成功移除后再创建新版本；同一说明立即限定，这个终止先于创建的保证只针对升级。不能省去这个前提，再把它扩大到任意删除、故障与恢复操作。</p>
+<p>原文给出的反例是手动删除一个 Pod。此时生命周期由 ReplicaSet 控制，替代对象会立即创建，即使旧 Pod 还处于 Terminating。因而“我删掉了一个旧副本，让它重来”与“Deployment 开始一次模板升级”，并不自动使用同一个旧新时序合同。</p>
+<p>本文依据本轮打开的官方原文，没有访问集群、创建对象、更新模板或删除 Pod。下面是完整但未执行的隔离观察方案，不包含业务卷与外部写入。所有预期是用于安排证据，不是已经发生的发布或并发结果。</p>
+<h2 id="用同一程序区分身份与版本"><a href="#用同一程序区分身份与版本" class="headerlink" title="用同一程序区分身份与版本"></a>用同一程序区分身份与版本</h2><p>下面清单要求已准备专用 lab-space、可用资源和已批准镜像。目标版本与准入规则须实际核对；本次没有拉取镜像或取得 API 接受回执。选择器保持不变，通过 LAB_REV 区分模板版本，而不是凭镜像名称猜新进程运行了什么。</p>
+<pre><code class="yaml">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recreate-observer
+  namespace: lab-space
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: recreate-observer
+  template:
+    metadata:
+      labels:
+        app: recreate-observer
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: observer
+          image: python:3.13-alpine
+          env:
+            - name: LAB_REV
+              value: A
+          command: [&quot;python&quot;, &quot;-u&quot;, &quot;-c&quot;]
+          args:
+            - |
+              import os
+              import signal
+              import time
+              stopping = False
+              def on_term(signum, frame):
+                  global stopping
+                  stopping = True
+              signal.signal(signal.SIGTERM, on_term)
+              print(&#39;START&#39;, os.environ[&#39;LAB_REV&#39;], os.getpid(), flush=True)
+              end = time.monotonic() + 120
+              while not stopping and time.monotonic() &lt; end:
+                  time.sleep(0.1)
+              if stopping:
+                  print(&#39;TERM_BEGIN&#39;, flush=True)
+                  time.sleep(5)
+                  print(&#39;TERM_DONE&#39;, flush=True)
+              else:
+                  print(&#39;NATURAL_LIMIT&#39;, flush=True)
+</code></pre>
+<p>单次进程有两分钟备用终点，收到终止信号后用五秒模拟有限收尾；数字没有承诺精确终止时刻。Deployment 会继续维持其工作负载，不能把进程自然结束当成整场实验自动清理。观察应在备用终点之前进行，或额外记录容器重启，避免把同一 Pod 内的新进程误算为新 Pod。</p>
+<p>准备好后先确认本轮 START 与实际 Pod 身份，证明程序已经进入可比较阶段。PID 只在对应进程环境里解释，不能拿两个容器里相同的数字当成同一个进程。至少保留 Pod UID、容器身份与重启次数、所属 ReplicaSet 和实际版本标记。</p>
+<h2 id="模板升级与手动补建分别怎么观察"><a href="#模板升级与手动补建分别怎么观察" class="headerlink" title="模板升级与手动补建分别怎么观察"></a>模板升级与手动补建分别怎么观察</h2><p>升级组只把模板里的 LAB_REV 从 A 改成 B，保留其他输入。按 Recreate 条款，应核对旧版本终止与移除，再核对新版本创建，最后确认新程序输出 B。API 接受模板变化、Pod 被创建和程序已启动，是三个不同观察点，不能由第一项直接填出最后一项。</p>
+<p>补建组从独立、已知的 A 版本运行状态开始，观察人工删除一个 Pod 后的替代路径，保留相同模板。原文允许旧对象还在 Terminating 时替代对象已被创建。此时重点不是寻找 B，而是核对新旧 UID、所属 ReplicaSet、删除时间戳和实际进程标记，不能把补建说成一次新版本升级。</p>
+<p>替代对象被创建也不等于已经出现两个运行中的业务进程。它可能还在等待调度、拉镜像或启动。反过来，仅看到期望副本数仍为一，也不足以排除退出中的旧进程仍有活动。先给创建、运行、终止各自找到证据，再判断是否观察到真正的重叠。</p>
+<p>可以先保存下面的只读对象材料，本篇没有相应输出，也没有执行任何删除或强制删除命令。对象是否存在、字段取值与时间顺序，均需要实际操作者在受控环境确认。</p>
+<pre><code class="sh">kubectl -n lab-space get deployment recreate-observer -o json
+kubectl -n lab-space get replicasets -l app=recreate-observer -o json
+kubectl -n lab-space get pods -l app=recreate-observer -o json
+</code></pre>
+<p>日志也要绑定身份。只把 START 和 TERM_DONE 按终端显示顺序粘起来，可能混入不同轮次或延迟收集的记录。若需要证明跨节点的时间重叠，必须处理时钟与采集顺序，不能让一张未校准的时间表产生看似精确的并发时长。本例没有测量这项结果。</p>
+<h2 id="手动删一个-Pod，也会等它完全终止吗？"><a href="#手动删一个-Pod，也会等它完全终止吗？" class="headerlink" title="手动删一个 Pod，也会等它完全终止吗？"></a>手动删一个 Pod，也会等它完全终止吗？</h2><p>不能仅凭 Recreate 这样保证。官方专门将 ReplicaSet 的删除补建列为不同路径。这正是选择实验起始操作的意义：即使两组最后都回到一个可用副本，也不能据相同终态推断中间经历了相同约束。</p>
+<p>对于不能容忍旧新执行重叠的任务，应明确需要排除的是同名 API 对象、同一个身份，还是对同一外部资源的写入。三种范围不相同。应用只打印标记的本例不产生写入冲突，因此也不能证明真实迁移、结算或文件更新已经具有互斥保障。</p>
+<h2 id="换成-StatefulSet-就等于分布式互斥吗？"><a href="#换成-StatefulSet-就等于分布式互斥吗？" class="headerlink" title="换成 StatefulSet 就等于分布式互斥吗？"></a>换成 StatefulSet 就等于分布式互斥吗？</h2><p>Recreate 原文建议有至多一个需求时考虑 StatefulSet，但仍需要读清它的身份语义。<a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/#statefulset-considerations">StatefulSet 的官方说明</a>强调同一身份的至多一个，并说明人工强制删除可能破坏这项语义。它不是“任意副本、任意故障下，全业务只有一个执行者”的万能声明。</p>
+<p>本篇不演示强制删除，也不把对象从 API 列表消失直接写成节点上的进程已经停止。对于外部副作用，仍应核对实际拥有者、失效后的旧执行者能否继续写，以及接管何时生效。这里提出的是验收问题，没有实施租约、存储隔离或节点处置，不能把这些事项标成已完成。</p>
+<p>如果业务只要求一次模板更新期间先停旧再起新，Recreate 可以表达这项策略，但要接受期间可用性与准备阶段的实际条件。若业务要求不断服务，或者要求严格写入独占，应该把这些额外目标独立列出来，不能指望一个策略名称同时满足彼此不同的合同。</p>
+<p><a href="/zh-CN/2026/12/07/kubernetes-statefulset-ondelete-template/">StatefulSet 的 OnDelete 模板更新</a>同样区分保存新模板与具体副本替换。这里先写明是哪种操作触发哪一个控制器，再追踪 UID、版本与真实进程结果，才能判断单副本究竟约束了什么，而不是把一次顺利升级外推成所有未来路径都没有重叠。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/" rel="noopener">Kubernetes Deployment — Recreate strategy scope</a></li><li><a target="_blank" href="https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/" rel="noopener">Kubernetes Force Delete StatefulSet Pods — at-most-one identity limits</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--kubernetes" href="/zh-CN/tags/Kubernetes/">Kubernetes</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fkubernetes-recreate-upgrade-not-singleton-lock%2F&text=Deployment%20%E7%94%A8%20Recreate%EF%BC%8C%E6%98%AF%E5%90%A6%E4%BB%BB%E4%BD%95%E6%97%B6%E5%80%99%E9%83%BD%E5%8F%AA%E6%9C%89%E4%B8%80%E4%B8%AA%E5%AE%9E%E4%BE%8B%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fkubernetes-recreate-upgrade-not-singleton-lock%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Deployment%20%E7%94%A8%20Recreate%EF%BC%8C%E6%98%AF%E5%90%A6%E4%BB%BB%E4%BD%95%E6%97%B6%E5%80%99%E9%83%BD%E5%8F%AA%E6%9C%89%E4%B8%80%E4%B8%AA%E5%AE%9E%E4%BE%8B%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fkubernetes-recreate-upgrade-not-singleton-lock%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/13/css-break-spaces-preserved-trailing-width/">
+              <span>上一篇</span>
+              <strong>允许 break-spaces，不保证永远不溢出</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/13/aria-owns-accessibility-order-not-dom/">
+              <span>下一篇</span>
+              <strong>写了 aria-owns，为什么 DOM 子节点没有移动？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#官方保证带着升级这个前提">官方保证带着升级这个前提</a>
+          
+            <a class="toc-link toc-link--h2" href="#用同一程序区分身份与版本">用同一程序区分身份与版本</a>
+          
+            <a class="toc-link toc-link--h2" href="#模板升级与手动补建分别怎么观察">模板升级与手动补建分别怎么观察</a>
+          
+            <a class="toc-link toc-link--h2" href="#手动删一个-Pod，也会等它完全终止吗？">手动删一个 Pod，也会等它完全终止吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#换成-StatefulSet-就等于分布式互斥吗？">换成 StatefulSet 就等于分布式互斥吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>232</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>101</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/kubernetes-daemonset-cordon-toleration/">节点已经 cordon，DaemonSet 为什么还能放上去？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/kubernetes-node-affinity-terms-or-expressions-and/">节点亲和性加了一组条件，为什么可选节点反而更多？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/10/kubernetes-pvc-resize-filesystem-completion/">PVC 请求已调大，容器里的文件系统为什么还没变？</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
