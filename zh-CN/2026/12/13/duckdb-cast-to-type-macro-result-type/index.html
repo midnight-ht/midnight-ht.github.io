@@ -1,0 +1,405 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 宏明明有类型判断，CASE 为什么仍绑定失败？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 cast_to_type 保留宏的实参类型，实测整数、文本、定点数、类型化 NULL 与溢出边界。">
+  
+  
+    <meta name="keywords" content="DuckDB,cast_to_type,DuckDB macros,CASE">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/13/duckdb-cast-to-type-macro-result-type/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 宏明明有类型判断，CASE 为什么仍绑定失败？ | Midnight blog">
+    <meta property="og:description" content="用 cast_to_type 保留宏的实参类型，实测整数、文本、定点数、类型化 NULL 与溢出边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/","name":"DuckDB 宏明明有类型判断，CASE 为什么仍绑定失败？ | Midnight blog","description":"用 cast_to_type 保留宏的实参类型，实测整数、文本、定点数、类型化 NULL 与溢出边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/","headline":"DuckDB 宏明明有类型判断，CASE 为什么仍绑定失败？","description":"用 cast_to_type 保留宏的实参类型，实测整数、文本、定点数、类型化 NULL 与溢出边界。","inLanguage":"zh-CN","datePublished":"2026-12-13T02:35:56.000Z","dateModified":"2026-12-13T02:35:56.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/sql/expressions/cast#cast_to_type-function"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 宏明明有类型判断，CASE 为什么仍绑定失败？","item":"https://www.zyweb.vip/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/" selected>zh-CN</option><option value="/en/2026/12/13/duckdb-cast-to-type-macro-result-type/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/" selected>zh-CN</option><option value="/en/2026/12/13/duckdb-cast-to-type-macro-result-type/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-13T02:35:56.000Z">2026-12-13</time>
+    </div>
+
+    <h1>DuckDB 宏明明有类型判断，CASE 为什么仍绑定失败？</h1>
+
+    
+      <p class="post-hero__summary">用 cast_to_type 保留宏的实参类型，实测整数、文本、定点数、类型化 NULL 与溢出边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T02:35:56.000Z">2026-12-13</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/13/duckdb-cast-to-type-macro-result-type/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>CASE 的结果类型要可绑定。</li><li>cast_to_type 以另一表达式的类型为目标。</li><li>验证值、列型和溢出各自的边界。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>DuckDB 的宏可以用 <code>typeof</code> 决定某类实参是否参与计算，但这个判断不能省去 <code>CASE</code> 的结果类型绑定。一个只给 INTEGER 加一的宏，传入文本时仍可能因为两个分支无法统一而报错。先让计算分支返回与原列一致的类型，再决定哪条分支实际执行。需要跟随实参列型时，可以让 <code>cast_to_type</code> 从该列取得目标类型。</p>
+<h2 id="专门挑三个不同列型"><a href="#专门挑三个不同列型" class="headerlink" title="专门挑三个不同列型"></a>专门挑三个不同列型</h2><p>编辑用 DuckDB <code>1.5.0</code> 核对两份宏。它们都打算只改 INTEGER，区别在计算结果有没有转换回实参类型。样例用了也能在边界值测试中溢出的普通四字节整数，便于把绑定与执行的错误区分开来。</p>
+<pre><code class="sql">CREATE MACRO bad_bump(col) AS
+  CASE WHEN typeof(col)=&#39;INTEGER&#39;
+       THEN CAST(col AS INTEGER)+1
+       ELSE col END;
+
+CREATE MACRO bump(col) AS
+  CASE WHEN typeof(col)=&#39;INTEGER&#39;
+       THEN cast_to_type(CAST(col AS INTEGER)+1,col)
+       ELSE col END;
+
+SELECT bad_bump(&#39;north&#39;::VARCHAR);
+
+SELECT bump(41::INTEGER), typeof(bump(41::INTEGER)),
+       bump(&#39;north&#39;::VARCHAR), typeof(bump(&#39;north&#39;::VARCHAR)),
+       bump(4.25::DECIMAL(5,2)), typeof(bump(4.25::DECIMAL(5,2)));
+</code></pre>
+<p>有问题的宏对 <code>VARCHAR</code> 报出 INTEGER 和 VARCHAR 不能在 CASE 混用。修订后的三组值和类型是 <code>42 / INTEGER</code>、<code>north / VARCHAR</code> 和 <code>4.25 / DECIMAL(5,2)</code>。分别执行两个 SELECT，以便在预期的绑定失败后还能观察成功组。对文本调用，旧宏本来计划走 ELSE 返回文本，但绑定器仍需为整个 CASE 找一个合法结果类型。给加法结果写上明确目标后，两个分支在这个调用中都具备文本类型，实际运行走原样返回分支。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/expressions/cast#cast_to_type-function">DuckDB 1.5 cast_to_type 说明</a></p>
+<p>理解两个参数的角色有助于读懂宏。<code>cast_to_type(expression, another_expression)</code> 按后一个表达式的类型转换第一个表达式。后一个参数的值不用作为输出；用一个标注类型的 NULL 也可以提供目标类型。本文的目标直接用原列作为类型依据，因此定点数的精度和小数位随列而来，不依赖宏另外硬编码一个目标 DECIMAL。这里宏只处理明确的 INTEGER 字面类型，BIGINT 或其他数值不会因为名字相近就自动走加法。若接口要支持这些新列，先决定哪些转换允许变更数值，再在宏里明写分支。</p>
+<h2 id="只检查显示文字为什么可能看不出问题？"><a href="#只检查显示文字为什么可能看不出问题？" class="headerlink" title="只检查显示文字为什么可能看不出问题？"></a>只检查显示文字为什么可能看不出问题？</h2><p>很多测试看打印结果，例如整数四十二与某些定点格式下的四十二在表格里会看起来相同。下游导出字段模式、读取回数据库或按固定小数位比较时，类型差异可能变得可见。可以给每个输入准备两项断言：值应是什么、结果列型应是什么。对 NULL 再加一个明确的类型检查。编辑另测 <code>bump(NULL::INTEGER)</code> 返回 NULL，<code>typeof</code> 仍显示 INTEGER。只检查空值容易遗漏接口后来报告了另一个类型。</p>
+<p>如果宏要应用到一组列，可以让 <a href="/zh-CN/2026/12/07/duckdb-columns-regex-report-schema/">DuckDB COLUMNS 正则与报表列选择</a> 定义输入列范围，再让本宏承担逐列转换。二者的回归目标不同：列选择要测是否包含应该参与的字段，宏要测每列内容和结果类型。某个导出表增加列时，先确认新列被正则选中是否符合合同，再检查已有布尔、文本或定点列的类型是否仍正确。不经意间扩大选择范围，可能在类型变化以外也改了导出模式。</p>
+<h2 id="CASE-能绑定了，为什么加法还可能失败？"><a href="#CASE-能绑定了，为什么加法还可能失败？" class="headerlink" title="CASE 能绑定了，为什么加法还可能失败？"></a>CASE 能绑定了，为什么加法还可能失败？</h2><p>结果类型一致只解决了绑定要求。编辑在同一版本执行 <code>bump(2147483647::INTEGER)</code>，加一产生 INT32 溢出，计算没有走到结果类型转换就已经失败。若工作要求比源类型更宽的范围，先决定是整体把接口升级为更宽类型，还是明确对超界值拒绝。先临时扩大中间计算再转回原类型，仍必须定义不能表示时发生什么。对要求维持原模式的导出，类型安全也包含值域，不应把这种错误与合法 NULL 合在同一个结果状态。</p>
+<p>宏需要在多个数据集间复用时，可以先把合法输入所遵守的类型记在版本记录里。对每个源数据集运行一轮含最小值、最大值、正常值和 NULL 的小夹具。更换数据摄取流程时，一列的推断类型可能从整数变成更宽的整数或字符串。此时宏已改走另外的分支，SQL 可执行却不一定产生之前的业务结果。把输入模式、命中的类型条件和输出模式放进同一次回归，可以定位行为是由新类型触发，还是由宏代码修改触发。若确实要接收新类型，再补针对它的计算或保留策略。</p>
+<p>部署前还可以把宏放进一份可重现的导出样例。假设某列原本是含两位小数的重量，另一个列是整数序号。后者需要增加一，前者则要保留未修改的重量。如果只确认导出后每行的字面值没乱码，不会发现某次改版返回了更宽的整数或丢掉小数位声明。可以打印查询的列定义，再把结果存进一个明确的目标表，以原先的读入逻辑回读。这个往返检查应分别报告绑定失败、类型不同和物理值超界，避免把三类修复成本都算成重新调整格式。</p>
+<p>决定扩大宏适用范围时，也不要先把每一类输入转成同一个整数来试图统一。对于小数，截断、舍入或保留位数都是业务决定；对于字符串，即使有些文本恰好能转换为数字，也可能是业务编号。用同一批真实代表性字段跑原规则和新规则，只有明确进入更新策略的列才允许发生值差异。前导零编号、定点数、最大整数和空值尤其有价值，因为它们会在错误的公共转换中暴露不同问题。如果某些列输入来自视图且具有别名，还可将预期类型及字段身份一同写进测试，让后来维护者知道哪个字段必须继续按原样通过。</p>
+<p>当错误出现在生产里，可先取结构与诊断，不必把敏感字段原值输出到日志。记录宏版本、触发的语句入口、某列的声明或推断类型，以及错误来自绑定还是执行；取得授权后再使用最小值样例复现。绑定错误通常在读取任何行之前就会出现，测试可以只用一行构成同类型入口。范围错误则要用合法类型中会超出目标范围的数据来验证。两个测试分开设断言，既能确认修复让语句可准备，也能验证它确实有意处理了异常数值。</p>
+<p>在公开数据接口中，是否保留旧版模式应由消费者共同决定。若新规则要返回宽类型，给旧消费者保留旧视图或明确升级窗口，避免它们无意接收超出旧范围的值。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/expressions/cast#cast_to_type-function" rel="noopener">DuckDB 1.5 Casting, cast_to_type Function</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fduckdb-cast-to-type-macro-result-type%2F&text=DuckDB%20%E5%AE%8F%E6%98%8E%E6%98%8E%E6%9C%89%E7%B1%BB%E5%9E%8B%E5%88%A4%E6%96%AD%EF%BC%8CCASE%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E7%BB%91%E5%AE%9A%E5%A4%B1%E8%B4%A5%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fduckdb-cast-to-type-macro-result-type%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E5%AE%8F%E6%98%8E%E6%98%8E%E6%9C%89%E7%B1%BB%E5%9E%8B%E5%88%A4%E6%96%AD%EF%BC%8CCASE%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E7%BB%91%E5%AE%9A%E5%A4%B1%E8%B4%A5%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fduckdb-cast-to-type-macro-result-type%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/13/prometheus-label-join-not-unique-key/">
+              <span>上一篇</span>
+              <strong>label_join 拼出的标签，能直接当唯一键吗？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/13/dom-isequalnode-structure-not-runtime-state/">
+              <span>下一篇</span>
+              <strong>结构相等的两个节点，为什么仍不能互换？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#专门挑三个不同列型">专门挑三个不同列型</a>
+          
+            <a class="toc-link toc-link--h2" href="#只检查显示文字为什么可能看不出问题？">只检查显示文字为什么可能看不出问题？</a>
+          
+            <a class="toc-link toc-link--h2" href="#CASE-能绑定了，为什么加法还可能失败？">CASE 能绑定了，为什么加法还可能失败？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>231</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>96</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/duckdb-try-strptime-ambiguous-format-order/">DuckDB try_strptime 已成功，日期为什么还是错的？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/duckdb-arg-max-null-latest-row/">DuckDB 取最新读数时，arg_max 为何返回旧值？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/10/duckdb-hive-partition-type-leading-zero/">DuckDB 的 Hive 分区键为什么值得显式声明为文本？</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
