@@ -1,0 +1,394 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>How Parquet LIST Preserves Null Lists, Empty Lists, and Null Elements | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Read one Parquet file with PyArrow and DuckDB, then trace the differences back to its three-level LIST schema.">
+  
+  
+    <meta name="keywords" content="Engineering,Apache Parquet,LIST,definition levels">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="How Parquet LIST Preserves Null Lists, Empty Lists, and Null Elements | Midnight blog">
+    <meta property="og:description" content="Read one Parquet file with PyArrow and DuckDB, then trace the differences back to its three-level LIST schema.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/#webpage","url":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/","name":"How Parquet LIST Preserves Null Lists, Empty Lists, and Null Elements | Midnight blog","description":"Read one Parquet file with PyArrow and DuckDB, then trace the differences back to its three-level LIST schema.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/","headline":"How Parquet LIST Preserves Null Lists, Empty Lists, and Null Elements","description":"Read one Parquet file with PyArrow and DuckDB, then trace the differences back to its three-level LIST schema.","inLanguage":"en","datePublished":"2026-12-13T02:38:47.000Z","dateModified":"2026-12-13T02:38:47.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://parquet.apache.org/docs/file-format/types/logicaltypes/#lists","https://parquet.apache.org/docs/file-format/nestedencoding/","https://arrow.apache.org/blog/2022/10/08/arrow-parquet-encoding-part-2/"],"keywords":"Engineering"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"How Parquet LIST Preserves Null Lists, Empty Lists, and Null Elements","item":"https://www.zyweb.vip/en/2026/12/13/parquet-list-null-empty-element-levels/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/">zh-CN</option><option value="/en/2026/12/13/parquet-list-null-empty-element-levels/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/">zh-CN</option><option value="/en/2026/12/13/parquet-list-null-empty-element-levels/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--engineering">Engineering</span>
+      <time datetime="2026-12-13T02:38:47.000Z">2026-12-13</time>
+    </div>
+
+    <h1>How Parquet LIST Preserves Null Lists, Empty Lists, and Null Elements</h1>
+
+    
+      <p class="post-hero__summary">Read one Parquet file with PyArrow and DuckDB, then trace the differences back to its three-level LIST schema.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-13T02:38:47.000Z">2026-12-13</time> · Estimated read 12 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/13/parquet-list-null-empty-element-levels/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>Parquet lists have separate outer and element nullability.</li><li>Definition and repetition levels retain structural details.</li><li>Test container and element states independently.</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>A Parquet list can be null, present but empty, or present with a null element. Test those cases independently. In an inspection system, they might mean tags were never collected, a reviewer confirmed there were none, or an expected tag has no value yet. The file has to preserve nullability at both the list and element levels for the next system to see those distinctions.</p>
+<h2 id="Read-the-same-four-rows-with-two-tools"><a href="#Read-the-same-four-rows-with-two-tools" class="headerlink" title="Read the same four rows with two tools"></a>Read the same four rows with two tools</h2><p>The editorial check used PyArrow <code>26.0.1</code> to write four synthetic rows and read the values and file schema. DuckDB <code>1.5.0</code> then read the same file. Keep the fixture in a temporary directory. The check did not cover historical list encodings.</p>
+<pre><code class="python">import pyarrow as pa
+import pyarrow.parquet as pq
+
+tags = pa.array([None, [], [None], [&quot;red&quot;, None]],
+                type=pa.list_(pa.string()))
+pq.write_table(pa.table({&quot;tags&quot;: tags}), &quot;list.parquet&quot;)
+f = pq.ParquetFile(&quot;list.parquet&quot;)
+leaf = f.schema.column(0)
+print(f.schema)
+print(leaf.max_definition_level, leaf.max_repetition_level)
+print(f.read().column(&quot;tags&quot;).to_pylist())
+</code></pre>
+<p>PyArrow read back <code>[None, [], [None], [&quot;red&quot;, None]]</code>. The leaf metadata reported a maximum definition level of 3 and a maximum repetition level of 1. The schema showed a nullable LIST outside a repeated group with an optional string-annotated binary leaf. A DuckDB query, <code>SELECT tags, tags IS NULL, length(tags) FROM read_parquet(&#39;list.parquet&#39;)</code>, returned SQL NULL for the null list’s length and 0, 1, and 2 for the other lists. Counting only non-null elements would put the empty list and the single-null-element list together.</p>
+<p>In the standard Parquet LIST layout, the outer group determines whether the list itself is nullable. A middle repeated group represents zero or more entries. The inner element has its own nullability. The fixture has an optional list and an optional element. A required list may still have zero entries. An optional list with required elements can still be absent, but if an entry exists it must have a value. Changing either part of the schema changes which inputs are valid. <a target="_blank" rel="noopener" href="https://parquet.apache.org/docs/file-format/types/logicaltypes/#lists">Apache Parquet LIST logical type</a></p>
+<h2 id="What-do-definition-and-repetition-levels-tell-the-reader"><a href="#What-do-definition-and-repetition-levels-tell-the-reader" class="headerlink" title="What do definition and repetition levels tell the reader?"></a>What do definition and repetition levels tell the reader?</h2><p>With this schema, a missing outer list has definition level 0. A defined list with no entries has level 1. A present entry without its element value has level 2. An entry with a value reaches level 3. The last row therefore has values 3 and 2 for its two entries. Repetition levels show whether a position begins a new row or continues a list. In this one-list example, a new row begins at level 0 and the second entry uses level 1. The editorial check inspected the schema maxima and decoded rows. These per-entry levels follow from the schema; they were not extracted directly from data pages. Recompute the interpretation for a different nesting layout. <a target="_blank" rel="noopener" href="https://parquet.apache.org/docs/file-format/nestedencoding/">Apache Parquet nested encoding</a> · <a target="_blank" rel="noopener" href="https://arrow.apache.org/blog/2022/10/08/arrow-parquet-encoding-part-2/">Apache Arrow list-level example</a></p>
+<p>For migration tests, check list presence, length, and every position by row identity. Turning an empty list into a null list can remove evidence that the sender completed collection. Dropping a null element from <code>[&quot;red&quot;,null]</code> can erase an outstanding item and affect work assigned by position. Record business keys in the test data to identify the exact affected row and member. To trace records back to a source file, see <a href="/en/2026/12/08/duckdb-parquet-filename-row-provenance/">DuckDB Parquet filename and row provenance</a>.</p>
+<h2 id="Should-a-reader-write-a-historical-two-level-layout-back-out"><a href="#Should-a-reader-write-a-historical-two-level-layout-back-out" class="headerlink" title="Should a reader write a historical two-level layout back out?"></a>Should a reader write a historical two-level layout back out?</h2><p>Parquet specifies a three-level structure for new writers and documents how readers can interpret older list layouts and field names. Reading one legacy shape does not make it the right format for new files. Inspect the old schema and the reader version, then write the decoded states under the three-level layout. Schema migration cannot recover a distinction already lost in older data. If the presence of a list was lost before writing, recover it from source evidence where possible and otherwise report it as unknown.</p>
+<p>Include both a legacy read fixture and a new write fixture in the acceptance suite. Use a null element to check the rejection point for fields that forbid one. For fields that permit empty lists, assert that the consuming readers still return an empty container. A text rendering of one result misses the contract. The check needs to preserve each row’s container presence, number of entries, and exact member values.</p>
+<p>Preserve parent state before expanding tags into independent rows. An uncollected inspection and a confirmed empty inspection may both contribute no child rows. An export containing only those child rows cannot explain the different parent outcomes. Keep a parent table with presence and length, and a detail table with item position, nullness, and value. Reconcile them by inspection ID. If a display hides unknown tags, apply that choice after preserving the source representation.</p>
+<p>Record where the representation changes. An old import library may map a missing list and an empty list to the same default before the writer sees the values. A fully conforming new Parquet schema cannot restore that information. Capture input state before conversion, file schema after writing, and final values from the production reader. Those observations identify which boundary changed the state. An intentional business conversion should have a recorded rule as well.</p>
+<p>For deeper nesting, include a missing parent object and a present parent with an empty child list. A missing leaf can reflect several different ancestors. A maximum definition level of 3 in this fixture does not apply to every column path. Retain the actual leaf metadata alongside the reader’s reconstructed parents and children. The two-reader result establishes interoperability for the tested types and versions, so extend the fixtures when changing the schema.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://parquet.apache.org/docs/file-format/types/logicaltypes/#lists" rel="noopener">Apache Parquet Logical Types, Lists</a></li><li><a target="_blank" href="https://parquet.apache.org/docs/file-format/nestedencoding/" rel="noopener">Apache Parquet Nested Encoding, last modified 2026-11-07</a></li><li><a target="_blank" href="https://arrow.apache.org/blog/2022/10/08/arrow-parquet-encoding-part-2/" rel="noopener">Apache Arrow and Parquet Part 2, Parquet Repetition Levels (2022-10-08)</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--engineering" href="/en/tags/Engineering/">Engineering</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F13%2Fparquet-list-null-empty-element-levels%2F&text=How%20Parquet%20LIST%20Preserves%20Null%20Lists%2C%20Empty%20Lists%2C%20and%20Null%20Elements" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F13%2Fparquet-list-null-empty-element-levels%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=How%20Parquet%20LIST%20Preserves%20Null%20Lists%2C%20Empty%20Lists%2C%20and%20Null%20Elements&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F13%2Fparquet-list-null-empty-element-levels%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/13/python-calendar-itermonthdates-month-membership/">
+              <span>Previous Post</span>
+              <strong>How do you fill a Python calendar grid without changing the monthly total?</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#Read-the-same-four-rows-with-two-tools">Read the same four rows with two tools</a>
+          
+            <a class="toc-link toc-link--h2" href="#What-do-definition-and-repetition-levels-tell-the-reader">What do definition and repetition levels tell the reader?</a>
+          
+            <a class="toc-link toc-link--h2" href="#Should-a-reader-write-a-historical-two-level-layout-back-out">Should a reader write a historical two-level layout back out?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>232</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>122</b></a>
+          
+            <a class="series-row" href="/en/tags/Python/"><span>Python</span><b>101</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/12/json-seq-record-separator-truncation/">Recover the Next Record in a Damaged JSON Text Sequence</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/11/cbor-deterministic-map-key-order/">Why Two Deterministic CBOR Encoders Can Order the Same Map Differently</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/03/accname-hidden-reference-root/">Move the hidden attribute and check what happens to the button name</a></h3>
+          <p>2026-12-03</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
