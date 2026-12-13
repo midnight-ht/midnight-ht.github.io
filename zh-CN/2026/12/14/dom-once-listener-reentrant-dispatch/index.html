@@ -1,0 +1,410 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>once 监听器里再次派发，为什么没有再进一次？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="以一次原样 Node.js 局部运行对照调用前移除与回调后清理，界定一次性注册、同步重入和业务重试的边界。">
+  
+  
+    <meta name="keywords" content="once,重入派发,监听移除,注册生命周期">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/14/dom-once-listener-reentrant-dispatch/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="once 监听器里再次派发，为什么没有再进一次？ | Midnight blog">
+    <meta property="og:description" content="以一次原样 Node.js 局部运行对照调用前移除与回调后清理，界定一次性注册、同步重入和业务重试的边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/","name":"once 监听器里再次派发，为什么没有再进一次？ | Midnight blog","description":"以一次原样 Node.js 局部运行对照调用前移除与回调后清理，界定一次性注册、同步重入和业务重试的边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/","headline":"once 监听器里再次派发，为什么没有再进一次？","description":"以一次原样 Node.js 局部运行对照调用前移除与回调后清理，界定一次性注册、同步重入和业务重试的边界。","inLanguage":"zh-CN","datePublished":"2026-12-13T19:12:32.000Z","dateModified":"2026-12-13T19:12:32.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke"],"keywords":"DOM"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"once 监听器里再次派发，为什么没有再进一次？","item":"https://www.zyweb.vip/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/" selected>zh-CN</option><option value="/en/2026/12/14/dom-once-listener-reentrant-dispatch/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/" selected>zh-CN</option><option value="/en/2026/12/14/dom-once-listener-reentrant-dispatch/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--dom">DOM</span>
+      <time datetime="2026-12-13T19:12:32.000Z">2026-12-14</time>
+    </div>
+
+    <h1>once 监听器里再次派发，为什么没有再进一次？</h1>
+
+    
+      <p class="post-hero__summary">以一次原样 Node.js 局部运行对照调用前移除与回调后清理，界定一次性注册、同步重入和业务重试的边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T19:12:32.000Z">2026-12-14</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/14/dom-once-listener-reentrant-dispatch/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>一次性监听在回调调用前移除，内层派发不再发现这份注册。</li><li>回调结束后才手动清理，在有界重入下可产生不同计数。</li><li>一次性调用不代表业务成功、全局去重或自动重试。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>once 注册在调用回调之前已被移除。回调内用新的事件对象再次派发同类型事件，不会让这份注册再被调用。这与回调执行结束之后才手动清理不同；若要解释同步重入，必须把移除时点放进事件顺序，而不是只说“一次”。</p>
+<h2 id="一次限制的是哪份注册？"><a href="#一次限制的是哪份注册？" class="headerlink" title="一次限制的是哪份注册？"></a>一次限制的是哪份注册？</h2><p><a target="_blank" rel="noopener" href="https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke">DOM 标准的监听器内部调用步骤</a>先检查一次性标志并移除对应监听器，之后才调用回调。本文核对最后更新于二〇二六年十二月十二日的 Living Standard。该机制属于事件注册生命周期，不知道某个业务动作是否成功、是否已经保存或是否应该重试。</p>
+<p>假设回调处理一项状态变化时，又同步发出同类型通知。若一次性注册直到回调结束才消失，内层派发仍可能找到它；规范规定的调用前移除，让内层派发不再调用这份注册。区分这两条路径，比只在外部连续触发两次后看到一次计数，更能解释重入情况下的边界。</p>
+<p>这里说的是当前注册，不是所有相同名字的函数、其他目标上的监听或未来的重新注册。不要把它直接包装成全局只执行一次的业务保证。业务如果要求跨重试、跨页面甚至跨进程去重，还需要自己的身份和状态规则，一次性事件选项并不保存这些事实。</p>
+<h2 id="用有界重入比较两个移除时点"><a href="#用有界重入比较两个移除时点" class="headerlink" title="用有界重入比较两个移除时点"></a>用有界重入比较两个移除时点</h2><p>以下原样夹具已在本地 Node.js v24.21.0 运行一次。它使用两个独立事件目标，不操作页面，不发请求；每条路径只在第一次进入时再派发一次新的事件，避免无界递归。内层不是再次派发正在处理的同一个事件对象。</p>
+<pre><code class="javascript">const onceTarget = new EventTarget();
+let onceCalls = 0;
+onceTarget.addEventListener(&#39;probe&#39;, () =&gt; {
+  onceCalls++;
+  if (onceCalls === 1) onceTarget.dispatchEvent(new Event(&#39;probe&#39;));
+}, { once: true });
+onceTarget.dispatchEvent(new Event(&#39;probe&#39;));
+const manualTarget = new EventTarget();
+let manualCalls = 0;
+function manual() {
+  manualCalls++;
+  if (manualCalls === 1) manualTarget.dispatchEvent(new Event(&#39;probe&#39;));
+  manualTarget.removeEventListener(&#39;probe&#39;, manual);
+}
+manualTarget.addEventListener(&#39;probe&#39;, manual);
+manualTarget.dispatchEvent(new Event(&#39;probe&#39;));
+console.log(JSON.stringify({ onceCalls, manualCalls }));
+</code></pre>
+<p>本地 Node.js v24.21.0 对这段原样代码的一次执行输出 onceCalls 为一、manualCalls 为二。这份观测只覆盖独立事件目标的有界夹具，不代表浏览器兼容性或业务结果。</p>
+<p>按规则预测，一次性路径的计数为一，回调内的再次派发找不到原注册。手动路径在再次派发之后才走到清理，因而内层仍可调用，计数为二；内层首先清理，返回外层后再清理也不会创造额外调用。计数的差别来自移除顺序，不是两个目标采用不同业务规则。</p>
+<p>这项对照还说明，普通的“外部调用两次”用例未必能发现问题。两种实现都可能在首轮外层返回后已清理，第二次外部通知都不再进入；只有让再次派发发生在清理之前，才检验到本篇的时序承诺。测试应保存重入发生的位置，而不是只记录最终看起来都是一次。</p>
+<p>夹具没有注册其他监听器，也没有覆盖捕获、冒泡或页面树中的路径。有关同一目标的其他监听器是否继续处理，可以另看<a href="/zh-CN/2026/11/08/dom-stoppropagation-same-target-listeners/">同目标监听与传播控制</a>。不能从本例一项计数推广成其他监听器都不会收到通知。</p>
+<h2 id="回调失败后会自动保留一次机会吗？"><a href="#回调失败后会自动保留一次机会吗？" class="headerlink" title="回调失败后会自动保留一次机会吗？"></a>回调失败后会自动保留一次机会吗？</h2><p>不会因为业务尚未成功，就自动恢复已经移除的这份注册。移除发生在调用前，回调之后是否正确完成，是另一层结果。如果业务要求失败可重试，应明确谁重新建立监听、重试对应哪次操作，以及重复结果如何处理；不能以一次性选项代替恢复设计。</p>
+<p>例如，假设回调发起任务后发现条件不足。后续动作可以是保留用户可再次触发的入口、重新注册当前操作的监听，或把结果交给独立状态机。这里列的是待选择的设计，并没有实施异步任务或证明哪一种更可靠。应先说明失败时还保留什么证据，再决定怎样继续。</p>
+<p>异常情形也不应被当作业务事务回滚。本文没有运行抛异常的变体，不陈述任何运行时如何呈现错误。需要核对的核心仍是：进入回调前是否已经消费这份注册，以及应用怎样记录实际业务结果。一次性调用不等于成功一次。</p>
+<h2 id="再次注册同一个函数，还属于原来的一次吗？"><a href="#再次注册同一个函数，还属于原来的一次吗？" class="headerlink" title="再次注册同一个函数，还属于原来的一次吗？"></a>再次注册同一个函数，还属于原来的一次吗？</h2><p>如果先前的注册已经移除，再建立的是后续注册，应按新的生命周期讨论。测试要记录注册发生在哪一步、属于哪个目标与当前操作，不能仅凭函数名字相同，就把多次合法调用判为一次性机制失效。主动重新注册还可能让回调再次可见，因此本例的结论不能抹掉后续代码的影响。</p>
+<p>同时，移除必须对应目标注册。已有的<a href="/zh-CN/2026/11/08/dom-removeeventlistener-capture-identity/">监听移除与捕获身份</a>讨论了这类匹配问题。本例刻意使用简单默认设置，手动移除的目标、类型和函数引用均一致，以隔离时点差异，不重新展开所有注册选项。</p>
+<p>还应检查组件重建和重复绑定。若同一次业务因为多个实例各有一份注册而处理多次，每份监听各调用一次并不能证明业务只处理一次。排查时把实例、注册与业务操作分开编号，才能找到重复发生在哪层。这个建议没有真实重复提交记录作依据，也不构成生产去重方案。</p>
+<h2 id="哪些证据足以解释本篇机制？"><a href="#哪些证据足以解释本篇机制？" class="headerlink" title="哪些证据足以解释本篇机制？"></a>哪些证据足以解释本篇机制？</h2><p>拟议验收先保留调用前移除和调用后清理两个有界变体，再增加外部连续派发作为对照。若未来引入重新注册或更多目标，应另起用例，说明它们是否仍在同一份注册的承诺内。不要在日志里只写“事件重复”，省掉判断所需的注册身份和先后顺序。</p>
+<p>本文没有浏览器、页面事件路径或生产系统的验证。上述计数已有一次本地 Node.js 回执，其余重新注册、异常和多目标变体仍未执行。交付判断应把监听器是否被调用、何时移除与业务是否成功分开，避免将 once 解释为任何重入、错误或重试都不会重复执行的总保证。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke" rel="noopener">DOM Standard — Inner invoke event listeners</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--dom" href="/zh-CN/tags/DOM/">DOM</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fdom-once-listener-reentrant-dispatch%2F&text=once%20%E7%9B%91%E5%90%AC%E5%99%A8%E9%87%8C%E5%86%8D%E6%AC%A1%E6%B4%BE%E5%8F%91%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E6%B2%A1%E6%9C%89%E5%86%8D%E8%BF%9B%E4%B8%80%E6%AC%A1%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fdom-once-listener-reentrant-dispatch%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=once%20%E7%9B%91%E5%90%AC%E5%99%A8%E9%87%8C%E5%86%8D%E6%AC%A1%E6%B4%BE%E5%8F%91%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E6%B2%A1%E6%9C%89%E5%86%8D%E8%BF%9B%E4%B8%80%E6%AC%A1%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fdom-once-listener-reentrant-dispatch%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/">
+              <span>上一篇</span>
+              <strong>DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#一次限制的是哪份注册？">一次限制的是哪份注册？</a>
+          
+            <a class="toc-link toc-link--h2" href="#用有界重入比较两个移除时点">用有界重入比较两个移除时点</a>
+          
+            <a class="toc-link toc-link--h2" href="#回调失败后会自动保留一次机会吗？">回调失败后会自动保留一次机会吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#再次注册同一个函数，还属于原来的一次吗？">再次注册同一个函数，还属于原来的一次吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#哪些证据足以解释本篇机制？">哪些证据足以解释本篇机制？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>233</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>106</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/dom-isequalnode-structure-not-runtime-state/">结构相等的两个节点，为什么仍不能互换？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/dom-event-timestamp-handler-clock/">事件还没派发，timeStamp 为什么已经有值？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/dom-textcontent-document-null-replace/">把 textContent 原样写回，为什么按钮不见了？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

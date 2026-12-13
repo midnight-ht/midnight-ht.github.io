@@ -1,0 +1,408 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 DuckDB 1.5.0 复现先筛成功记录和先取当前记录的差异，明确如何保留失败或未上报设备。">
+  
+  
+    <meta name="keywords" content="DuckDB,QUALIFY,row_number,WHERE">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/14/duckdb-qualify-latest-filter-order/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？ | Midnight blog">
+    <meta property="og:description" content="用 DuckDB 1.5.0 复现先筛成功记录和先取当前记录的差异，明确如何保留失败或未上报设备。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/","name":"DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？ | Midnight blog","description":"用 DuckDB 1.5.0 复现先筛成功记录和先取当前记录的差异，明确如何保留失败或未上报设备。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/","headline":"DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？","description":"用 DuckDB 1.5.0 复现先筛成功记录和先取当前记录的差异，明确如何保留失败或未上报设备。","inLanguage":"zh-CN","datePublished":"2026-12-13T19:12:32.000Z","dateModified":"2026-12-13T19:12:32.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/sql/query_syntax/qualify#examples","https://duckdb.org/docs/1.5/sql/query_syntax/where"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？","item":"https://www.zyweb.vip/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/" selected>zh-CN</option><option value="/en/2026/12/14/duckdb-qualify-latest-filter-order/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/" selected>zh-CN</option><option value="/en/2026/12/14/duckdb-qualify-latest-filter-order/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-13T19:12:32.000Z">2026-12-14</time>
+    </div>
+
+    <h1>DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？</h1>
+
+    
+      <p class="post-hero__summary">用 DuckDB 1.5.0 复现先筛成功记录和先取当前记录的差异，明确如何保留失败或未上报设备。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T19:12:32.000Z">2026-12-14</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/14/duckdb-qualify-latest-filter-order/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>WHERE 先过滤候选记录。</li><li>QUALIFY 过滤窗口计算结果。</li><li>最后成功和当前成功分别建模。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>DuckDB 查每台设备的最新记录时，把成功条件放在 <code>WHERE</code> 里，会先从候选池里排掉失败记录，因而能返回上一次成功。把条件和窗口的第一名一起放进 <code>QUALIFY</code>，则只在当前那条记录本身成功时返回设备。两种结果都可能适合报表；选哪一种，取决于读者要看最后可用的数据还是当前状态。</p>
+<h2 id="同一份巡检历史，只移动一个条件"><a href="#同一份巡检历史，只移动一个条件" class="headerlink" title="同一份巡检历史，只移动一个条件"></a>同一份巡检历史，只移动一个条件</h2><p>编辑在 DuckDB <code>1.5.0</code> 内存连接放入五条检查记录。东区先成功后失败，西区先失败后成功，北区只有失败。每台设备的序号在夹具中唯一，数值越大越新。</p>
+<pre><code class="sql">CREATE TEMP TABLE checks(node,seq,ok) AS
+SELECT * FROM (VALUES
+ (&#39;east&#39;,1,true), (&#39;east&#39;,2,false),
+ (&#39;west&#39;,1,false),(&#39;west&#39;,2,true),
+ (&#39;north&#39;,1,false)
+);
+
+SELECT node,seq,ok,
+       row_number() OVER (PARTITION BY node ORDER BY seq DESC) rn
+FROM checks
+WHERE ok
+QUALIFY rn=1
+ORDER BY node;
+
+SELECT node,seq,ok,
+       row_number() OVER (PARTITION BY node ORDER BY seq DESC) rn
+FROM checks
+QUALIFY rn=1 AND ok
+ORDER BY node;
+</code></pre>
+<p>第一条返回 <code>east/1</code> 和 <code>west/2</code>，第二条只返回 <code>west/2</code>。每条输出的窗口排名都为一，但这个一描述的是各自窗口所见的候选集合。第一条在东区只有旧成功记录参与排名。第二条仍让东区序号二进入排名，等它成为第一名再决定保留与否。第二条没有返回东区，恰是因为它选择的当前记录失败，而非因为没有东区数据。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/query_syntax/where">DuckDB 1.5 WHERE 顺序</a> · <a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/query_syntax/qualify#examples">DuckDB 1.5 QUALIFY 示例</a></p>
+<p>需要兼容别的接口时，可以用 CTE 或子查询表达后一条查询。让内层从所有检查记录计算 <code>row_number</code>，外层再用 <code>WHERE rn=1 AND ok</code>。编辑也执行了这个变体，得到同一个西区行。关键是把用于排名前缩小数据的条件，与决定如何使用排名结果的条件放在正确逻辑层。优化器实际如何处理表达式和算子有自己的规则，这里核对的只是输出；因此不要从两形态返回相同记录推断它们在所有数据规模上性能相同。</p>
+<h2 id="先写报表说的“最新”是什么"><a href="#先写报表说的“最新”是什么" class="headerlink" title="先写报表说的“最新”是什么"></a>先写报表说的“最新”是什么</h2><p>在仪表板上，“最新成功检查”允许旧数据承担显示回退，但必须带上原来的检查时刻或序号。这样即便设备新记录失败，读者也能看到当前卡片上的读数来自过去。要显示“当前可用”的设备，则可以根据当前记录合格与否决定进入哪个列表。若应用用旧成功值覆盖了失败状态，会让值班人员误以为服务仍正常；反过来需要临时读上一次值时，只坚持当前成功又可能让可用线索全被隐藏。可以分别输出两列、两个清单或两个明确的 API 字段，先由使用者确定各自用途，再匹配使用的筛选位置。</p>
+<p>对于时间窗口和设备归属也是如此。若报表发问某天发生的最新检查，日期区间是排名的输入合同；如果是长期当前状态，只想突出最近一天发生了更新的设备，则应先得到当前记录，再依据它的时点做展示筛选。范围改变不仅影响行数，也会改变某台设备哪条记录成为第一。可以制作一条恰在时间窗之外的近期记录和一条窗内记录，用相同任务分别跑两种合同来验收。站内的<a href="/zh-CN/2026/12/11/duckdb-arg-max-null-latest-row/">DuckDB arg_max 与最近记录空值</a>讨论了另一处候选排除边界，尤其适合检查“上一次可用”和“当前值为空”的分工。</p>
+<p>同时给排名明确的先后约定。夹具每台设备序号唯一。如果生产数据用接收时间，可能同一秒进来两条。排名时可以再按生产者的稳定记录标识或修订号，但第二键的方向要反映业务含义。只在外层加一个输出排序，无法决定窗口里相同时间的哪条当选。还应该检查实际入库是否会重复序号，若重复本身是不合规，应单独记录，不能把选一条当作自动解决上游冲突。</p>
+<h2 id="设备没有输出，是没上报还是最后一次失败？"><a href="#设备没有输出，是没上报还是最后一次失败？" class="headerlink" title="设备没有输出，是没上报还是最后一次失败？"></a>设备没有输出，是没上报还是最后一次失败？</h2><p>保留完整设备名册，用单独的最新记录查询左连接它。这样可以在同一输出里表达设备从未有记录、当前记录失败和当前记录成功。若未完成的检查有自己的状态，不能让 SQL NULL 在筛选时默默成为“没有设备”。需要保留成员总数的看板可先给每台设备生成状态，再在显示层按用户需要只展示成功组。导出故障列表时同样可以重用状态列，而不必从缺失的结果猜测是哪一类。</p>
+<p>测试应从设备身份出发，而不是检查总共有几行。至少保留一台先成功后失败、一台先失败后成功和一台从未上报的设备，分别断言展示的序号、当前状态及是否提供最后可用值。收到了更新后，再检查当选记录和回退值是否按约定各自变化。最终给同一条派生记录保留来源事件号，可让值班人员追到影响最新排名的那条原始检查。将使用两个字段的调用方纳入验收，可以发现一个表里两个字段虽然都有值，界面却拿错了显示来源。</p>
+<p>遇到分批导入时，还可检查排序规则是否喜欢晚到的记录。假设东区序号二先到，序号一后来补传，按业务序号排名仍应保留失败。若接收表的最新入库时间被用作排名规则，回补就会让旧成功成为第一。两种时间能分别服务于接收进度和设备状态，可以同时存档，不用共享一个含糊的“更新时间”。核对夜间回补时，让同一批包含有序到达与逆序到达的设备，比较每台设备的当前事件号是否符合约定。</p>
+<p>如果产品允许最近成功值只在一定时间内作为回退，可以等选出那条成功记录后，单独判断它是否过期。把有效期条件放进每次检查的来源资格，也是一种可选合同，但应明确是否仍保存旧成功用来诊断。测试一台当前失败且旧成功超时的设备，确认报表既标出当前故障，也没有用陈旧数值冒充可用状态。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/query_syntax/qualify#examples" rel="noopener">DuckDB 1.5 QUALIFY Clause, Examples</a></li><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/query_syntax/where" rel="noopener">DuckDB 1.5 WHERE Clause</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fduckdb-qualify-latest-filter-order%2F&text=DuckDB%20%E6%9F%A5%E6%9C%80%E6%96%B0%E8%AE%B0%E5%BD%95%EF%BC%8CWHERE%20%E5%92%8C%20QUALIFY%20%E4%B8%BA%E4%BB%80%E4%B9%88%E7%BB%99%E5%87%BA%E4%B8%A4%E7%A7%8D%E7%AD%94%E6%A1%88%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fduckdb-qualify-latest-filter-order%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E6%9F%A5%E6%9C%80%E6%96%B0%E8%AE%B0%E5%BD%95%EF%BC%8CWHERE%20%E5%92%8C%20QUALIFY%20%E4%B8%BA%E4%BB%80%E4%B9%88%E7%BB%99%E5%87%BA%E4%B8%A4%E7%A7%8D%E7%AD%94%E6%A1%88%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fduckdb-qualify-latest-filter-order%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/14/jsonschema-ref-sibling-keywords-dialect/">
+              <span>上一篇</span>
+              <strong>JSON Schema 写在 $ref 旁的长度限制，为什么有时没生效？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/14/dom-once-listener-reentrant-dispatch/">
+              <span>下一篇</span>
+              <strong>once 监听器里再次派发，为什么没有再进一次？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一份巡检历史，只移动一个条件">同一份巡检历史，只移动一个条件</a>
+          
+            <a class="toc-link toc-link--h2" href="#先写报表说的“最新”是什么">先写报表说的“最新”是什么</a>
+          
+            <a class="toc-link toc-link--h2" href="#设备没有输出，是没上报还是最后一次失败？">设备没有输出，是没上报还是最后一次失败？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>233</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>106</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/">DuckDB 宏明明有类型判断，CASE 为什么仍绑定失败？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/duckdb-try-strptime-ambiguous-format-order/">DuckDB try_strptime 已成功，日期为什么还是错的？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/duckdb-arg-max-null-latest-row/">DuckDB 取最新读数时，arg_max 为何返回旧值？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
