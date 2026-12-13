@@ -1,0 +1,426 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>为什么把 Python 异常放进队列后，局部对象还活着？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照持有原异常与保存 TracebackException 的引用生命周期，分别验证延迟格式化、局部文本和队列积压。">
+  
+  
+    <meta name="keywords" content="TracebackException,exception lifetime,capture_locals">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/14/python-tracebackexception-delayed-format-lifetime/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="为什么把 Python 异常放进队列后，局部对象还活着？ | Midnight blog">
+    <meta property="og:description" content="对照持有原异常与保存 TracebackException 的引用生命周期，分别验证延迟格式化、局部文本和队列积压。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/","name":"为什么把 Python 异常放进队列后，局部对象还活着？ | Midnight blog","description":"对照持有原异常与保存 TracebackException 的引用生命周期，分别验证延迟格式化、局部文本和队列积压。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/","headline":"为什么把 Python 异常放进队列后，局部对象还活着？","description":"对照持有原异常与保存 TracebackException 的引用生命周期，分别验证延迟格式化、局部文本和队列积压。","inLanguage":"zh-CN","datePublished":"2026-12-13T19:10:40.000Z","dateModified":"2026-12-13T19:10:40.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/traceback.html#traceback.TracebackException","https://docs.python.org/3.14/library/traceback.html#traceback.TracebackException.format"],"keywords":"Python"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"为什么把 Python 异常放进队列后，局部对象还活着？","item":"https://www.zyweb.vip/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/" selected>zh-CN</option><option value="/en/2026/12/14/python-tracebackexception-delayed-format-lifetime/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/" selected>zh-CN</option><option value="/en/2026/12/14/python-tracebackexception-delayed-format-lifetime/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-13T19:10:40.000Z">2026-12-14</time>
+    </div>
+
+    <h1>为什么把 Python 异常放进队列后，局部对象还活着？</h1>
+
+    
+      <p class="post-hero__summary">对照持有原异常与保存 TracebackException 的引用生命周期，分别验证延迟格式化、局部文本和队列积压。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T19:10:40.000Z">2026-12-14</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/14/python-tracebackexception-delayed-format-lifetime/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/14/python-tracebackexception-delayed-format-lifetime/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>保存后续打印所需信息。</li><li>独立验证局部表示和异常消息。</li><li>按记录大小和处理速度验收容量。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>如果只是稍后格式化错误信息，通常不必把 Python 的原异常对象留在队列里。异常可以携带回溯，回溯关联执行帧，帧又引用当时函数里的值。日志后台迟迟没发送时，这些值可能比原先预期活得更久。用 <code>traceback.TracebackException</code> 保存后续格式化所需的资料，可以避免按原来方式保存活回溯。是否允许捕获局部表示和异常消息，还要另外决定。</p>
+<h2 id="暂存诊断的对象不同，保留的内容也不同"><a href="#暂存诊断的对象不同，保留的内容也不同" class="headerlink" title="暂存诊断的对象不同，保留的内容也不同"></a>暂存诊断的对象不同，保留的内容也不同</h2><p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/traceback.html#traceback.TracebackException">Python 3.14 的 TracebackException 条目</a>解释，这个类捕获以后打印异常所需的数据，同时避免持有原回溯和帧对象。把真实异常放进待发送队列，是把原对象交给另一个生命周期较长的地方。保存提取后的资料，才为整理错误信息和清理局部状态设出独立边界。这里保留的是可能用于显示的调用栈、类型和消息等信息，并没有改变处理逻辑本身。源程序如果还在另一个容器里保留错误，那个容器仍可能延长对象寿命。</p>
+<p>一种常见调用思路是用常驻服务从后台消费错误，把它们转成文本后写到供应方接口。网络延迟时，暂存对象不一定很快被取走。对这个场景而言，先判断后台真正需要什么。若只做打印，可在捕获处提取信息。如果还要重新抛出原来的异常、向原系统传递真实异常对象，或者依据底层异常对象做程序分支，先把这项工作完成，再决定复制什么给日志队列。把所有事情都延迟交给同一条日志任务，会令错误语义和局部数据的生命周期绑定起来。</p>
+<h2 id="用弱引用观察活对象、快照和局部文本"><a href="#用弱引用观察活对象、快照和局部文本" class="headerlink" title="用弱引用观察活对象、快照和局部文本"></a>用弱引用观察活对象、快照和局部文本</h2><p>下面的程序创建的是合成局部对象，它的显示形式和错误消息都用标记字符串代替，没有真实请求内容。弱引用不替程序留住对象，只用来判断垃圾回收后还能不能访问那个目标。这里设计三组，每组都从自己的失败函数取得结果。保留异常对象的一组提供正对照，使用默认不记录局部表示的快照和显式捕获局部表示的快照提供两组对照。测试过程中没有打开网络或写出外部日志。</p>
+<pre><code class="python">import gc
+import traceback
+import weakref
+
+class Payload:
+    def __repr__(self):
+        return &quot;synthetic-local-marker&quot;
+
+def fail(refs):
+    payload = Payload()
+    refs.append(weakref.ref(payload))
+    raise RuntimeError(&quot;synthetic-message-marker&quot;)
+
+def stage(kind, refs):
+    try:
+        fail(refs)
+    except RuntimeError as error:
+        if kind == &quot;live&quot;:
+            return error
+        return traceback.TracebackException.from_exception(
+            error, capture_locals=(kind == &quot;locals&quot;)
+        )
+
+live_refs, snapshot_refs, local_refs = [], [], []
+live = stage(&quot;live&quot;, live_refs)
+snapshot = stage(&quot;snapshot&quot;, snapshot_refs)
+with_locals = stage(&quot;locals&quot;, local_refs)
+gc.collect()
+assert live_refs[0]() is not None
+assert snapshot_refs[0]() is None and local_refs[0]() is None
+assert &quot;synthetic-message-marker&quot; in &quot;&quot;.join(snapshot.format())
+assert &quot;synthetic-local-marker&quot; not in &quot;&quot;.join(snapshot.format())
+assert &quot;synthetic-local-marker&quot; in &quot;&quot;.join(with_locals.format())
+del live
+gc.collect()
+assert live_refs[0]() is None
+</code></pre>
+<p>本地 CPython 3.14.5 的断言通过。显式保留原异常的一组在第一次回收后仍找得到对象，两个快照组找不到了。删除保存的原异常以后，那一组的局部对象也能回收。这个结果说明了测试中观察到的引用边界，不能据此计算线上每条异常的字节数，也不能保证各实现会用同样时点回收。程序在测试点主动调用垃圾回收，用来减小测试对运行时何时自动回收的依赖。</p>
+<p>更有意思的是，打开局部表示的快照仍能把合成标记写进格式化信息，即使原来的对象已经不再存活。不复制活对象并不能推出未保存内容。真实局部变量的字符串表示可能包含业务标识，也可能由程序自定义。在配置里启用该选项以前，应明确示例中的标记可以出现在哪一级日志，并用合成值检查实际输出流向。错误消息也独立于这个开关，默认快照仍含有本例里的消息。只在测试里检查局部对象已释放，无法代替核对消息和上下文有没有被恰当处理。</p>
+<h2 id="格式化可以晚一点，保留范围应当更早决定"><a href="#格式化可以晚一点，保留范围应当更早决定" class="headerlink" title="格式化可以晚一点，保留范围应当更早决定"></a>格式化可以晚一点，保留范围应当更早决定</h2><p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/traceback.html#traceback.TracebackException.format">格式化接口</a>允许按快照内容生成后续显示。接入时可先用少量字段处理普通错误，例如错误类别、操作阶段与能关联到系统记录的事件标识。对确有分析必要的失败，才保留更详细的栈。将来要跨进程发送，还得定义具体的传输结构和字符限制，不能只把当前对象丢进开销和兼容性都未明的序列化通道。若业务处理使用异常组来区分失败分支，可以参考<a href="/zh-CN/2026/12/05/python-exceptiongroup-except-star-remainder/">except star 处理后还剩哪些错误</a>。诊断快照的输出不承担重新分配组内责任的工作。</p>
+<p>若希望一段时间内保留更多上下文，选项也最好由受控环境和日志目的地共同决定。比如合成复现中可以打开局部表示，普通运行时则用默认关闭和筛选过的消息。故障如果在采集诊断时触发另一个异常，应保留至少一个简单的原始事件标识与错误种类，让记录仍能回到产生它的那一步。这里没有模拟第二次异常，因为处理路径由具体日志设施决定。可以把失败的格式化策略放到对应环境的测试场景，并检查是否会丢失原来的错误归属。</p>
+<h2 id="对象释放了，积压风险就消失了吗？"><a href="#对象释放了，积压风险就消失了吗？" class="headerlink" title="对象释放了，积压风险就消失了吗？"></a>对象释放了，积压风险就消失了吗？</h2><p>队列仍然能够累积快照和格式化后的字符串。释放单个局部对象解决的是引用边界，容量风险则取决于进入队列的速度、每条记录允许的大小、消费失败与重试策略。可以为压力验收造一个可暂停的发送端，限制它消费速度，观测到达上限以后记录怎样被丢弃、合并或转成计数，还要检查正常恢复后能否清空积压。这里没有运行这一组压力验收，也没有把引用断言当作资源上限。容量验收还可以模拟消息与大小同时变化。相同的条数可能来自一批简短的错误，也可能全是很深的回溯。先为每条确定保留项和截断标记，再让慢速发送端承接两种流量，检查是否都留下了足够的事件标识。只在队列长度到顶时记一次告警，报表便无法还原丢掉的是哪类信息。这里的容量例用于测试设计，未运行实际压力测试。</p>
+<p>上线前最容易做对的第一项，是让弱引用测试与输出字段测试各自有一个明确的失败例。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/traceback.html#traceback.TracebackException" rel="noopener">traceback — Print or retrieve a stack traceback — Python 3.14.11 documentation · class traceback.TracebackException(exc_type, exc_value, exc_traceback, *, limit=None, lookup_lines=True, capture_lo</a></li><li><a target="_blank" href="https://docs.python.org/3.14/library/traceback.html#traceback.TracebackException.format" rel="noopener">traceback — Print or retrieve a stack traceback — Python 3.14.11 documentation · format(*, chain=True)</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--quality" href="/zh-CN/categories/Quality/">Quality</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fpython-tracebackexception-delayed-format-lifetime%2F&text=%E4%B8%BA%E4%BB%80%E4%B9%88%E6%8A%8A%20Python%20%E5%BC%82%E5%B8%B8%E6%94%BE%E8%BF%9B%E9%98%9F%E5%88%97%E5%90%8E%EF%BC%8C%E5%B1%80%E9%83%A8%E5%AF%B9%E8%B1%A1%E8%BF%98%E6%B4%BB%E7%9D%80%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fpython-tracebackexception-delayed-format-lifetime%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E4%B8%BA%E4%BB%80%E4%B9%88%E6%8A%8A%20Python%20%E5%BC%82%E5%B8%B8%E6%94%BE%E8%BF%9B%E9%98%9F%E5%88%97%E5%90%8E%EF%BC%8C%E5%B1%80%E9%83%A8%E5%AF%B9%E8%B1%A1%E8%BF%98%E6%B4%BB%E7%9D%80%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fpython-tracebackexception-delayed-format-lifetime%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/14/python-zip-longest-missing-slot-sentinel/">
+              <span>上一篇</span>
+              <strong>zip_longest 补出的 None，能与收到的 None 区分吗？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/14/python-linecache-source-version-mismatch/">
+              <span>下一篇</span>
+              <strong>文件改了，Python 诊断为什么还显示旧的源行？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#暂存诊断的对象不同，保留的内容也不同">暂存诊断的对象不同，保留的内容也不同</a>
+          
+            <a class="toc-link toc-link--h2" href="#用弱引用观察活对象、快照和局部文本">用弱引用观察活对象、快照和局部文本</a>
+          
+            <a class="toc-link toc-link--h2" href="#格式化可以晚一点，保留范围应当更早决定">格式化可以晚一点，保留范围应当更早决定</a>
+          
+            <a class="toc-link toc-link--h2" href="#对象释放了，积压风险就消失了吗？">对象释放了，积压风险就消失了吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>232</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>106</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/python-format-map-missing-field-policy/">Python 文本预览怎样允许少字段，又拦住拼错字段？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/python-ipaddress-collapse-prefix-ownership/">Python 合并 CIDR 如何保留地址集合与归属？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/python-linecache-source-version-mismatch/">文件改了，Python 诊断为什么还显示旧的源行？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
