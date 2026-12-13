@@ -1,0 +1,480 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PVC 写着 ReadWriteOnce，为什么同节点还能有两个 Pod？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="按官方访问模式定义区分单节点与单 Pod。完整只读消费者方案未执行，保留 CSI 条件、重叠窗口和业务单写者边界。">
+  
+  
+    <meta name="keywords" content="RWO,RWOP,卷访问范围">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/14/kubernetes-readwriteonce-node-not-pod/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PVC 写着 ReadWriteOnce，为什么同节点还能有两个 Pod？ | Midnight blog">
+    <meta property="og:description" content="按官方访问模式定义区分单节点与单 Pod。完整只读消费者方案未执行，保留 CSI 条件、重叠窗口和业务单写者边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/","name":"PVC 写着 ReadWriteOnce，为什么同节点还能有两个 Pod？ | Midnight blog","description":"按官方访问模式定义区分单节点与单 Pod。完整只读消费者方案未执行，保留 CSI 条件、重叠窗口和业务单写者边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/","headline":"PVC 写着 ReadWriteOnce，为什么同节点还能有两个 Pod？","description":"按官方访问模式定义区分单节点与单 Pod。完整只读消费者方案未执行，保留 CSI 条件、重叠窗口和业务单写者边界。","inLanguage":"zh-CN","datePublished":"2026-12-13T19:21:11.000Z","dateModified":"2026-12-13T19:21:11.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://kubernetes.io/docs/concepts/storage/persistent-volumes/","https://kubernetes.io/docs/concepts/workloads/pods/"],"keywords":"Kubernetes, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PVC 写着 ReadWriteOnce，为什么同节点还能有两个 Pod？","item":"https://www.zyweb.vip/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/" selected>zh-CN</option><option value="/en/2026/12/14/kubernetes-readwriteonce-node-not-pod/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/" selected>zh-CN</option><option value="/en/2026/12/14/kubernetes-readwriteonce-node-not-pod/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--kubernetes">Kubernetes</span>
+      <time datetime="2026-12-13T19:21:11.000Z">2026-12-14</time>
+    </div>
+
+    <h1>PVC 写着 ReadWriteOnce，为什么同节点还能有两个 Pod？</h1>
+
+    
+      <p class="post-hero__summary">按官方访问模式定义区分单节点与单 Pod。完整只读消费者方案未执行，保留 CSI 条件、重叠窗口和业务单写者边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T19:21:11.000Z">2026-12-14</time> · 预计阅读 8 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/14/kubernetes-readwriteonce-node-not-pod/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/14/kubernetes-readwriteonce-node-not-pod/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>ReadWriteOnce 允许同节点多个 Pod 使用卷。</li><li>ReadWriteOncePod 具有不同范围且需要 CSI 与版本支持。</li><li>绑定、重叠读回和应用写入资格必须分别验收。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一份 PVC 标着 ReadWriteOnce，同一节点上的两个 Pod 仍可能访问它。这不一定是平台违背了 Once：这个模式的单一范围是节点，不是 Pod。把它当作单写应用的互斥锁，可能在卷已经正确挂载时，仍让两份业务进程同时认为自己有写入资格。</p>
+<h2 id="先读清单一范围"><a href="#先读清单一范围" class="headerlink" title="先读清单一范围"></a>先读清单一范围</h2><p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes">Kubernetes 持久卷的访问模式原文</a>把 ReadWriteOnce 定义为单节点读写，并明确允许同节点多个 Pod 访问。一个卷、一个声明、一个节点与一个消费者，是四个不同的计数对象；不能从 PVC 已经 Bound 推出只有一个 Pod 能使用它。</p>
+<p>同一原文给出 ReadWriteOncePod，目的是限制整个集群中只有一个 Pod 读取或写入该 PVC。它自 Kubernetes 一点二九稳定，只支持 CSI 卷，要求 Kubernetes 一点二二及以上；还列出 csi-provisioner 三点零、csi-attacher 三点三、csi-resizer 一点三这些最低侧车版本。采用前仍需核对实际驱动支持，不是只把字段换成长一点的名字。</p>
+<p>本文读取的是本次滚动更新的官方页面，不据此声称任何集群已升级或符合条件。没有访问 API、创建资源、拉取镜像或运行存储实验。下方是完整但未执行的受控方案，所有挂载与日志结果都是待验证项，不是实测成功。</p>
+<h2 id="同节点对照要保持哪些输入"><a href="#同节点对照要保持哪些输入" class="headerlink" title="同节点对照要保持哪些输入"></a>同节点对照要保持哪些输入</h2><p>准备一个自有测试命名空间，名称为 ops-storage-lab。经环境所有者核对的 CSI StorageClass 在清单中记作 approved-csi-lab；它不是声称已经存在的通用类名，实际使用前必须替换并记录。节点选择器中的 lab-node-a 也必须替换成真实主机标签值，不假定它等于节点对象名称。</p>
+<p>第一份清单同时描述 RWO 声明与第一个消费者。卷内预先放入非敏感 marker.txt，内容为 synthetic-volume，并确认准备数据的临时写入者已经退出。本轮只读该标记，不用并发写文件去制造数据损坏；读回也不能代表数据库多写兼容性。</p>
+<pre><code class="yaml">apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ops-rwo
+  namespace: ops-storage-lab
+spec:
+  storageClassName: approved-csi-lab
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader-a
+  namespace: ops-storage-lab
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: lab-node-a
+  restartPolicy: Never
+  containers:
+    - name: reader
+      image: python:3.13-alpine
+      command: [python3, -u, -c]
+      args:
+        - |
+          import json, os, pathlib, time
+          marker = pathlib.Path(&#39;/mnt/marker.txt&#39;).read_text().strip()
+          print(json.dumps({&#39;uid&#39;: os.environ[&#39;POD_UID&#39;],
+                            &#39;marker&#39;: marker}), flush=True)
+          time.sleep(60)
+      env:
+        - name: POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+      volumeMounts:
+        - name: data
+          mountPath: /mnt
+          readOnly: true
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: ops-rwo
+        readOnly: true
+</code></pre>
+<p>实验应先建立等价的新卷基线、准备合成内容，再让第一个消费者确实进入运行。声明一保存就创建第二个消费者，会把“还没制备好卷”混进访问范围判断。这里省略了资源创建命令，也没有把 YAML 能被读取当作 admission 或驱动已经接受。</p>
+<p>第二份清单使用相同 PVC 和节点约束，只改变消费者身份。观察时必须确认第一个进程仍在六十秒有限保留窗口内；若它已经退出，后来第二个成功不能证明两者曾并存。</p>
+<pre><code class="yaml">apiVersion: v1
+kind: Pod
+metadata:
+  name: reader-b
+  namespace: ops-storage-lab
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: lab-node-a
+  restartPolicy: Never
+  containers:
+    - name: reader
+      image: python:3.13-alpine
+      command: [python3, -u, -c]
+      args:
+        - |
+          import json, os, pathlib, time
+          marker = pathlib.Path(&#39;/mnt/marker.txt&#39;).read_text().strip()
+          print(json.dumps({&#39;uid&#39;: os.environ[&#39;POD_UID&#39;],
+                            &#39;marker&#39;: marker}), flush=True)
+          time.sleep(60)
+      env:
+        - name: POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+      volumeMounts:
+        - name: data
+          mountPath: /mnt
+          readOnly: true
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: ops-rwo
+        readOnly: true
+</code></pre>
+<h2 id="哪些观察才能支持解释"><a href="#哪些观察才能支持解释" class="headerlink" title="哪些观察才能支持解释"></a>哪些观察才能支持解释</h2><p>先保存 PVC 绑定的实际 PV、访问模式、驱动身份和节点约束，再保存两份 Pod UID、实际 nodeName、容器状态与本轮日志。两者调度在同一节点、在重叠窗口内都读到合成标记，才支持这次环境中的同节点多消费者观察。只看到两份 Pod 对象，不能证明都已挂载；只看到同名日志，也可能混入旧 UID 或已经结束的轮次。</p>
+<p>即使两个读回都通过，也只验收这里的只读消费。它不证明真实数据文件可以由两个写者安全修改，不证明驱动所有访问模式都工作，更不保证应用主节点身份唯一。若第一份 Pod 根本没读到标记，应先查制备、调度、挂载、路径与权限，不能把这些失败统称为 RWO 拒绝第二个消费者。</p>
+<p>访问模式还承担声明与卷的匹配条件，不应被理解成文件系统中的完整写保护。原文特别提醒，某些模式名称不保证挂载之后自动禁止写入。本例在卷引用与容器挂载处都明确只读，是另一个配置选择；不能删去它后仍声称实验没有写入风险。真正数据是否可改，还需要结合挂载选项、后端能力和权限核对。</p>
+<p>同名资源也不能代替身份链。若实验中删除重建了声明或消费者，保存新旧对象的唯一身份与卷绑定关系，避免把前一轮标记读回挪给后一轮资源。准备数据的那次挂载不属于两消费者重叠观察，应单独记录它何时退出；否则未退出的准备者本身就改变了消费者数量。</p>
+<p>跨节点第二消费者应另作独立条件，不把它与同节点结果混合。RWO 的单节点合同并不许诺所有跨节点请求都会显示同一条错误或停在同一状态；调度、附加与挂载路径受具体驱动和拓扑影响。保存实际事件与阶段，比预填一个固定错误字符串更能解释哪里拒绝了请求。</p>
+<h2 id="要求单-Pod-时怎样重做对照"><a href="#要求单-Pod-时怎样重做对照" class="headerlink" title="要求单 Pod 时怎样重做对照"></a>要求单 Pod 时怎样重做对照</h2><p>若真实需求是单 Pod 卷访问，先确认前述 CSI 与版本条件，再准备全新、支持 RWOP 的测试声明。使用新名称和独立卷，将访问模式换为 ReadWriteOncePod，并同步更新两份消费者引用；不要把直接修改已绑定声明当作迁移步骤。已有数据迁移还涉及备份、驱动能力与独立操作政策，本例没有执行。</p>
+<p>先让一个消费者保持运行，再请求同卷第二个 Pod，记录它是否被阻止以及对应原因。必须把第一消费者仍活着的区间与第二者的实际进程状态对齐。若第一者已经退出，后来第二者能运行并不违反单 Pod 范围，反而可能只是合法交接。没有构造出重叠条件，就应保留未验证，而不是把任何 Pending 都填成互斥通过。</p>
+<p>RWOP 的范围仍是 Pod。一个 Pod 内可以存在多个容器或进程，应用的主从角色、请求去重和提交权限并不会由这个字段自动分配。要限制某个逻辑操作只有一个有效写者，还需应用侧协议和结果证据，不能只用卷已挂载或 Pod 数量签收业务互斥。</p>
+<p><a href="/zh-CN/2026/11/15/kubernetes-storage-wait-first-consumer-nodename/">延迟绑定与调度路径</a>回答卷为什么仍在等待，本题回答绑定后允许哪些消费者。验收记录中分别写下节点范围、Pod 范围、实际读回和应用写入合同，才能知道应该修访问模式、环境准备，还是根本没有实现的单写者控制。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/" rel="noopener">Kubernetes Persistent Volumes — access modes</a></li><li><a target="_blank" href="https://kubernetes.io/docs/concepts/workloads/pods/" rel="noopener">Kubernetes Pods — what is a Pod</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--kubernetes" href="/zh-CN/tags/Kubernetes/">Kubernetes</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fkubernetes-readwriteonce-node-not-pod%2F&text=PVC%20%E5%86%99%E7%9D%80%20ReadWriteOnce%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%90%8C%E8%8A%82%E7%82%B9%E8%BF%98%E8%83%BD%E6%9C%89%E4%B8%A4%E4%B8%AA%20Pod%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fkubernetes-readwriteonce-node-not-pod%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PVC%20%E5%86%99%E7%9D%80%20ReadWriteOnce%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%90%8C%E8%8A%82%E7%82%B9%E8%BF%98%E8%83%BD%E6%9C%89%E4%B8%A4%E4%B8%AA%20Pod%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fkubernetes-readwriteonce-node-not-pod%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/14/cmake-execute-process-pipeline-last-status/">
+              <span>上一篇</span>
+              <strong>CMake 多个 COMMAND，为何前面失败却只看见零退出？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/14/aria-modal-state-not-focus-management/">
+              <span>下一篇</span>
+              <strong>只加 aria-modal，为什么还不能说弹窗已模态？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先读清单一范围">先读清单一范围</a>
+          
+            <a class="toc-link toc-link--h2" href="#同节点对照要保持哪些输入">同节点对照要保持哪些输入</a>
+          
+            <a class="toc-link toc-link--h2" href="#哪些观察才能支持解释">哪些观察才能支持解释</a>
+          
+            <a class="toc-link toc-link--h2" href="#要求单-Pod-时怎样重做对照">要求单 Pod 时怎样重做对照</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>233</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>106</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/kubernetes-recreate-upgrade-not-singleton-lock/">Deployment 用 Recreate，是否任何时候都只有一个实例？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/kubernetes-daemonset-cordon-toleration/">节点已经 cordon，DaemonSet 为什么还能放上去？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/kubernetes-node-affinity-terms-or-expressions-and/">节点亲和性加了一组条件，为什么可选节点反而更多？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
