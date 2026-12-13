@@ -1,0 +1,394 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite 对比多列时，NULL 为什么有时不改变结果？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 SQLite 行值比较重现真、假与未知，再区分排序、导入筛选和空值安全相等。">
+  
+  
+    <meta name="keywords" content="SQLite,row values,NULL,tuple comparison">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/14/sqlite-row-value-null-comparison-short-circuit/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite 对比多列时，NULL 为什么有时不改变结果？ | Midnight blog">
+    <meta property="og:description" content="用 SQLite 行值比较重现真、假与未知，再区分排序、导入筛选和空值安全相等。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/","name":"SQLite 对比多列时，NULL 为什么有时不改变结果？ | Midnight blog","description":"用 SQLite 行值比较重现真、假与未知，再区分排序、导入筛选和空值安全相等。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/","headline":"SQLite 对比多列时，NULL 为什么有时不改变结果？","description":"用 SQLite 行值比较重现真、假与未知，再区分排序、导入筛选和空值安全相等。","inLanguage":"zh-CN","datePublished":"2026-12-13T19:08:05.000Z","dateModified":"2026-12-13T19:08:05.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/rowvalue.html#row_value_comparisons"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite 对比多列时，NULL 为什么有时不改变结果？","item":"https://www.zyweb.vip/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/" selected>zh-CN</option><option value="/en/2026/12/14/sqlite-row-value-null-comparison-short-circuit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/" selected>zh-CN</option><option value="/en/2026/12/14/sqlite-row-value-null-comparison-short-circuit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-13T19:08:05.000Z">2026-12-14</time>
+    </div>
+
+    <h1>SQLite 对比多列时，NULL 为什么有时不改变结果？</h1>
+
+    
+      <p class="post-hero__summary">用 SQLite 行值比较重现真、假与未知，再区分排序、导入筛选和空值安全相等。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T19:08:05.000Z">2026-12-14</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/14/sqlite-row-value-null-comparison-short-circuit/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/14/sqlite-row-value-null-comparison-short-circuit/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>行值比较有可能在后续 NULL 出现前确定顺序。</li><li>等号可由已知的不等分量判定为假。</li><li>将未知与筛选拒绝分别验收。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>SQLite 的行值比较不必一遇到 NULL 就返回 NULL。如果第一列已经决定大小，后面一个未知的值也改变不了结果。对等号来说，即使早一列未知，只要另一列确定不相等，整体仍是假。排查使用多列条件的导入时，可以先把比较结果投影出来，再判断哪些记录该通过、拒绝或转给人工复核。</p>
+<h2 id="先看同一份查询里的六个输出"><a href="#先看同一份查询里的六个输出" class="headerlink" title="先看同一份查询里的六个输出"></a>先看同一份查询里的六个输出</h2><p>编辑使用 Python 的 SQLite 接口，运行库为 <code>3.53.1</code>。这个查询不依赖表，六列刻意安排成两组，先用小于号检查坐标，再用等号和 IS 检查相等。SQL NULL 在 Python 的查询结果里显示为 None。</p>
+<pre><code class="sql">SELECT (2,NULL) &lt; (3,9)     AS decided_true,
+       (2,NULL) &lt; (2,9)     AS undecided_order,
+       (3,NULL) &lt; (2,9)     AS decided_false,
+       (2,NULL,7) = (2,9,8) AS unequal_third,
+       (2,NULL,7) = (2,9,7) AS unknown_second,
+       (2,NULL) IS (2,NULL) AS null_safe_equal;
+</code></pre>
+<p>这六列依次返回 <code>1、NULL、0、0、NULL、1</code>。对小于号，第一个不同的已知坐标可以决定顺序。例如 <code>(2,NULL) &lt; (3,9)</code> 由首列决定为真；而如果第一列都是 2，后一个位置的未知值可能使比较为真，也可能为假，结果就是 NULL。对等号，第一项相等、第二项未知，但第三项七和八已经不同，整体为假。当第三项也相等时，第二项才使结果保持未知。SQLite 文档把这条规则写成从左到右比较各个标量。它描述结果的判定依据，不应理解为对表达式副作用或执行次数的保证。<a target="_blank" rel="noopener" href="https://www.sqlite.org/rowvalue.html#row_value_comparisons">SQLite 行值比较</a></p>
+<p>最后一列用 IS 验证两个同位置的 NULL 可视为相同。这适合检查两个导出版本是否保留相同的缺值状态。如果合同要求所有新记录都必须真实填写某字段，那么两个缺值都出现仍需要另行报告，不能拿 IS 通过代替字段完整性验收。工作流程可以同时保留完整性检查与比较结果。在边界核对中，前者负责这个字段能否参与决定，后者说明当前信息够不够判断两份值。</p>
+<h2 id="WHERE-可能把未知行留在报表之外"><a href="#WHERE-可能把未知行留在报表之外" class="headerlink" title="WHERE 可能把未知行留在报表之外"></a>WHERE 可能把未知行留在报表之外</h2><p>假设导入程序只接受版本元组小于 <code>(2,9)</code> 的记录。编辑另测了五行，原值依次是 <code>(1,NULL)</code>、<code>(2,NULL)</code>、<code>(2,7)</code>、<code>(2,9)</code> 和 <code>(3,NULL)</code>。比较结果为真、未知、真、假、假。第一行虽然不知小版本，主版本已经在界线以内；最后一行同样缺小版本，却早已超出界线。第二行与目标主版本相同，才需要知道小版本才能决定。直接把条件写进 WHERE 会只留下两条真结果，剩下三条没有区分明确拒绝和资料不足。</p>
+<p>一份需要对账的导入可以先投影比较状态，再按真、假、未知各自统计。对未知记录保留原始版本字段和记录身份，等上游补报或人工选择处置。把所有 NULL 先替换成固定数值会改变比较问题。例如补成零等于自行选择了最小的小版本，即使将来真实文件写的是十二也不再能告诉用户原来未定。在接收旧数据时，如果有独立协议明确缺少小版本等同于初版，则可以转换，但要区分按协议补值与无人能确认的缺值。</p>
+<p>另外，列次序是合同的一部分。如果版本比较由主版本优先，那么 <code>(major,minor)</code> 是自然顺序。若维护者调换元组顺序来配合某份导出，结果可能随未填字段改变。验证时同时记录所比较的目标值、字段次序和决策，把两个只换列顺序的样例放在评审中。另一类常被混淆的问题是从结果中怎样挑选行，站内的<a href="/zh-CN/2026/12/04/sqlite-bare-column-max-tie-selection/">SQLite MAX 并列时怎样选择对应行</a>说明了聚合有自己的匹配规则。比较输出本身没有替调用者选择一条代表记录。</p>
+<h2 id="NULL-排在最后，就能沿原元组比较继续翻页吗？"><a href="#NULL-排在最后，就能沿原元组比较继续翻页吗？" class="headerlink" title="NULL 排在最后，就能沿原元组比较继续翻页吗？"></a>NULL 排在最后，就能沿原元组比较继续翻页吗？</h2><p>排序条件可以明确将空值放在一端，但下一页谓词仍会独立执行三值比较。如果游标是某个非空版本，排序表尾有若干空版本，它们在排序结果中有位置；拿原始元组直接比，某些行仍可能因为未知而无法越过 WHERE。对于确实需要访问空值区域的界面，可以先定义空值区域的标记和区域内的次序，再分别写出跨区与区内的条件。若筛选语义本来就要求版本可比较，反而可以把未知区域放在另一张待核对列表。验收时不要只对照有完整版本的记录，要让分页跨过有 NULL 的位置。</p>
+<p>测试还可以从业务重复入库来设计。为同一记录准备两个缺值状态相同的快照，确认等号仍保留未知，而空值安全比较可以辨认状态没变。再准备一个字段明知不同、另一个字段未知的对象，确认不能因为看到空值就送入人工池，忽略了已经能判定的更改。如果业务要拦截所有缺字段记录，应单独验证这一步先于写入动作。对于依赖比较结果的自动处理，每次运行可同时核对通过、拒绝与待复核数量是否加回原批次；这样就能发现 SQL 对未知结果的默认过滤使原始记录少了几条。</p>
+<p>导入规则扩到三列时，可以从一份包含早期版本、本期版本和晚期版本的样本出发，只改最后一列的填值。该样例应证明只有前面两列都无法确定大小时，第三列才改变顺序。再把同一份数据送入比较版本是否相等的路径，会看到后面的已知差异仍可能影响结论。这样能防止调用方把为小于号写的简化分支复制到等值检查里。发布记录还可把列的业务含义、允许的存储类型和空值政策放在一起，核对新导入器有没有把版本数字变成文本或者默认值。只看 SQL 语句一致，并不能确认两侧比较的是同一种输入。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/rowvalue.html#row_value_comparisons" rel="noopener">SQLite Row Values, Row Value Comparisons</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fsqlite-row-value-null-comparison-short-circuit%2F&text=SQLite%20%E5%AF%B9%E6%AF%94%E5%A4%9A%E5%88%97%E6%97%B6%EF%BC%8CNULL%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9C%89%E6%97%B6%E4%B8%8D%E6%94%B9%E5%8F%98%E7%BB%93%E6%9E%9C%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fsqlite-row-value-null-comparison-short-circuit%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20%E5%AF%B9%E6%AF%94%E5%A4%9A%E5%88%97%E6%97%B6%EF%BC%8CNULL%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9C%89%E6%97%B6%E4%B8%8D%E6%94%B9%E5%8F%98%E7%BB%93%E6%9E%9C%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fsqlite-row-value-null-comparison-short-circuit%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/13/nginx-proxy-redirect-location-not-body/">
+              <span>上一篇</span>
+              <strong>proxy_redirect 改了跳转，页面里的上游地址为什么还在？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/14/postgres-tablesample-before-where-sampling-frame/">
+              <span>下一篇</span>
+              <strong>PostgreSQL TABLESAMPLE 抽了 10%，为什么筛完不是预期条数？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先看同一份查询里的六个输出">先看同一份查询里的六个输出</a>
+          
+            <a class="toc-link toc-link--h2" href="#WHERE-可能把未知行留在报表之外">WHERE 可能把未知行留在报表之外</a>
+          
+            <a class="toc-link toc-link--h2" href="#NULL-排在最后，就能沿原元组比较继续翻页吗？">NULL 排在最后，就能沿原元组比较继续翻页吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>232</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>101</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">SQLite 的索引明明存在，INDEXED BY 为什么仍报错？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/sqlite-update-of-trigger-misspelled-column/">SQLite UPDATE OF 写错列名，为什么迁移仍能成功？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/sqlite-json-each-null-missing-cardinality/">SQLite json_each 为什么给 JSON null 一行？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
