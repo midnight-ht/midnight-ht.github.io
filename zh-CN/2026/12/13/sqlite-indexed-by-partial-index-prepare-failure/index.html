@@ -1,0 +1,401 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite 的索引明明存在，INDEXED BY 为什么仍报错？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用局部索引重现不存在与不可用两种准备错误，区分索引的行覆盖、查询结果与发布回归。">
+  
+  
+    <meta name="keywords" content="SQLite,INDEXED BY,partial index,query planning">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite 的索引明明存在，INDEXED BY 为什么仍报错？ | Midnight blog">
+    <meta property="og:description" content="用局部索引重现不存在与不可用两种准备错误，区分索引的行覆盖、查询结果与发布回归。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/","name":"SQLite 的索引明明存在，INDEXED BY 为什么仍报错？ | Midnight blog","description":"用局部索引重现不存在与不可用两种准备错误，区分索引的行覆盖、查询结果与发布回归。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/","headline":"SQLite 的索引明明存在，INDEXED BY 为什么仍报错？","description":"用局部索引重现不存在与不可用两种准备错误，区分索引的行覆盖、查询结果与发布回归。","inLanguage":"zh-CN","datePublished":"2026-12-13T02:32:32.000Z","dateModified":"2026-12-13T02:32:32.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://sqlite.org/lang_indexedby.html#how_indexed_by_works","https://sqlite.org/partialindex.html#queries_using_partial_indexes"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite 的索引明明存在，INDEXED BY 为什么仍报错？","item":"https://www.zyweb.vip/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/" selected>zh-CN</option><option value="/en/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/" selected>zh-CN</option><option value="/en/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-13T02:32:32.000Z">2026-12-13</time>
+    </div>
+
+    <h1>SQLite 的索引明明存在，INDEXED BY 为什么仍报错？</h1>
+
+    
+      <p class="post-hero__summary">用局部索引重现不存在与不可用两种准备错误，区分索引的行覆盖、查询结果与发布回归。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T02:32:32.000Z">2026-12-13</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>INDEXED BY 是索引硬约束。</li><li>覆盖不足与索引不存在是两种故障。</li><li>用应用查询与绑定方式做真实准备测试。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>SQLite 的 <code>INDEXED BY</code> 要求语句使用点名的索引。如果那个索引只覆盖开放工单，查询却要看同一负责人的所有工单，语句会在准备阶段失败。索引存在也无法补出没收录的行。遇到这种错误，先核对查询需要的行是否都在索引范围内，再判断是否有必要保留对具体访问路径的要求。</p>
+<h2 id="同一张工单表，三种查询结果"><a href="#同一张工单表，三种查询结果" class="headerlink" title="同一张工单表，三种查询结果"></a>同一张工单表，三种查询结果</h2><p>编辑使用 Python 连接 SQLite <code>3.53.1</code> 内存数据库。以下夹具准备了三张工单，其中北区负责人有两张，只有第一张开放。索引只收录所有开放工单的负责人和相应行。</p>
+<pre><code class="sql">CREATE TABLE jobs(id INTEGER PRIMARY KEY, owner TEXT, state TEXT);
+CREATE INDEX jobs_open_owner ON jobs(owner) WHERE state=&#39;open&#39;;
+INSERT INTO jobs VALUES
+  (1,&#39;north&#39;,&#39;open&#39;),(2,&#39;north&#39;,&#39;closed&#39;),(3,&#39;south&#39;,&#39;open&#39;);
+
+SELECT id FROM jobs INDEXED BY jobs_open_owner
+WHERE owner=&#39;north&#39; AND state=&#39;open&#39;;
+
+SELECT id FROM jobs INDEXED BY jobs_open_owner
+WHERE owner=&#39;north&#39;;
+
+SELECT id FROM jobs WHERE owner=&#39;north&#39;;
+</code></pre>
+<p>第一条 SELECT 返回工单 1，第二条报 <code>no query solution</code>，第三条返回工单 1 和 2。分别执行三个查询，避免客户端在错误处中止而漏掉第三项。第一条的查询计划指明使用 <code>jobs_open_owner</code> 搜索，第三条在这个极小夹具中扫描表。删掉索引后重跑第一条，则报 <code>no such index: jobs_open_owner</code>。这两个错误分别对应“索引存在但用不上”和“对象不存在”。排查时若先从缺对象入手，可能会反复重建一个本来就不适用于该语句的索引。<a target="_blank" rel="noopener" href="https://sqlite.org/lang_indexedby.html#how_indexed_by_works">SQLite INDEXED BY 说明</a></p>
+<p>差异来自两个条件。查询必须可以使用这项局部索引，且 SQLite 必须能够识别查询的筛选条件蕴含索引谓词。第一条的 <code>state=&#39;open&#39;</code> 与索引谓词相符，每个符合查询的工单都一定在索引中。第二条只限制负责人，已关闭的工单二也是候选，却没进索引。若去掉强制条件，优化器能选择覆盖所需行的访问路径。局部索引的官方说明还强调，查询规划器使用有限的匹配规则，并不会把任意一个同义条件都变成同一种形式。<a target="_blank" rel="noopener" href="https://sqlite.org/partialindex.html#queries_using_partial_indexes">SQLite 局部索引适用条件</a></p>
+<p>这一点在查询模板改动时很容易碰到。用同一版本实测，<code>owner=? AND state=&#39;open&#39;</code> 绑定 north 可以返回 1；改成 <code>owner=? AND state=?</code> 后，即使参数是 north 和 open，指定索引的语句仍返回 <code>no query solution</code>。把状态条件改写成 <code>state IN (&#39;open&#39;)</code> 也失败。这里的结果说明，测试应执行应用实际提交的表达式和绑定路径，不能用看上去等价的手写查询替代。即使升级某个版本会改变部分判断，也要以目标运行库验证，不能把这次失败推广到所有 SQLite 版本和查询形状。</p>
+<h2 id="先定查询合同，再确定要不要固定访问路径"><a href="#先定查询合同，再确定要不要固定访问路径" class="headerlink" title="先定查询合同，再确定要不要固定访问路径"></a>先定查询合同，再确定要不要固定访问路径</h2><p>如果界面上真的只给当前待办，状态为开放就是接口的一部分。可以显式保留状态判断，无需让客户端到数据库取完所有工单再做筛选。如果界面已经增设历史查询，关闭状态应由查询正确返回，不能为了满足指定索引而加回一个会漏数据的约束。可考虑保留原开放队列查询，另写历史入口，让每项查询单独验证所需行。新索引是否划算则用真实分布、写入成本和性能指标决定；本文的小夹具只证明索引能否作为该查询的完整访问路径。</p>
+<p>SQLite 官方把 <code>INDEXED BY</code> 描述为回归保护一类的操作。平时调优可先观察计划以及稳定性，并用实际入口查询衡量延迟；站内的<a href="/zh-CN/2026/12/07/sqlite-pragma-optimize-connection-history/">SQLite PRAGMA optimize 与连接查询历史</a>提供了另一处统计维护背景。若维护者确实决定在敏感路径锁定已有索引，发布应运行包含数据库迁移和真实语句准备过程的集成测试。缓存着已经运行过的只读界面有用，但露不出新程序连接新结构时的准备错误。</p>
+<h2 id="发布时怎样验证兼容并保留退路？"><a href="#发布时怎样验证兼容并保留退路？" class="headerlink" title="发布时怎样验证兼容并保留退路？"></a>发布时怎样验证兼容并保留退路？</h2><p>同时测试正常索引、索引不存在、条件扩大和参数化四种路径。先断言业务结果的集合，例如开放查询只应包含工单一，历史查询则应包含一、二。再断言有硬约束的路径是否能准备成功；用计划检查时，关注是否使用指定索引的证据即可，不必比对整行诊断文字。应用如果必须支持暂时保留旧数据库，应该在测试里加载旧版本文件和新文件，用相同入口执行，而不是只在空文件重建后测一条查询。</p>
+<p>当决定取消索引硬约束时，先跑一轮结果对照，找出所有调用入口是否真的共享同一筛选范围，再根据实际业务量观察执行计划与耗时变化。把模式迁移和移除约束的顺序写进同一个发布检查：如果旧程序仍依赖索引名称，就不能先删对象再让旧程序访问数据库。若新程序已经不固定名称，可以先部署兼容它的查询，等仍使用该硬约束的进程全部退出后，再按版本清理旧索引。这个过程各有可核对的结果：业务范围没有改变，准备阶段不会断线，性能仍满足原先承诺的指标。</p>
+<p>如果应用会在查询准备失败时自动重试，可以给错误处理也留一条测试。一种安排是发现指定索引不可用时，切换到预先验证过的无约束查询。后备语句必须保留同样的筛选、排序和页面大小，否则看似恢复的页面实际返回了不同结果。还要为这次切换打上可观察的原因，区分缺少对象和谓词改变，以免回退运行很久却没人发现。对要求延迟稳定的后台路径，是否允许扫描整表应由业务容量和负载验证决定，不能因为本地三条记录执行很快就直接照搬。若准备错误本应阻止发布，则让发布检查明确失败，保留对应运行库、schema 版本和语句入口供核对。</p>
+<p>查询随数据合同演化时，还可以给工单状态加一个新类别，观察预期的不变量。开放列表与历史列表对新状态的归属可能不同。将新状态样例与被冻结索引的查询同时测试，可以较早发现索引谓词仍反映旧规则。更新谓词后，检查回滚到旧程序仍能访问相应索引，或者确认部署步骤从未同时运行两套不兼容规则。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://sqlite.org/lang_indexedby.html#how_indexed_by_works" rel="noopener">SQLite INDEXED BY, How INDEXED BY Works</a></li><li><a target="_blank" href="https://sqlite.org/partialindex.html#queries_using_partial_indexes" rel="noopener">SQLite Partial Indexes, Queries Using Partial Indexes</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fsqlite-indexed-by-partial-index-prepare-failure%2F&text=SQLite%20%E7%9A%84%E7%B4%A2%E5%BC%95%E6%98%8E%E6%98%8E%E5%AD%98%E5%9C%A8%EF%BC%8CINDEXED%20BY%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%8A%A5%E9%94%99%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fsqlite-indexed-by-partial-index-prepare-failure%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20%E7%9A%84%E7%B4%A2%E5%BC%95%E6%98%8E%E6%98%8E%E5%AD%98%E5%9C%A8%EF%BC%8CINDEXED%20BY%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%8A%A5%E9%94%99%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fsqlite-indexed-by-partial-index-prepare-failure%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/13/urlsearchparams-sort-key-not-value/">
+              <span>上一篇</span>
+              <strong>URLSearchParams.sort 为什么没把同名值排好？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/">
+              <span>下一篇</span>
+              <strong>PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一张工单表，三种查询结果">同一张工单表，三种查询结果</a>
+          
+            <a class="toc-link toc-link--h2" href="#先定查询合同，再确定要不要固定访问路径">先定查询合同，再确定要不要固定访问路径</a>
+          
+            <a class="toc-link toc-link--h2" href="#发布时怎样验证兼容并保留退路？">发布时怎样验证兼容并保留退路？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>231</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>96</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/sqlite-update-of-trigger-misspelled-column/">SQLite UPDATE OF 写错列名，为什么迁移仍能成功？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/sqlite-json-each-null-missing-cardinality/">SQLite json_each 为什么给 JSON null 一行？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/10/sqlite-text-length-nul-and-octets/">SQLite `length()` 返回 1，文本为何还占 5 字节？</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

@@ -1,0 +1,397 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="比较 PostgreSQL 17 与 18 的 jsonb_strip_nulls 签名，以及数组压缩怎样改变按位置读取的业务含义。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,jsonb_strip_nulls,JSONB,array positions">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/13/postgres-jsonb-strip-nulls-array-position/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？ | Midnight blog">
+    <meta property="og:description" content="比较 PostgreSQL 17 与 18 的 jsonb_strip_nulls 签名，以及数组压缩怎样改变按位置读取的业务含义。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/","name":"PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？ | Midnight blog","description":"比较 PostgreSQL 17 与 18 的 jsonb_strip_nulls 签名，以及数组压缩怎样改变按位置读取的业务含义。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/","headline":"PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？","description":"比较 PostgreSQL 17 与 18 的 jsonb_strip_nulls 签名，以及数组压缩怎样改变按位置读取的业务含义。","inLanguage":"zh-CN","datePublished":"2026-12-13T02:32:32.000Z","dateModified":"2026-12-13T02:32:32.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE","https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？","item":"https://www.zyweb.vip/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/" selected>zh-CN</option><option value="/en/2026/12/13/postgres-jsonb-strip-nulls-array-position/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/" selected>zh-CN</option><option value="/en/2026/12/13/postgres-jsonb-strip-nulls-array-position/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-13T02:32:32.000Z">2026-12-13</time>
+    </div>
+
+    <h1>PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？</h1>
+
+    
+      <p class="post-hero__summary">比较 PostgreSQL 17 与 18 的 jsonb_strip_nulls 签名，以及数组压缩怎样改变按位置读取的业务含义。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T02:32:32.000Z">2026-12-13</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/13/postgres-jsonb-strip-nulls-array-position/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>第二参数 true 会移除数组 null 元素。</li><li>压缩可能改变原坐标，而根 null 保留。</li><li>并行数组应先锁定元素身份再清理。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>在 PostgreSQL <code>18</code> 中，给 <code>jsonb_strip_nulls</code> 传入第二个参数 true，会连同数组里的 JSON null 一起删除。后面的元素随之往前移。对于一周每天一个槽位的记录，原来第二天的占位被去掉以后，原第三天的读数会变成第二项。若下标已经代表业务坐标，应保留占位，或在压缩前将坐标与元素一起保存。</p>
+<h2 id="对照对象字段与数组位置"><a href="#对照对象字段与数组位置" class="headerlink" title="对照对象字段与数组位置"></a>对照对象字段与数组位置</h2><p>编辑在隔离实例中执行了以下查询，主例使用 PostgreSQL <code>18.7</code>。假日和缺失日都可能导致样例数组里存在 null，但这里不预设业务原因，只检查写入者原来的三个位置能否对应到读出值。</p>
+<pre><code class="sql">WITH input(x) AS (
+  VALUES (&#39;{&quot;days&quot;:[10,null,30],&quot;obj&quot;:{&quot;note&quot;:null,&quot;ok&quot;:true},&quot;all&quot;:[null]}&#39;::jsonb)
+)
+SELECT jsonb_strip_nulls(x) AS keep_array_slots,
+       jsonb_strip_nulls(x,true) AS compact_arrays,
+       jsonb_strip_nulls(x,true)-&gt;&#39;days&#39;-&gt;1 AS new_second_day,
+       jsonb_strip_nulls(&#39;null&#39;::jsonb,true) IS NULL AS root_is_sql_null
+FROM input;
+</code></pre>
+<p>默认调用得到 <code>days=[10,null,30]</code>，传 true 得到 <code>days=[10,30]</code>，因此新的第二项是 30。两边都删除对象属性 <code>note</code>，保留 <code>ok</code>。只含 null 的 <code>all</code> 在默认输出为 <code>[null]</code>，压缩后为 <code>[]</code>；其父对象属性还在。输入是独立的 JSON null 时，函数仍返回 JSON null，最后一列是 false。看起来都是空值的情况可能来自不同层级，最简单的方法是把容器、元素和属性作为测试中的三个独立观测点。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE">PostgreSQL 18 JSON 处理函数</a></p>
+<p>这个函数首先承诺递归剔除值为 JSON null 的对象字段，不意味着所有可空路径在输出都消失。对数组的第二参数为 false 时，数组内的一整个 null 元素保留；但里面如果是对象，该对象自己的 null 字段仍会删除。参数为 true 时，null 数组元素没有占位但对象仍在，即使对象由于字段被清理只剩空对象。清洗策略如果需要区分来源遗漏、业务明确清空和空容器，可先保存原始形状。站内的<a href="/zh-CN/2026/10/19/postgres-json-null-sql-null/">PostgreSQL JSON null、SQL NULL 和缺键对照</a>给出了读入时可查的状态。</p>
+<h2 id="数组是清单，还是按位置建模？"><a href="#数组是清单，还是按位置建模？" class="headerlink" title="数组是清单，还是按位置建模？"></a>数组是清单，还是按位置建模？</h2><p>如果数组是一个不定长的建议项清单，每个条目已经带稳定的产品编号，那么删除无内容的 null 项通常只是表示精简。同一个推荐若仍可按自身编号查到，前方少一个空项对读者可能没有意义。另一类数组直接用位置代表固定时间窗、设施编号或版本坐标。一旦压缩，值本身虽然正确，下游会把它归属到别的时刻。测试只比较非空值集合时，这两种结果恰好都有十和三十，因而容易放行错误。应为指定日期断言原始下标和值，同时检查数组长度和缺失槽位的政策。</p>
+<p>如果确实需要输出紧凑结构，可以在老坐标仍有效时把位置变为显式字段。例如输出记录至少包含日期与读数，只有约定为未知的项才省略。日期由原始数组所对应的日历起点和完整时区策略决定，不能靠压缩后的索引倒推。假设截取后的文件仍会被外部服务以旧位置字段读入，就要保留原始版本或者提供带坐标的新字段，并让调用者选择。一次修改如果同时统一对象中的可选字段和数组代表的日期，很难从结果判断哪个变化改变了用户所见的报表。</p>
+<h2 id="两个数组原本靠位置对齐，还能分别清理吗？"><a href="#两个数组原本靠位置对齐，还能分别清理吗？" class="headerlink" title="两个数组原本靠位置对齐，还能分别清理吗？"></a>两个数组原本靠位置对齐，还能分别清理吗？</h2><p>例如一个数组存任务编号，一个数组存同一序号的优先级。某个任务尚未评级时，优先级占位是 null。只给优先级数组清掉占位，下一个任务的评级就会被归到前一个任务。就算两个数组都删除 null，也未必在同一组下标删除相同项。更稳妥的表达是入库时先转成带任务编号和评级的对象，或按原始索引先合并再决定哪一对可以丢弃。回归用例应至少有一项只有一侧为空，再核对具体任务标识对应的评级，而不是仅断言两条列表最终长度相等。</p>
+<p>编辑也在 PostgreSQL <code>17.6</code> 核对了同一份 JSON。单参数调用维持默认行为，带布尔参数的调用则报找不到函数签名。跨版本部署时，在验证环境直接执行应用实际提交的表达式，确认连接池可能接到的引擎都支持查询。如果新旧服务同时读取同一张快照，给规范化产物保存生成版本和转换模式。这样新引擎生成了更紧凑的快照，旧消费者也不会无意按以前的坐标表理解它。若压缩结果已覆盖原文且没有备份，仅靠值顺序通常无法恢复空槽曾在哪一天，修复时应先判断可用的回放证据。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE">PostgreSQL 17 JSON 处理函数</a></p>
+<p>清理对象键也会影响某些调用契约，即使保留了数组占位。假设报告把明示 null 解释为人工取消注释，把缺字段解释为继续显示上一次内容。对这个字段立即执行默认清理，仍会把前一种状态变成后一种。采集端和归约端可以先收集每个对象的字段状态，再生成只给展示层用的快照。业务上需要回放的版本保留原先的提交记录，给缓存使用的版本则可按核实的合同压缩。两种产物在数据血缘中各有入口，让故障排查知道自己拿到的是原文还是处理后的值。</p>
+<p>如果多个下游通过同一个视图取数据，可以先给视图添加一个独立的派生输出，保留原数组做旁路对照。在已知批次上找出哪些行长度改变，列出旧、新位置对应的实际日期或任务，不依赖日志中的格式化数组再猜。随后只让确认采用新合同的调用者读取新输出。上线检查除了看普通日期，也要有空数组、全为空的数组和嵌套对象。把应该保留原始槽的字段列出来，测试某一次全局递归清洗没有越过这些边界。</p>
+<p>运维手册也应保留可回滚边界。如果只更改新派生视图，切回旧输出可以恢复原坐标；如果同时把历史正文重写，切换读路径不一定找得回原槽位。有无原始输入或未改的快照，决定了两种操作能给出怎样的恢复承诺。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE" rel="noopener">PostgreSQL 18 JSON Functions and Operators, JSON Processing Functions</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/17/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE" rel="noopener">PostgreSQL 17 JSON Functions and Operators, JSON Processing Functions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fpostgres-jsonb-strip-nulls-array-position%2F&text=PostgreSQL%20%E5%88%A0%E9%99%A4%20JSON%20%E6%95%B0%E7%BB%84%E9%87%8C%E7%9A%84%20null%EF%BC%8C%E6%97%A7%E4%B8%8B%E6%A0%87%E4%BC%9A%E8%AF%BB%E5%88%B0%E4%BB%80%E4%B9%88%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fpostgres-jsonb-strip-nulls-array-position%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E5%88%A0%E9%99%A4%20JSON%20%E6%95%B0%E7%BB%84%E9%87%8C%E7%9A%84%20null%EF%BC%8C%E6%97%A7%E4%B8%8B%E6%A0%87%E4%BC%9A%E8%AF%BB%E5%88%B0%E4%BB%80%E4%B9%88%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F13%2Fpostgres-jsonb-strip-nulls-array-position%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/13/sqlite-indexed-by-partial-index-prepare-failure/">
+              <span>上一篇</span>
+              <strong>SQLite 的索引明明存在，INDEXED BY 为什么仍报错？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/13/gnu-make-target-specific-prerequisite-inheritance/">
+              <span>下一篇</span>
+              <strong>目标各有自己的变量，共享前提为什么只用了第一份？</strong>
+              <small>2026-12-13</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#对照对象字段与数组位置">对照对象字段与数组位置</a>
+          
+            <a class="toc-link toc-link--h2" href="#数组是清单，还是按位置建模？">数组是清单，还是按位置建模？</a>
+          
+            <a class="toc-link toc-link--h2" href="#两个数组原本靠位置对齐，还能分别清理吗？">两个数组原本靠位置对齐，还能分别清理吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>231</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>96</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">PostgreSQL NTILE 为什么会把两个九十分分到不同桶？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/postgres-array-position-lower-bound-null-match/">array_position 返回负数时，怎样读 PostgreSQL 数组下标？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/10/postgres-jsonpath-lax-recursive-duplicate-matches/">PostgreSQL JSONPath 递归查询为何把两个读数变成四行？</a></h3>
+          <p>2026-12-10</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
