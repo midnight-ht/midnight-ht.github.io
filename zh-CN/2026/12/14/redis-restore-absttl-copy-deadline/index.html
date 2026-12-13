@@ -1,0 +1,396 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis RESTORE 搬值时，怎样保住原定过期时刻？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照相对 TTL、绝对截止时间与无过期键，用 Redis 7.4.12 的回读判断 RESTORE 的真实结果。">
+  
+  
+    <meta name="keywords" content="Redis,RESTORE,ABSTTL,PEXPIRETIME">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/14/redis-restore-absttl-copy-deadline/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis RESTORE 搬值时，怎样保住原定过期时刻？ | Midnight blog">
+    <meta property="og:description" content="对照相对 TTL、绝对截止时间与无过期键，用 Redis 7.4.12 的回读判断 RESTORE 的真实结果。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/","name":"Redis RESTORE 搬值时，怎样保住原定过期时刻？ | Midnight blog","description":"对照相对 TTL、绝对截止时间与无过期键，用 Redis 7.4.12 的回读判断 RESTORE 的真实结果。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/","headline":"Redis RESTORE 搬值时，怎样保住原定过期时刻？","description":"对照相对 TTL、绝对截止时间与无过期键，用 Redis 7.4.12 的回读判断 RESTORE 的真实结果。","inLanguage":"zh-CN","datePublished":"2026-12-13T19:14:19.000Z","dateModified":"2026-12-13T19:14:19.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/restore/#optional-arguments","https://redis.io/docs/latest/commands/dump/","https://redis.io/docs/latest/commands/pexpiretime/#return-information"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis RESTORE 搬值时，怎样保住原定过期时刻？","item":"https://www.zyweb.vip/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/" selected>zh-CN</option><option value="/en/2026/12/14/redis-restore-absttl-copy-deadline/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/" selected>zh-CN</option><option value="/en/2026/12/14/redis-restore-absttl-copy-deadline/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-13T19:14:19.000Z">2026-12-14</time>
+    </div>
+
+    <h1>Redis RESTORE 搬值时，怎样保住原定过期时刻？</h1>
+
+    
+      <p class="post-hero__summary">对照相对 TTL、绝对截止时间与无过期键，用 Redis 7.4.12 的回读判断 RESTORE 的真实结果。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-13T19:14:19.000Z">2026-12-14</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/14/redis-restore-absttl-copy-deadline/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>DUMP 不包含过期时间。</li><li>ABSTTL 使用绝对 Unix 毫秒时刻。</li><li>RESTORE 后回查值、期限与存在性。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Redis 的 <code>DUMP</code> 导出值，不携带它的过期信息。若复制的目标是让新键在原定时刻失效，单独取得原键的毫秒截止时间，并通过 <code>RESTORE ... ABSTTL</code> 写入。若把采集当时的剩余时长又从恢复时算起，迁移耗时会变成额外的有效期。是否保留原期限，要由缓存使用方在搬迁前决定。</p>
+<h2 id="同一份导出值对应三种期限"><a href="#同一份导出值对应三种期限" class="headerlink" title="同一份导出值对应三种期限"></a>同一份导出值对应三种期限</h2><p>编辑在隔离的 Redis <code>7.4.12</code> 实例以 Lua 运行如下命令，目的是直接将二进制载荷从 DUMP 传给 RESTORE，避开客户端显示格式改变原字节。输入键都是临时测试名称，未访问此前已有的数据。将内容存入 <code>copy-deadline.lua</code> 后，可以用 <code>redis-cli --eval copy-deadline.lua src mirror persistent old</code> 在一次性的空实例运行。</p>
+<pre><code class="lua">redis.call(&quot;SET&quot;, KEYS[1], &quot;sample&quot;, &quot;PX&quot;, 60000)
+local deadline = redis.call(&quot;PEXPIRETIME&quot;, KEYS[1])
+local payload = redis.call(&quot;DUMP&quot;, KEYS[1])
+
+local a = redis.call(&quot;RESTORE&quot;, KEYS[2], deadline, payload, &quot;ABSTTL&quot;)
+local b = redis.call(&quot;RESTORE&quot;, KEYS[3], 0, payload)
+local c = redis.call(&quot;RESTORE&quot;, KEYS[4], 1000, payload, &quot;ABSTTL&quot;)
+
+return {deadline,
+        redis.call(&quot;PEXPIRETIME&quot;, KEYS[2]),
+        redis.call(&quot;PEXPIRETIME&quot;, KEYS[3]),
+        redis.call(&quot;PEXPIRETIME&quot;, KEYS[4]),
+        redis.call(&quot;GET&quot;, KEYS[2]), a.ok, b.ok, c.ok}
+</code></pre>
+<p>实测源键和 mirror 的截止时间都为 <code>1797188587517</code>，另外两次期限查询分别为 <code>-1</code> 和 <code>-2</code>。mirror 读到的值为 sample，三条 RESTORE 在该次运行都返回 OK。两个相同的长整数是该次本地时钟产生的实际 Unix 毫秒数，复跑不应把这个数字当固定期望。persistent 没有过期时间；old 使用过去的绝对时刻，在测试读回时已经不存在。因此单看该次返回的 OK，无法证明恢复键接下来仍能读取。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/restore/#optional-arguments">Redis RESTORE 可选参数</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/pexpiretime/#return-information">Redis PEXPIRETIME 返回值</a></p>
+<p>用同一个载荷得到三种结果，强调的是过期信息由调用者另行决定。DUMP 的内容可以用二进制安全的方式传递，但不能代替过期记录。RESTORE 的时长为正且未写 ABSTTL 时，单位是从恢复起的毫秒；有 ABSTTL 时，正数表示 Unix 毫秒时间戳。传入零表示不设期限。读取期限得到的负状态码不能直接当作要交回 RESTORE 的期限参数。源键无过期时可以按业务映射为零，源键不存在时则应避免将旧载荷误当还能使用的当前值。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/dump/">Redis DUMP 文档</a></p>
+<h2 id="为什么保留剩余时长仍可能把截止时间搬晚？"><a href="#为什么保留剩余时长仍可能把截止时间搬晚？" class="headerlink" title="为什么保留剩余时长仍可能把截止时间搬晚？"></a>为什么保留剩余时长仍可能把截止时间搬晚？</h2><p>假设缓存从现在起还剩六十秒有效，数据提取、传输和队列等待用了二十秒。目标收到载荷时如果再设置六十秒，相当于相对于原截止时间多活二十秒。对限时显示、临时结果和业务窗口，这可能显示早就不该展示的数据。绝对截止时间更符合“只有原协议剩下的时间”的要求。如果业务希望给新节点一次独立预热期，重新起算反而可以是有意选择。交接文档应写清楚复制数据还是复制寿命，并记录为什么允许或禁止续期。</p>
+<p>跨机器写入绝对时间时，要把双方时钟纳入验收。目标服务使用自己的当前时刻判断到期。两个 Redis 时间戳相同，只证明写入了同一个绝对数字，不等于实际机器在同一瞬间走到那个时间。若复制对象靠近截止点，保存采集时刻、恢复时刻、实际差异和目标回查结果。在可重做的缓存里，过期就让业务重新计算往往更简单；对需保留历史的系统，则应当保存源数据的业务截止，并把它与 Redis 缓存生命周期区分。之前关于<a href="/zh-CN/2026/11/05/redis-set-expire-ttl-replacement/">Redis SET 更新时如何处理 TTL</a>的文章说明的是单个写入动作，这里需要额外协调两个采样与写入时点。</p>
+<p>还有一个常见并发窗口：先取 DUMP，再取期限，两次读之间源键可能被刷新、删除或替换。此时取得的值和期限可能来自不同版本，即便目标写到了期望的 Unix 时刻，也不代表它对应同一个对象。编辑小样把两项读放在一段本地 Lua 操作中，真实的跨机器搬迁仍需要决定怎样采集一致快照，以及申请迁移时是否允许源键继续写。若读取端能提供业务版本，目标校验要核对键身份、对象版本和期限，避免“新期限配旧值”被当成正确镜像。没有发生过真实跨机并发试验，这里给出的是应验收的条件。</p>
+<h2 id="目标返回-OK-后，还应该回查哪些状态？"><a href="#目标返回-OK-后，还应该回查哪些状态？" class="headerlink" title="目标返回 OK 后，还应该回查哪些状态？"></a>目标返回 OK 后，还应该回查哪些状态？</h2><p>为迁移回执至少保留样本的值校验、源截止、目标截止和目标存在性。过期已过去的键允许返回不存在时，要将其记为按规则过期，而不是随便归为写成功后丢失。没有 TTL 的键要单独核对仍无期限。可以模拟一个未来截止、一个无期限和一个已经过去的截止，再在未来截止到达之前与之后分别检查。这个对照比只在恢复瞬间检查值更能证明期限确实随迁移保留。</p>
+<p>多次重试也需要定义原因。若一个目标键已经存在，默认 RESTORE 会拒绝，不应一律加覆盖选项来躲开冲突。先确认现有目标是否就是上次同一记录的成功恢复，期限是否仍符合承诺。若对端已经在读写新对象，迁移任务应有明确的版本边界，避免将旧副本重新写回。可在验收中留一条重试与一次独立更新并行的样例，要求迁移记录能够解释最终是哪项操作决定了值和期限。</p>
+<p>把期限送进另一个进程时，应保存字段单位和状态。比如有期限的值使用一个明确标为 Unix 毫秒的字段；永久保留与未找到则用两个不同的枚举状态。展示层可以把绝对时刻转成当地时间，但用于迁移的字段应保留原始数字。不小心将秒当成毫秒会让任务很快落到早已过去的日期，反向误用则可能生成远超业务期限的记录。加一项序列化验收，把采集到的截止时刻经过配置文件、消息和目标调用完整传递，再用已知边界的本地测试核对原值。</p>
+<p>还要分别记录“找到了对象”与“识别了过期状态”。某些客户端接口会把永不过期和找不到键都暴露成一个空值，如果迁移适配器只收这个空值，就无法选择是写无期限对象还是跳过。可要求适配器提供更明确的状态，或者用能够区分两类响应的入口。用空源键和存在但无 TTL 的两个样例验收数据交换，避免这类歧义走到恢复进程才出现。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/restore/#optional-arguments" rel="noopener">Redis RESTORE, Optional Arguments, ABSTTL since Redis Open Source 5.0</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/dump/" rel="noopener">Redis DUMP command, serialized value and expiration</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/pexpiretime/#return-information" rel="noopener">Redis PEXPIRETIME, Return Information, since Redis Open Source 7.0</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fredis-restore-absttl-copy-deadline%2F&text=Redis%20RESTORE%20%E6%90%AC%E5%80%BC%E6%97%B6%EF%BC%8C%E6%80%8E%E6%A0%B7%E4%BF%9D%E4%BD%8F%E5%8E%9F%E5%AE%9A%E8%BF%87%E6%9C%9F%E6%97%B6%E5%88%BB%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fredis-restore-absttl-copy-deadline%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20RESTORE%20%E6%90%AC%E5%80%BC%E6%97%B6%EF%BC%8C%E6%80%8E%E6%A0%B7%E4%BF%9D%E4%BD%8F%E5%8E%9F%E5%AE%9A%E8%BF%87%E6%9C%9F%E6%97%B6%E5%88%BB%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F14%2Fredis-restore-absttl-copy-deadline%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/14/research-experience-map-distinct-stages/">
+              <span>上一篇</span>
+              <strong>不同阶段的用户，要画进同一张旅程图吗？</strong>
+              <small>2026-12-14</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一份导出值对应三种期限">同一份导出值对应三种期限</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么保留剩余时长仍可能把截止时间搬晚？">为什么保留剩余时长仍可能把截止时间搬晚？</a>
+          
+            <a class="toc-link toc-link--h2" href="#目标返回-OK-后，还应该回查哪些状态？">目标返回 OK 后，还应该回查哪些状态？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>233</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>106</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/redis-hincrbyfloat-aof-hset-rewrite/">Redis 客户端发 HINCRBYFLOAT，AOF 里为什么是 HSET？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/">Redis XPENDING 投递两次，等于业务任务失败两次吗？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/redis-lmpop-first-key-count-boundary/">Redis LMPOP 为什么没有从第二个列表补足 COUNT？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
