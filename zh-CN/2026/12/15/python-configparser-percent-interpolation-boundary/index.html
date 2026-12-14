@@ -1,0 +1,416 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>为什么 INI 能读进 Python，取出带百分号的文案却失败？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用四条内存 INI 配置对照原样读取、默认插值和全局禁用，定位百分号与派生路径的失败入口。">
+  
+  
+    <meta name="keywords" content="ConfigParser,interpolation,raw config">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/15/python-configparser-percent-interpolation-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="为什么 INI 能读进 Python，取出带百分号的文案却失败？ | Midnight blog">
+    <meta property="og:description" content="用四条内存 INI 配置对照原样读取、默认插值和全局禁用，定位百分号与派生路径的失败入口。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/","name":"为什么 INI 能读进 Python，取出带百分号的文案却失败？ | Midnight blog","description":"用四条内存 INI 配置对照原样读取、默认插值和全局禁用，定位百分号与派生路径的失败入口。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/","headline":"为什么 INI 能读进 Python，取出带百分号的文案却失败？","description":"用四条内存 INI 配置对照原样读取、默认插值和全局禁用，定位百分号与派生路径的失败入口。","inLanguage":"zh-CN","datePublished":"2026-12-14T19:12:17.000Z","dateModified":"2026-12-14T19:12:17.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/configparser.html#interpolation-of-values","https://docs.python.org/3.14/library/configparser.html#configparser.ConfigParser.get"],"keywords":"Python"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"为什么 INI 能读进 Python，取出带百分号的文案却失败？","item":"https://www.zyweb.vip/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/" selected>zh-CN</option><option value="/en/2026/12/15/python-configparser-percent-interpolation-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/" selected>zh-CN</option><option value="/en/2026/12/15/python-configparser-percent-interpolation-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-14T19:12:17.000Z">2026-12-15</time>
+    </div>
+
+    <h1>为什么 INI 能读进 Python，取出带百分号的文案却失败？</h1>
+
+    
+      <p class="post-hero__summary">用四条内存 INI 配置对照原样读取、默认插值和全局禁用，定位百分号与派生路径的失败入口。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-14T19:12:17.000Z">2026-12-15</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/15/python-configparser-percent-interpolation-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/15/python-configparser-percent-interpolation-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>分别验收配置导入与字段读取。</li><li>检查原样值、转义值及派生路径。</li><li>迁移时保留原值和解释后的值。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>INI 已经读进 Python，取出含百分号的文案却报错，先检查是不是遇到了默认插值。文件解析接受一行文字，之后读取这个字段才可能解释百分号。某些字段只供页面展示，可以用原样读取或写入明确转义。另一些字段确实需要从别处引用值，要保留插值契约。换读法以前把两类字段列清楚，免得修好一条文案的同时让输出目录变成字面表达式。</p>
+<h2 id="配置导入和字段取值各有自己的通过条件"><a href="#配置导入和字段取值各有自己的通过条件" class="headerlink" title="配置导入和字段取值各有自己的通过条件"></a>配置导入和字段取值各有自己的通过条件</h2><p>设想每份周报的配置里有两个字段。一个由编辑维护进度文案，可能写百分之七十五完成。另一个由工具维护输出位置，引用同一节里的基础目录。配置导入时两项都能作为读取到的键值保存，使用时却应遵循不同的规则。检查配置的测试如果只验证能从文件读出节名和键名，就没有覆盖实际生成周报的那条路径。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/configparser.html#interpolation-of-values">Python 3.14 对 ConfigParser 插值的说明</a>描述了默认的 BasicInterpolation，以及百分号怎样用于引用和转义。在这种规则下，两个百分号可以产生一个百分号，带括号的名称可以引用配置值。<a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/configparser.html#configparser.ConfigParser.get">get 的参数说明</a>指出可以按调用关闭插值以取得原值。构造器也能在整个解析器禁用插值。两者的适用范围不同，需要在接口上明确读端究竟需要什么。</p>
+<h2 id="四条配置和三种读取方式"><a href="#四条配置和三种读取方式" class="headerlink" title="四条配置和三种读取方式"></a>四条配置和三种读取方式</h2><p>夹具里的进度字段故意只有一个百分号，同时保存一个符合插值转义规则的版本。目录有一个基础值，以及引用这个基础值的派生字段。下面的代码使用内存字符串运行，既没有读取真实 INI，也没有写磁盘。程序尝试原样读取、默认插值和在另一个解析器禁用插值，分别保留预期成功和实际失败的断言。</p>
+<pre><code class="python">from configparser import ConfigParser, InterpolationSyntaxError
+
+text = &quot;&quot;&quot;[report]
+label = 75% done
+escaped = 75%% done
+base = folder
+output = %(base)s/summary
+&quot;&quot;&quot;
+parser = ConfigParser()
+parser.read_string(text)
+assert parser.get(&quot;report&quot;, &quot;label&quot;, raw=True) == &quot;75% done&quot;
+try:
+    parser.get(&quot;report&quot;, &quot;label&quot;)
+except InterpolationSyntaxError:
+    pass
+else:
+    raise AssertionError(&quot;ordinary interpolation accepted the percent sign&quot;)
+assert parser.get(&quot;report&quot;, &quot;escaped&quot;) == &quot;75% done&quot;
+assert parser.get(&quot;report&quot;, &quot;escaped&quot;, raw=True) == &quot;75%% done&quot;
+assert parser.get(&quot;report&quot;, &quot;output&quot;) == &quot;folder/summary&quot;
+
+literal = ConfigParser(interpolation=None)
+literal.read_string(text)
+assert literal.get(&quot;report&quot;, &quot;output&quot;) == &quot;%(base)s/summary&quot;
+assert literal.get(&quot;report&quot;, &quot;label&quot;) == &quot;75% done&quot;
+</code></pre>
+<p>本地 CPython 3.14.5 通过了所有断言。原样读取可以返回未经解释的百分号文本，普通读取这个值则得到插值语法异常。对双百分号的字段，默认读取返回单百分号，原样读取保留两个。派生路径在默认读取时组合成目录和文件名。换成不插值的解析器以后，路径保留括号表达式。这个对照用技术上仍能成功读取的字符串揭示了迁移中的逻辑问题。若周报程序直到打开文件时才发现路径无效，很容易以为目录准备失败，而实际原因发生在取值契约。</p>
+<p>原样读取适合合同本来就把这一列当成编辑文本的情况，模板作者便可直接写读者需要看到的句子。若所有读者都按默认插值工作，使用明确的转义也能保持解释后输出不变。这两条路线各自容易验证。如果页面预览选择原样、交付却采用默认读取，转义文本在预览和交付之间可能显示不同的百分号数量。下面的验收建议从同一配置生成两处预览，并核对观众真正看到的字符。不能只比较导入后的内部值，因为它们可能正是为了随后解释而存在。</p>
+<h2 id="支持国际化文案时，应该修改配置格式吗？"><a href="#支持国际化文案时，应该修改配置格式吗？" class="headerlink" title="支持国际化文案时，应该修改配置格式吗？"></a>支持国际化文案时，应该修改配置格式吗？</h2><p>可以先确定需要保留哪一种文本。翻译流程应保留能够准确比较的原始字符串，再验证真实报告在各语种页面中的显示。若编辑通常从别处复制带百分号的文本，就让它落在明确的原样字段中，降低手工处理格式的负担。若这些文本确实需要引用另一条配置，应向编辑说明哪些字符有特殊意义，让模板校验在提交时运行。对于引用结构复杂的配置，可采用专门的渲染层，并在此层单独决定字段类型。本文没有使用外部模板系统或多语种平台，这一节提供的是迁移取舍。</p>
+<p>当应用还把多份配置合并起来时，也要区分拿到哪个字段和怎样解释这个字段。站内的<a href="/zh-CN/2026/12/12/python-chainmap-delete-shadowing-view/">多层映射删除覆盖如何显露旧值</a>讨论前一个问题。这篇的追查应先记下节、字段与来源，再分开保存原始、解释后的状态。假如一个环境先换了来源，另一个环境只换了插值说明，输出相同也不表示两者经历了相同的决策。进行迁移时应固定同一个入口与配置快照，逐项比较发生差异的阶段。</p>
+<h2 id="文件重新保存后，验收要比对哪些内容？"><a href="#文件重新保存后，验收要比对哪些内容？" class="headerlink" title="文件重新保存后，验收要比对哪些内容？"></a>文件重新保存后，验收要比对哪些内容？</h2><p>原有配置文件中的字面表达式有时需要保留下来供下一次编辑。若程序把解释后的值写回，原本引用基础目录的字段会变成固定路径。这个夹具没有保存文件，因此不会把这种丢失写成实测。验证实际编辑器时，可以给一个字段写入引用表达式，打开编辑器只改相邻字段，再保存并读取原始路径值。这样能观察和本次修改无关的引用是否仍能工作。</p>
+<p>换配置版本还有一个可测试的反例。基线目录从甲改到乙，派生字段没有改动，生成报告时仍应该自动跟随新的目录；同一文件里的进度文案却不该因为目录调整而改变显示。可以让迁移程序在同一字段列表保存解释前和解释后的对照。若两项都发生变化，先判断是不是提交过程意外把派生值固化了，或把文案改成了另一种读取方式。将这项对照放进配置差异页面，比只留下某次写文件成功的日志更有解释力。本文没有运行配置迁移。</p>
+<p>交付时同时核对一个已解释字段、一个原样文案字段，以及一个有意写错的插值表达式。三者应在各自的读取入口产出预期值或明确错误。日志或报告记录字段名和负责读取的路径，让维护者可以从实际失败走回配置规则。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/configparser.html#interpolation-of-values" rel="noopener">configparser — Configuration file parser — Python 3.14.11 documentation · Interpolation of values</a></li><li><a target="_blank" href="https://docs.python.org/3.14/library/configparser.html#configparser.ConfigParser.get" rel="noopener">configparser — Configuration file parser — Python 3.14.11 documentation · get(section, option, *, raw=False, vars=None[, fallback])</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fpython-configparser-percent-interpolation-boundary%2F&text=%E4%B8%BA%E4%BB%80%E4%B9%88%20INI%20%E8%83%BD%E8%AF%BB%E8%BF%9B%20Python%EF%BC%8C%E5%8F%96%E5%87%BA%E5%B8%A6%E7%99%BE%E5%88%86%E5%8F%B7%E7%9A%84%E6%96%87%E6%A1%88%E5%8D%B4%E5%A4%B1%E8%B4%A5%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fpython-configparser-percent-interpolation-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E4%B8%BA%E4%BB%80%E4%B9%88%20INI%20%E8%83%BD%E8%AF%BB%E8%BF%9B%20Python%EF%BC%8C%E5%8F%96%E5%87%BA%E5%B8%A6%E7%99%BE%E5%88%86%E5%8F%B7%E7%9A%84%E6%96%87%E6%A1%88%E5%8D%B4%E5%A4%B1%E8%B4%A5%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fpython-configparser-percent-interpolation-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/15/python-fnmatch-path-segment-scope/">
+              <span>上一篇</span>
+              <strong>reports/*.csv 为什么把二级目录里的文件也选中了？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/15/gnu-make-double-colon-independent-rules/">
+              <span>下一篇</span>
+              <strong>同一个 Make 目标写两条双冒号规则，会只执行最后一条吗？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#配置导入和字段取值各有自己的通过条件">配置导入和字段取值各有自己的通过条件</a>
+          
+            <a class="toc-link toc-link--h2" href="#四条配置和三种读取方式">四条配置和三种读取方式</a>
+          
+            <a class="toc-link toc-link--h2" href="#支持国际化文案时，应该修改配置格式吗？">支持国际化文案时，应该修改配置格式吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#文件重新保存后，验收要比对哪些内容？">文件重新保存后，验收要比对哪些内容？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>233</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/python-fnmatch-path-segment-scope/">reports/*.csv 为什么把二级目录里的文件也选中了？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/python-loggeradapter-merge-extra-field-owner/">Python 的日志打出来了，为什么事件字段不见了？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/python-random-choices-call-sequence-replay/">Python 的种子没变，为什么批量抽样结果变了？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
