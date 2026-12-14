@@ -1,0 +1,462 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>只有一个进程，为什么 TasksMax 仍可能限制创建线程？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="固定 systemd v258 与官方内核 task 定义，区分线程、有效预算和拒绝证据。最多三线程的完整有限方案未执行 Linux 管理器。">
+  
+  
+    <meta name="keywords" content="TasksMax,线程计数,有效预算">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/15/systemd-tasksmax-counts-threads/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="只有一个进程，为什么 TasksMax 仍可能限制创建线程？ | Midnight blog">
+    <meta property="og:description" content="固定 systemd v258 与官方内核 task 定义，区分线程、有效预算和拒绝证据。最多三线程的完整有限方案未执行 Linux 管理器。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/","name":"只有一个进程，为什么 TasksMax 仍可能限制创建线程？ | Midnight blog","description":"固定 systemd v258 与官方内核 task 定义，区分线程、有效预算和拒绝证据。最多三线程的完整有限方案未执行 Linux 管理器。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/","headline":"只有一个进程，为什么 TasksMax 仍可能限制创建线程？","description":"固定 systemd v258 与官方内核 task 定义，区分线程、有效预算和拒绝证据。最多三线程的完整有限方案未执行 Linux 管理器。","inLanguage":"zh-CN","datePublished":"2026-12-14T19:26:22.000Z","dateModified":"2026-12-14T19:26:22.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://raw.githubusercontent.com/systemd/systemd/v258/man/systemd.resource-control.xml","https://docs.kernel.org/admin-guide/cgroup-v2.html","https://docs.python.org/3.13/library/threading.html"],"keywords":"systemd, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"只有一个进程，为什么 TasksMax 仍可能限制创建线程？","item":"https://www.zyweb.vip/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/" selected>zh-CN</option><option value="/en/2026/12/15/systemd-tasksmax-counts-threads/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/" selected>zh-CN</option><option value="/en/2026/12/15/systemd-tasksmax-counts-threads/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--systemd">systemd</span>
+      <time datetime="2026-12-14T19:26:22.000Z">2026-12-15</time>
+    </div>
+
+    <h1>只有一个进程，为什么 TasksMax 仍可能限制创建线程？</h1>
+
+    
+      <p class="post-hero__summary">固定 systemd v258 与官方内核 task 定义，区分线程、有效预算和拒绝证据。最多三线程的完整有限方案未执行 Linux 管理器。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-14T19:26:22.000Z">2026-12-15</time> · 预计阅读 8 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/15/systemd-tasksmax-counts-threads/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/15/systemd-tasksmax-counts-threads/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>每个线程分别消耗 task 计数。</li><li>配置值、有效层级和实际拒绝需独立取证。</li><li>有限观察计数不能替代限制执行结果。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>进程列表只有一行，不能据此排除 TasksMax 对线程创建的影响。systemd 的 task 计数会把每个线程分别算进去；一个有线程池的进程，可能已经占用多份任务预算。排查“明明只有一个进程，为何不能再建线程”，应先确认统计单位，而不是直接提高上限或把错误全归给内存。</p>
+<h2 id="一个进程不等于一份-task"><a href="#一个进程不等于一份-task" class="headerlink" title="一个进程不等于一份 task"></a>一个进程不等于一份 task</h2><p><a target="_blank" rel="noopener" href="https://github.com/systemd/systemd/blob/v258/man/systemd.resource-control.xml#L538-L569">systemd v258 的任务会计与上限条款</a>说明，任务会计覆盖单元及其子层级，每个线程单独计数。TasksMax 控制统一层级中的 pids 控制器，对应 pids.max；它可以是绝对值或相对系统任务上限的百分比，有效配置通过 EffectiveTasksMax 报告。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.kernel.org/admin-guide/cgroup-v2.html#pid">Linux cgroup v2 的 PID 控制器</a>还特别说明，这里的 PID 指内核使用的线程标识。创建若将违反相应 cgroup 政策，fork 或 clone 可以返回 EAGAIN。这个合同解释了为什么线程也消耗预算，并不把每一种线程库异常都直接诊断成当前单元 TasksMax 所致。</p>
+<p>本篇读取固定 v258 原始标签和本次内核滚动文档，不声称目标机器安装了同样版本。没有 Linux 管理器运行、单元安装或任务计数实测。下方完整有限方案只为观察计数，最多创建三条工作线程，不运行耗尽实验，也不修改真实服务上限。程序与单元将做实际语法静态核对，不能把它们称为管理器验证。</p>
+<h2 id="用有限等待让线程保持可观察"><a href="#用有限等待让线程保持可观察" class="headerlink" title="用有限等待让线程保持可观察"></a>用有限等待让线程保持可观察</h2><p>实验前须在自有 Linux 环境核对 Python 路径、版本、日志与统一 cgroup 挂载。将下列单元与程序放在独立测试位置，路径不是写下配置就会自动出现的资源。TasksMax 三十二是合成预算，不是推荐生产数值；这个方案有意让线程数远低于它。</p>
+<pre><code class="ini">[Unit]
+Description=Finite task accounting lab
+
+[Service]
+Type=exec
+TasksAccounting=yes
+TasksMax=32
+Restart=no
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/bin/python3 /opt/task-accounting-lab/threads.py 3
+</code></pre>
+<p>完整 threads.py 如下，只接受零或三条工作线程。每条线程到达屏障后等待同一个释放事件；主线程在它们进入后输出本轮身份，保留五秒观察窗口，再释放并有限等待退出。没有忙循环、子进程或按失败反复加线程的逻辑。</p>
+<pre><code class="python">import json
+import os
+import sys
+import threading
+import time
+import uuid
+
+count = int(sys.argv[1])
+if count not in (0, 3):
+    raise SystemExit(2)
+ready = threading.Barrier(count + 1, timeout=5)
+release = threading.Event()
+lock = threading.Lock()
+records = []
+workers = []
+run_id = uuid.uuid4().hex
+
+def worker(index):
+    with lock:
+        records.append({&#39;index&#39;: index,
+                        &#39;native_tid&#39;: threading.get_native_id()})
+    try:
+        ready.wait()
+        release.wait(10)
+    except threading.BrokenBarrierError:
+        pass
+
+try:
+    for index in range(count):
+        thread = threading.Thread(target=worker, args=(index,))
+        thread.start()
+        workers.append(thread)
+    ready.wait()
+    print(json.dumps({&#39;run&#39;: run_id, &#39;pid&#39;: os.getpid(),
+                      &#39;main_tid&#39;: threading.get_native_id(),
+                      &#39;workers&#39;: sorted(records, key=lambda item: item[&#39;index&#39;]),
+                      &#39;phase&#39;: &#39;observation_window&#39;}), flush=True)
+    time.sleep(5)
+finally:
+    release.set()
+    for thread in workers:
+        thread.join(timeout=2)
+</code></pre>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.13/library/threading.html#threading.get_native_id">Python 原生线程标识说明</a>定义 get_native_id 返回内核分配的当前线程标识，自三点八加入，线程退出后标识可被系统复用。所以本例还打印独立 run 值，不把上一轮同号线程接到下一轮。真实解释器是否支持这些 API，仍须在准备环境确认。</p>
+<p>Type=exec 只说明执行程序的启动边界，没有替三条线程报告已进入观察窗口。应等本轮 observation_window 标记出现后再看计数，不把服务刚显示 active 的瞬间当作三条线程都已存在。若屏障超时、路径错误或线程未创建，先保存该轮异常，不能补写预期标记来完成对照。</p>
+<h2 id="三种观察不要互相代填"><a href="#三种观察不要互相代填" class="headerlink" title="三种观察不要互相代填"></a>三种观察不要互相代填</h2><p>第一份证据是程序自己报告的进程与各线程标识；第二份是相同 PID 视图下的线程目录；第三份是管理器与实际 cgroup 的任务计数。这个方案预期在观察窗口内保留主线程与三条工作线程，进程主体却仍是一份。这里没有给出实际编号，也没有把 TasksCurrent 预填成四。</p>
+<p>可在单元外部使用下面只读查询，避免观察者自己成为被测单元的额外任务。命令未执行，假设目标环境是统一 cgroup v2 且可在所列路径读取；容器内外不同 PID 或挂载视图不能直接混成一份证据。</p>
+<pre><code class="sh">set -eu
+systemctl show task-accounting-lab.service \
+  -p MainPID -p ControlGroup -p TasksAccounting \
+  -p TasksCurrent -p TasksMax -p EffectiveTasksMax
+main_pid=$(systemctl show task-accounting-lab.service --property=MainPID --value)
+[ &quot;$main_pid&quot; -gt 0 ]
+ls -1 &quot;/proc/$main_pid/task&quot;
+cgroup=$(systemctl show task-accounting-lab.service --property=ControlGroup --value)
+[ -n &quot;$cgroup&quot; ]
+cat &quot;/sys/fs/cgroup$cgroup/pids.current&quot; \
+    &quot;/sys/fs/cgroup$cgroup/pids.max&quot; \
+    &quot;/sys/fs/cgroup$cgroup/pids.events&quot;
+</code></pre>
+<p>保存完整有效配置与管理器版本，再把同轮日志、线程目录和原始计数放在一起。若属性为空或文件不存在，先记录不支持或视图未准备好，不把缺项填成默认零。若进程早已结束，目录消失也不能倒推它在观察窗口中没有工作线程。</p>
+<p>另一轮可只把程序参数改为零，使用新的运行身份与相同预算比较。若环境与单元内额外任务保持一致，三线程组应显示新增线程占用；真正的比较值仍需实际读取。不能从“请求创建三条”直接写成“计数已增加三”，因为准备失败、观察时点或其他任务都可能破坏对照前提。</p>
+<h2 id="配置值、有效预算和实际拒绝是不同证据"><a href="#配置值、有效预算和实际拒绝是不同证据" class="headerlink" title="配置值、有效预算和实际拒绝是不同证据"></a>配置值、有效预算和实际拒绝是不同证据</h2><p>单元文件写三十二，不表示所有祖先层级都允许同样的余量。应同时检查有效属性、所属层级与实际控制器文件，再判断哪一级约束当前创建。一个进程行数很少，既不能证明预算充足，也不能证明提高这个局部数值就能解决所有资源问题。</p>
+<p>内核文档还说明，组织迁移或降低配置值可以让当前数高于上限，这与通过创建操作继续违反政策是不同路径。因而一次读到当前值高于最大值，不应自动解释成控制器从未生效。本例不执行这些操作，只提醒验收不能把一个静态大小关系替代实际创建与配置变更事件。</p>
+<p>同样，创建失败信息不独自标明哪一级预算拒绝。应保留当时异常、线程与任务数量、原始事件文件、有效层级及配置变化，再判断是否与 pids 约束相符；其他资源来源需要另外核对。本方案没有触发失败，不能用观察线程数的计划签收拒绝行为或某个错误字符串。</p>
+<h2 id="决定预算之前先说清并发需求"><a href="#决定预算之前先说清并发需求" class="headerlink" title="决定预算之前先说清并发需求"></a>决定预算之前先说清并发需求</h2><p>线程池规模、子进程和同单元辅助任务都可能影响计数。提高 TasksMax 应有实际并发需求与相应环境证据，而不是为了让未知失败暂时消失。若本来只需要少量并发，也应先检查线程生命周期，避免把未退出的工作当成永久扩大预算的理由；这是一项诊断建议，没有宣称本次发现了泄漏。</p>
+<p><a href="/zh-CN/2026/11/19/systemd-memory-high-versus-max/">内存软限制与硬限制</a>讨论另一类资源预算，不能替 task 统计单位作答。记录时分别写下“配置了什么”“当时有多少线程与任务”“哪次创建被什么证据拒绝”。进程只有一份，只回答进程数量，没有回答线程所占的任务预算。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://raw.githubusercontent.com/systemd/systemd/v258/man/systemd.resource-control.xml" rel="noopener">systemd v258 task accounting/TasksMax</a></li><li><a target="_blank" href="https://docs.kernel.org/admin-guide/cgroup-v2.html" rel="noopener">Linux cgroup v2 pids controller</a></li><li><a target="_blank" href="https://docs.python.org/3.13/library/threading.html" rel="noopener">Python3.13 threading get_native_id</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--systemd" href="/zh-CN/tags/systemd/">systemd</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fsystemd-tasksmax-counts-threads%2F&text=%E5%8F%AA%E6%9C%89%E4%B8%80%E4%B8%AA%E8%BF%9B%E7%A8%8B%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20TasksMax%20%E4%BB%8D%E5%8F%AF%E8%83%BD%E9%99%90%E5%88%B6%E5%88%9B%E5%BB%BA%E7%BA%BF%E7%A8%8B%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fsystemd-tasksmax-counts-threads%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E5%8F%AA%E6%9C%89%E4%B8%80%E4%B8%AA%E8%BF%9B%E7%A8%8B%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20TasksMax%20%E4%BB%8D%E5%8F%AF%E8%83%BD%E9%99%90%E5%88%B6%E5%88%9B%E5%BB%BA%E7%BA%BF%E7%A8%8B%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fsystemd-tasksmax-counts-threads%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/15/usability-benchmark-perceived-success-gap/">
+              <span>上一篇</span>
+              <strong>用户说完成了，任务基准为什么仍要核对答案？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#一个进程不等于一份-task">一个进程不等于一份 task</a>
+          
+            <a class="toc-link toc-link--h2" href="#用有限等待让线程保持可观察">用有限等待让线程保持可观察</a>
+          
+            <a class="toc-link toc-link--h2" href="#三种观察不要互相代填">三种观察不要互相代填</a>
+          
+            <a class="toc-link toc-link--h2" href="#配置值、有效预算和实际拒绝是不同证据">配置值、有效预算和实际拒绝是不同证据</a>
+          
+            <a class="toc-link toc-link--h2" href="#决定预算之前先说清并发需求">决定预算之前先说清并发需求</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>234</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/systemd-timeoutstopsec-per-command-budget/">TimeoutStopSec 两秒，停止过程为什么可能超过两秒？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/systemd-restartmode-direct-failure-notification/">自动重启还在发生，OnFailure 为什么没有跟着触发？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/11/systemd-partof-stop-restart-not-start/">PartOf 能跟着停止和重启，为什么没有跟着启动？</a></h3>
+          <p>2026-12-11</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
