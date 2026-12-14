@@ -1,0 +1,399 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis Stream 已裁剪到零，为什么还不能重用旧 ID？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 Redis 7.4.12 验证 XTRIM 把条目减到零后留下的最后生成 ID，再区分流顺序与业务重放。">
+  
+  
+    <meta name="keywords" content="Redis,XADD,XTRIM,last-generated-id">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/15/redis-xadd-id-after-trim-empty-stream/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis Stream 已裁剪到零，为什么还不能重用旧 ID？ | Midnight blog">
+    <meta property="og:description" content="用 Redis 7.4.12 验证 XTRIM 把条目减到零后留下的最后生成 ID，再区分流顺序与业务重放。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/","name":"Redis Stream 已裁剪到零，为什么还不能重用旧 ID？ | Midnight blog","description":"用 Redis 7.4.12 验证 XTRIM 把条目减到零后留下的最后生成 ID，再区分流顺序与业务重放。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/","headline":"Redis Stream 已裁剪到零，为什么还不能重用旧 ID？","description":"用 Redis 7.4.12 验证 XTRIM 把条目减到零后留下的最后生成 ID，再区分流顺序与业务重放。","inLanguage":"zh-CN","datePublished":"2026-12-14T19:14:10.000Z","dateModified":"2026-12-14T19:14:10.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/xadd/#specifying-a-stream-id-as-an-argument","https://redis.io/docs/latest/commands/xinfo-stream/","https://redis.io/docs/latest/commands/xtrim/#required-arguments","https://raw.githubusercontent.com/redis/redis/7.4.12/src/t_stream.c"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis Stream 已裁剪到零，为什么还不能重用旧 ID？","item":"https://www.zyweb.vip/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/" selected>zh-CN</option><option value="/en/2026/12/15/redis-xadd-id-after-trim-empty-stream/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/" selected>zh-CN</option><option value="/en/2026/12/15/redis-xadd-id-after-trim-empty-stream/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-14T19:14:10.000Z">2026-12-15</time>
+    </div>
+
+    <h1>Redis Stream 已裁剪到零，为什么还不能重用旧 ID？</h1>
+
+    
+      <p class="post-hero__summary">用 Redis 7.4.12 验证 XTRIM 把条目减到零后留下的最后生成 ID，再区分流顺序与业务重放。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-14T19:14:10.000Z">2026-12-15</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/15/redis-xadd-id-after-trim-empty-stream/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>XTRIM 后零长度仍可留流键。</li><li>追加使用保留的最后生成 ID。</li><li>重放幂等由业务身份和完成记录验证。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Redis 的 <code>XTRIM MAXLEN = 0</code> 可以让流当前没有可读条目，追加时仍可能受这个流以前的 ID 约束。编辑核对的 Redis 7.4.12 保留了 <code>last-generated-id</code>，所以明明读不到消息，较早和相同的显式 ID 还是被 <code>XADD</code> 拒绝。排查回放时先看流对象是否存在、记录的最后生成 ID 是多少，再决定历史消息该去哪里。</p>
+<h2 id="空流键还能保留最后生成-ID"><a href="#空流键还能保留最后生成-ID" class="headerlink" title="空流键还能保留最后生成 ID"></a>空流键还能保留最后生成 ID</h2><p>编辑在隔离的 Redis <code>7.4.12</code> 容器中使用本地 Unix socket，执行下面的命令。命令只适用于一份临时测试实例和原来不存在的 samples 键。两个较小的 ID 是便于检查的数据，平时业务不必采用这组编号。</p>
+<pre><code class="text">XADD samples 1-0 status first
+XADD samples 2-0 status second
+XTRIM samples MAXLEN = 0
+XLEN samples
+EXISTS samples
+XINFO STREAM samples
+XADD samples 1-0 status replay
+XADD samples 2-0 status same
+XADD samples 3-0 status next
+XRANGE samples - +
+</code></pre>
+<p>裁剪完成后，长度是 0，但流仍记得最后生成的 <code>2-0</code>。<code>XTRIM</code> 报删除两条，<code>XLEN</code> 返回零，<code>EXISTS</code> 仍为一。<code>XINFO STREAM</code> 的 length 是零，当前首尾记录都为空，last-generated-id 则保留 <code>2-0</code>。两条使用 <code>1-0</code> 和 <code>2-0</code> 的写入报指定 ID 小于或等于流上界，<code>3-0</code> 才成功。最后读取只看到 <code>3-0</code>。这一组信息表明“没有可读条目”和“还可以从一个较低 ID 开始”不是同一个判断。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/xtrim/#required-arguments">Redis XTRIM</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/xinfo-stream/">Redis XINFO STREAM</a></p>
+<p>Redis 文档说明同一流上的 ID 递增。用于核对的 Redis 7.4.12 源码在追加时将新 ID 与内部保存的 <code>last_id</code> 比较，拒绝小于等于它的值。具体测试把修剪前的两条记录都移除，因此这里的上界不依赖当前可读记录的最大值。读取命令 <code>XRANGE</code> 描述存留数据，元数据描述流对象经历的追加过程。显示在两个入口的信息各有用途。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/xadd/#specifying-a-stream-id-as-an-argument">Redis XADD 显式 ID</a> · <a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/redis/redis/7.4.12/src/t_stream.c">Redis 7.4.12 追加实现</a></p>
+<h2 id="回放前先决定谁需要旧编号"><a href="#回放前先决定谁需要旧编号" class="headerlink" title="回放前先决定谁需要旧编号"></a>回放前先决定谁需要旧编号</h2><p>假设一个系统曾用仓储动作的编号作为 Redis 流 ID，计划把早上两条消息重送给一个修复后的消费者。回放时沿用旧编号，并发进入了一个仍在追加的现有流，结果会因为较小 ID 被拒。如果消费逻辑只是需要动作身份和原顺序，可以把旧编号作为字段保存，新流仍用自己的追加坐标。对已有消费成功证据的记录，使用业务编号查重，而不是依赖流追加报错来推断它已经执行。若回放的目的就是重建一段有独立配置的历史流，可以在新的目的流按要求导入并验证序列，另给消费者安排切换。他们的起点是需要保存的消费信息，不能只复制旧生产编号。</p>
+<p>XREAD 的读取规则也不同。它涉及读取从哪里开始。把 XREAD 的起点调整到另一位置，不会改变 XADD 的追加约束。站内的<a href="/zh-CN/2026/12/02/redis-xread-dollar-first-call-cursor/">Redis XREAD dollar 首次读取起点</a>可以补充消费接口的例子。迁移已有消费者时，应记录新旧流键、回放起止位置、是否允许重复与完成回执。先在空目标练习整个过程，再根据现有业务状态决定如何切换；单次写入和下游是否接受分别验收。</p>
+<h2 id="ID-太小的拒绝能告诉你业务任务是否做完吗？"><a href="#ID-太小的拒绝能告诉你业务任务是否做完吗？" class="headerlink" title="ID 太小的拒绝能告诉你业务任务是否做完吗？"></a>ID 太小的拒绝能告诉你业务任务是否做完吗？</h2><p>同一个较小 ID 可能确实曾被写入并成功处理，也可能根本没到过这条流。只要当前上界更大，该次追加就可能被拒。为了确认历史执行，回到业务完成记录核对事件身份和产生的结果。如果还允许工具在查看失败后自动重试，应先把“重试原 ID 发不进去”与“用新流 ID 发布一次业务事件”作为两个不同动作。第二种操作如果未查重，就可能让先前成功的任务再次执行。流排序约束提供的是写入位置条件，需要业务方定义行为幂等。</p>
+<p>日常回归可保存三张证据：裁剪之后的长度和键存在性，重新追加旧 ID 返回的错误，新 ID 对应的实际可读条目。还有一项验收适合在隔离环境加上：只有一项新业务操作被下游接受，外加一项故意重复的订单仍只改动一次业务状态。这样，团队可以判断失败出在哪里，是流拒绝追加、日期范围不覆盖、消费游标不符合还是业务任务已被处理。测试没有配置消费组和故障转移，不能据此推定旧组的特定状态。</p>
+<p>如果发布流程计划把旧流保留一段时间，再并行启用待重播的目标流，先确定消费方如何识别来源。把业务操作编号与两边各自的消息坐标写进验收表，确认同一仓储动作在并行期间没有因流名不同而重复改变库存。若读者只看某个流当前的长度，也可以在检查页面同时显示最后生成 ID，出现零条时先查询对象状态。切换窗口中，一条新动作可能在旧流和新流各有一份记录，这应由生产交接规则解释，不能自动当作两笔动作。</p>
+<p>另一个容易误判的场景是导入文件只包含一小段历史范围。文件本身的第一条编号很小，并不能说明目标适合接收。回放计划先比较目标记录的追加边界和该文件的起止，保留没有写入的区段，便于发现用错目的流。不要为了让一条请求成功而更改现有流的生命周期。若项目确实打算建立新流，使用独立目标键和独立测试数据可以验证其从哪里开始，并与旧流的保留时间相协调。</p>
+<p>还可为故障调度区分两类可恢复性。如果较小编号来自文件在发送前被乱序，核对完整文件中的顺序可能允许在独立目标恢复。如果消息本来已经越过所需的读取截止，再按编号重发会改变历史窗口。上线测试可为这两类拒绝保留不同原因和相应的业务批次，列出仍可重放的数据与需要另找上游凭证的数据。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/xadd/#specifying-a-stream-id-as-an-argument" rel="noopener">Redis XADD, Specifying a Stream ID</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/xinfo-stream/" rel="noopener">Redis XINFO STREAM</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/xtrim/#required-arguments" rel="noopener">Redis XTRIM, Required Arguments</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/redis/redis/7.4.12/src/t_stream.c" rel="noopener">Redis 7.4.12 t_stream.c, streamAppendItem ID comparison (lines 439–443)</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fredis-xadd-id-after-trim-empty-stream%2F&text=Redis%20Stream%20%E5%B7%B2%E8%A3%81%E5%89%AA%E5%88%B0%E9%9B%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E4%B8%8D%E8%83%BD%E9%87%8D%E7%94%A8%E6%97%A7%20ID%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fredis-xadd-id-after-trim-empty-stream%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20Stream%20%E5%B7%B2%E8%A3%81%E5%89%AA%E5%88%B0%E9%9B%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E4%B8%8D%E8%83%BD%E9%87%8D%E7%94%A8%E6%97%A7%20ID%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fredis-xadd-id-after-trim-empty-stream%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/15/sqlite-recursive-cte-order-by-queue-limit/">
+              <span>上一篇</span>
+              <strong>SQLite 递归查询只改排序，为什么选中的四条记录变了？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">
+              <span>下一篇</span>
+              <strong>PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#空流键还能保留最后生成-ID">空流键还能保留最后生成 ID</a>
+          
+            <a class="toc-link toc-link--h2" href="#回放前先决定谁需要旧编号">回放前先决定谁需要旧编号</a>
+          
+            <a class="toc-link toc-link--h2" href="#ID-太小的拒绝能告诉你业务任务是否做完吗？">ID 太小的拒绝能告诉你业务任务是否做完吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>233</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/redis-restore-absttl-copy-deadline/">Redis RESTORE 搬值时，怎样保住原定过期时刻？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/redis-hincrbyfloat-aof-hset-rewrite/">Redis 客户端发 HINCRBYFLOAT，AOF 里为什么是 HSET？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/redis-xpending-idle-delivery-count/">Redis XPENDING 投递两次，等于业务任务失败两次吗？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

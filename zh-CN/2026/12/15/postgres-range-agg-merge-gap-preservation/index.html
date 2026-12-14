@@ -1,0 +1,398 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="在 PostgreSQL 18.7 实测 range_agg 与 range_merge，分清实际覆盖、连续外壳和原始记录身份。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,range_agg,range_merge,multirange">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/15/postgres-range-agg-merge-gap-preservation/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？ | Midnight blog">
+    <meta property="og:description" content="在 PostgreSQL 18.7 实测 range_agg 与 range_merge，分清实际覆盖、连续外壳和原始记录身份。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/","name":"PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？ | Midnight blog","description":"在 PostgreSQL 18.7 实测 range_agg 与 range_merge，分清实际覆盖、连续外壳和原始记录身份。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/","headline":"PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？","description":"在 PostgreSQL 18.7 实测 range_agg 与 range_merge，分清实际覆盖、连续外壳和原始记录身份。","inLanguage":"zh-CN","datePublished":"2026-12-14T19:14:10.000Z","dateModified":"2026-12-14T19:14:10.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE","https://www.postgresql.org/docs/18/functions-range.html#MULTIRANGE-FUNCTIONS-TABLE"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？","item":"https://www.zyweb.vip/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/" selected>zh-CN</option><option value="/en/2026/12/15/postgres-range-agg-merge-gap-preservation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/" selected>zh-CN</option><option value="/en/2026/12/15/postgres-range-agg-merge-gap-preservation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-14T19:14:10.000Z">2026-12-15</time>
+    </div>
+
+    <h1>PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？</h1>
+
+    
+      <p class="post-hero__summary">在 PostgreSQL 18.7 实测 range_agg 与 range_merge，分清实际覆盖、连续外壳和原始记录身份。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-14T19:14:10.000Z">2026-12-15</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/15/postgres-range-agg-merge-gap-preservation/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>range_agg 求并集并保留间隙。</li><li>range_merge 给连续外壳。</li><li>原始区间用于回溯来源。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>PostgreSQL 的 <code>range_agg</code> 求输入区间的并集，中间没有记录的空档仍然存在。<code>range_merge</code> 可以把这个多范围值变成一个连续范围，包含其间的空档。报表若想判断某一分钟真的发生过处理，应查并集。若目的只是为整个任务找一个覆盖首尾的预留窗口，连续范围才说明想要的含义。</p>
+<h2 id="在同一个查询里检查空档"><a href="#在同一个查询里检查空档" class="headerlink" title="在同一个查询里检查空档"></a>在同一个查询里检查空档</h2><p>编辑在隔离的 PostgreSQL <code>18.7</code> 容器运行下面的查询。两个输入使用整数坐标，降低时区和方向造成的干扰。映射到分钟时，可以想象它们是从某个定义好的起点开始算。</p>
+<pre><code class="sql">WITH input(r) AS (
+  VALUES (&#39;[1,4)&#39;::int4range), (&#39;[6,9)&#39;::int4range)
+), covered AS (
+  SELECT range_agg(r) AS actual FROM input
+)
+SELECT actual, range_merge(actual) AS enclosing,
+       actual @&gt; 5 AS actual_contains_5,
+       range_merge(actual) @&gt; 5 AS enclosing_contains_5
+FROM covered;
+</code></pre>
+<p>实际并集对坐标五返回假，连续外壳对同一个坐标返回真。按照输出，从实际并集得到的是 <code>{[1,4),[6,9)}</code>，连续外壳则是 <code>[1,9)</code>。坐标五不属于并集，但属于外壳。这个点原本没在任一来源范围内，范围外壳将它包进去是函数要求，而不是找到了新的记录。官方把 <code>range_agg</code> 定义为对非 NULL 输入取并集，把多范围版本的 <code>range_merge</code> 定义为包含整个多范围的最小单个范围。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE">PostgreSQL 18 聚合函数</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-range.html#MULTIRANGE-FUNCTIONS-TABLE">PostgreSQL 18 多范围函数</a></p>
+<p>边界也要分别验收。上面用左闭右开的区间，第一段不含四，第二段从六开始。输入改为 <code>[1,4)</code> 和 <code>[4,6)</code>，夹具实测并集为 <code>{[1,6)}</code>。在整数坐标上，这次没有任何成员掉进空档。两个来源区间仍然可以来自不同任务，集合只说明覆盖相接，没有说两个任务已变成一条原始记录。若有人拿聚合结果中有几个段来倒推原有记录条数，就会把覆盖集合和来源数量混在一起。</p>
+<h2 id="先问输出承担哪一个业务动作"><a href="#先问输出承担哪一个业务动作" class="headerlink" title="先问输出承担哪一个业务动作"></a>先问输出承担哪一个业务动作</h2><p>假设一个设施在第一和第二段各安排一次巡检。审核要找每分钟是否存在有效巡检时，应该对实际覆盖测成员。若把最早开始至最晚结束的包络当成巡检事实，持有空档内状态的人就会被告知那段时间有人巡检。协调员另有需求，想在一张图上画出整个工作期间的起讫，或者为两段之间留出移动时间。这时外壳是合适的描述，但应在显示上标明它包住了真实区间和中间间隙。类似地，<a href="/zh-CN/2026/10/21/postgres-range-exclusion-overlap/">PostgreSQL 排他约束如何检查时间范围重叠</a>关心的是两个预约能否共存，可用真实范围来判断，而不应无意用预留窗口代替预约。</p>
+<p>一个对账途径是同时保存覆盖集合、外壳和原始输入的独立引用。计算实际累计时间时，按并集的各段长度汇总；计算从最早任务到最晚任务的跨度时，读取外壳的边界。分开保存逻辑表达式，避免有人后续用跨度字段计算有效处理时间。如果输入在不同时间区并包含端点，还要先说明实际范围的时间类型、全局时刻和展示时区。整数夹具证明集合操作，不能代替各地时间切换的验收。</p>
+<p>不能忽略空输入。编辑另执行了只有 SQL NULL 输入的 <code>range_agg</code>，结果是 SQL NULL。这个结果可以表示没有得到可聚合的范围；业务若有“已确认没有覆盖”这个状态，可独立记录。直接把未提交或未核实的数据填成空集合，会让后来读者误以为查完了确实没有记录。用一条缺输入的设备和一条明确无覆盖的设备分别跑生命周期报告，使状态和实际成员判断保持可解释。</p>
+<h2 id="需要找哪个来源贡献了覆盖，怎么办？"><a href="#需要找哪个来源贡献了覆盖，怎么办？" class="headerlink" title="需要找哪个来源贡献了覆盖，怎么办？"></a>需要找哪个来源贡献了覆盖，怎么办？</h2><p>多范围表示成员并集，相邻或重叠的来源都可能合到一个覆盖段里。为什么某个点算作覆盖，要由已有记录中实际包含这个点的来源回答。保存原始区间和来源 ID，在定位时回到原始范围，查询哪些记录涵盖该点。如果元数据涉及撤销或者输入跨批次，还要记录生成聚合时采用的资格规则与输入版本。否则并集本身既无法告诉你原来有几个重叠任务，也无法说明在某个变更后是否仍应报告覆盖。</p>
+<p>回归测试可以准备三个点：一条真实区间内部、两个区间间的缺口、以及最后边界之外。对并集和外壳分别断言三条结果，加一个相邻范围的对照确保测试不会误判真实的合并。若老报告已经只管跨度，应增加显式覆盖字段，不要直接改原字段含义，直到调用者已经选择自己需要的输出。</p>
+<p>固定输入的验收还可以模拟范围缩短。假设一段巡检后来撤销了最后几个单位，最早开始和最晚结束都可能没有变化，因为另一段仍在原处。外壳对这类修订不会给出足够线索，而并集会改变某些点的成员资格。保存新旧两个批次，在修订之前和之后直接测试那个点，同时确认报告里披露了为什么变更。只显示总行数和跨度容易把真实的状态变化藏起来，尤其是在区间重叠导致结果段数也没有变化时。</p>
+<p>如果搜索接口只支持一个起讫值，却要求返回所有可能相关的记录，可以把外壳作为查询的粗窗口，再以实际区间做精确判断。先宽取后细筛会多读一部分空档中的候选，这是保留正确结果的代价。相反，若接口只有外壳且没有真实范围细筛，就应把这些返回称为待核对候选，不应宣称每一条都发生过覆盖。给上游保留一个查询落在间隙的反例，可以确认最终接口按合同过滤。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE" rel="noopener">PostgreSQL 18 Aggregate Functions, general-purpose aggregates</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-range.html#MULTIRANGE-FUNCTIONS-TABLE" rel="noopener">PostgreSQL 18 Range/Multirange Functions, Multirange Functions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fpostgres-range-agg-merge-gap-preservation%2F&text=PostgreSQL%20%E5%90%88%E5%B9%B6%E8%8C%83%E5%9B%B4%E4%BB%A5%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%9E%E4%B8%AD%E9%97%B4%E7%9A%84%E7%A9%BA%E6%A1%A3%E4%B9%9F%E8%A2%AB%E8%A6%86%E7%9B%96%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fpostgres-range-agg-merge-gap-preservation%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E5%90%88%E5%B9%B6%E8%8C%83%E5%9B%B4%E4%BB%A5%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%9E%E4%B8%AD%E9%97%B4%E7%9A%84%E7%A9%BA%E6%A1%A3%E4%B9%9F%E8%A2%AB%E8%A6%86%E7%9B%96%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F15%2Fpostgres-range-agg-merge-gap-preservation%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/15/redis-xadd-id-after-trim-empty-stream/">
+              <span>上一篇</span>
+              <strong>Redis Stream 已裁剪到零，为什么还不能重用旧 ID？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/15/html-stepup-any-not-arbitrary-increment/">
+              <span>下一篇</span>
+              <strong>step=&#34;any&#34; 后，stepUp 为什么不能任意加一？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#在同一个查询里检查空档">在同一个查询里检查空档</a>
+          
+            <a class="toc-link toc-link--h2" href="#先问输出承担哪一个业务动作">先问输出承担哪一个业务动作</a>
+          
+            <a class="toc-link toc-link--h2" href="#需要找哪个来源贡献了覆盖，怎么办？">需要找哪个来源贡献了覆盖，怎么办？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>233</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/postgres-tablesample-before-where-sampling-frame/">PostgreSQL TABLESAMPLE 抽了 10%，为什么筛完不是预期条数？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/">PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/12/postgres-ntile-peer-bucket-boundary/">PostgreSQL NTILE 为什么会把两个九十分分到不同桶？</a></h3>
+          <p>2026-12-12</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
