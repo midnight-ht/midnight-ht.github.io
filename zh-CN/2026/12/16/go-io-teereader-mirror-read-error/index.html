@@ -1,0 +1,435 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>TeeReader 的旁路写失败，主读取拿到了哪些字节？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="区分 io.TeeReader 旁路部分写失败之后的源消耗、镜像写入和调用者收到的数据。">
+  
+  
+    <meta name="keywords" content="io.TeeReader,partial write,stream mirror">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/16/go-io-teereader-mirror-read-error/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="TeeReader 的旁路写失败，主读取拿到了哪些字节？ | Midnight blog">
+    <meta property="og:description" content="区分 io.TeeReader 旁路部分写失败之后的源消耗、镜像写入和调用者收到的数据。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/","name":"TeeReader 的旁路写失败，主读取拿到了哪些字节？ | Midnight blog","description":"区分 io.TeeReader 旁路部分写失败之后的源消耗、镜像写入和调用者收到的数据。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/","headline":"TeeReader 的旁路写失败，主读取拿到了哪些字节？","description":"区分 io.TeeReader 旁路部分写失败之后的源消耗、镜像写入和调用者收到的数据。","inLanguage":"zh-CN","datePublished":"2026-12-15T19:14:48.000Z","dateModified":"2026-12-15T19:14:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://pkg.go.dev/io@go1.25.0#TeeReader","https://pkg.go.dev/io@go1.25.0#Reader"],"keywords":"Go, Backend"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"TeeReader 的旁路写失败，主读取拿到了哪些字节？","item":"https://www.zyweb.vip/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/" selected>zh-CN</option><option value="/en/2026/12/16/go-io-teereader-mirror-read-error/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/" selected>zh-CN</option><option value="/en/2026/12/16/go-io-teereader-mirror-read-error/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--go">Go</span>
+      <time datetime="2026-12-15T19:14:48.000Z">2026-12-16</time>
+    </div>
+
+    <h1>TeeReader 的旁路写失败，主读取拿到了哪些字节？</h1>
+
+    
+      <p class="post-hero__summary">区分 io.TeeReader 旁路部分写失败之后的源消耗、镜像写入和调用者收到的数据。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-15T19:14:48.000Z">2026-12-16</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/16/go-io-teereader-mirror-read-error/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/16/go-io-teereader-mirror-read-error/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>旁路写在读调用内完成。</li><li>分别核对源游标与返回长度。</li><li>按镜像用途决定失败策略。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>TeeReader 把旁路写错误交给读端。排查这类错误时，分别记录底层源读走了多少、旁路实际收到了多少、调用方可以处理多少。源游标可能已经前进，返回给调用者的字节却只覆盖其中一部分。将三项都写成同一个“已处理数”，会让重试接在错误的位置。</p>
+<h2 id="一次-Read-里有两个操作"><a href="#一次-Read-里有两个操作" class="headerlink" title="一次 Read 里有两个操作"></a>一次 Read 里有两个操作</h2><p><a target="_blank" rel="noopener" href="https://pkg.go.dev/io@go1.25.0#TeeReader">Go 1.25.0 的 TeeReader 手册</a>说明，包装器每读出一块，就先将它写给提供的 Writer。对应写操作完成后，这次读才结束。包装器内部没有一段自行代管的数据队列，旁路写入得到的错误会由读方法报告。因此，只要旁路需要等待，读取也随之等待。用内存摘要和用外部接收服务读同一条正文，虽然接入点看起来一样，提交延迟的来源已经不同。</p>
+<p>设想一个导入流程，按分隔符解出多条短记录，同时把输入送给另一个接收器。业务只知道一次读调用失败，却已经看见接收器出现了一部分内容。遇到该现象，先给读源加一个可对照的位置，再给接收器加一个自己的计数。调用层拿到的长度依从读接口，同时要与接收器的承诺核对。故障位置可以出现在记录中间，即使这一小段恰好长得像一条能解析的业务记录，也不能由此将整个导入标成成功。</p>
+<p><a target="_blank" rel="noopener" href="https://pkg.go.dev/io@go1.25.0#Reader">Go 的 Reader 合同</a>允许一次调用同时返回数据与错误。先处理返回长度所指的字节，再处理错误，是读循环的通用规则。处理可以只是转交暂存区，随后由完整记录的提交规则决定去留。假如程序先处理了这一段的解析，再遇到错误就把整批直接发出，会把接口中“这部分字节可用”的承诺升级成“所有记录都完整”的结果。二者需要不同的业务状态。</p>
+<h2 id="用五个字节把三份结果分开"><a href="#用五个字节把三份结果分开" class="headerlink" title="用五个字节把三份结果分开"></a>用五个字节把三份结果分开</h2><p>下面运行的是 Go 1.25.0 上的本地内存夹具。输入是五个 ASCII 字节，读取缓冲容纳三个。测试镜像接到本次提供的字节，只将第一个写入自己的内存，并返回自定义错误。后续直接读取同一个源，检查它留下的内容。这样可以独立问源下一字节在哪里，避免第二个旁路写结果混进观察。</p>
+<pre><code class="go">package main
+
+import (
+    &quot;bytes&quot;
+    &quot;errors&quot;
+    &quot;fmt&quot;
+    &quot;io&quot;
+    &quot;strings&quot;
+)
+
+var mirrorStopped = errors.New(&quot;mirror stopped&quot;)
+
+type mirror struct{ bytes.Buffer }
+
+func (m *mirror) Write(p []byte) (int, error) {
+    if len(p) == 0 {
+        return 0, nil
+    }
+    n, _ := m.Buffer.Write(p[:1])
+    return n, mirrorStopped
+}
+
+func main() {
+    source := strings.NewReader(&quot;ABCDE&quot;)
+    var side mirror
+    linked := io.TeeReader(source, &amp;side)
+    buf := make([]byte, 3)
+    n, err := linked.Read(buf)
+    left, nextErr := io.ReadAll(source)
+    if n != 1 || !errors.Is(err, mirrorStopped) ||
+        string(buf[:n]) != &quot;A&quot; || side.String() != &quot;A&quot; ||
+        string(left) != &quot;DE&quot; || nextErr != nil {
+        panic(fmt.Sprintf(&quot;n=%d err=%v side=%q remaining=%q&quot;, n, err, side.String(), left))
+    }
+    fmt.Printf(&quot;reported=%q mirror=%q remaining=%q err=%v\n&quot;, buf[:n], side.String(), left, err)
+
+    var complete bytes.Buffer
+    all, err := io.ReadAll(io.TeeReader(strings.NewReader(&quot;ABCDE&quot;), &amp;complete))
+    if err != nil || string(all) != &quot;ABCDE&quot; || complete.String() != &quot;ABCDE&quot; {
+        panic(&quot;success comparison failed&quot;)
+    }
+    fmt.Printf(&quot;success=%q mirror=%q\n&quot;, all, complete.String())
+}
+</code></pre>
+<p>失败行中，调用者能按长度看到 A，镜像也只有 A，源却已经越过 ABC，剩下 DE。错误值为 mirror stopped。再读当前源只能从剩余位置开始，夹具里没有第二份 BC 等着交还。成功对照使用会接受所有输入的内存接收器，消费结果和镜像都为 ABCDE。两行使用独立的新源，成功对照的输入不会继承失败那一轮的游标。</p>
+<p>这是固定版本的实现观察和可运行反例。实际业务可依赖同步写入与错误传播合同，涉及异常读写组合、恢复游标或重放保证时，应为所用的 Reader 和 Writer 建立自己的测试。比如接收器承诺返回写入计数，仍不等于它把这些字节保存成可重放的记录。把计数解释成持久化时，需要额外证据，像是接收方的提交回执、分段摘要或后续读取核验。</p>
+<h2 id="让失败策略跟用途一致"><a href="#让失败策略跟用途一致" class="headerlink" title="让失败策略跟用途一致"></a>让失败策略跟用途一致</h2><p>如果镜像是确认正文完整性所必需的摘要，处理器可以规定读出错误时整条记录留在未完成状态。随后让明确的重读来源从一开始重建输入和摘要，或者从双方都确认的检查点继续。整批重放要同时确定输入如何重建，以及接收端如何识别哪一次交付。一个只允许顺序读取的源，一旦游标越过一段数据，调用方应按源协议重新获取输入，或者向上报告本次输入已消费到无法恢复的位置。单纯记得某次 Read 返回一字节，无法让底层回到该位置。</p>
+<p>例如源记录了已读到三，接收端只确认收到一，二者之间的区段状态仍悬空。整批重放需要恢复原始输入，并给接收端足以区分旧前缀和新批次的身份；检查点续做需要另有能够返回那段字节的记录。两种证据均缺失时，留下异常批次比猜一个起点更容易对账。</p>
+<p>如果镜像仅用于诊断采样，先决定主结果的服务约定。支持降级的设计可以为旁路单独记录落后和丢样，把诊断发送失败留在可观测状态中。这样会引入明确的容量、超时、退出清理和数据保留选择。若用队列隔开两侧，队列满时应有可见结果，例如明确放弃一份样本并记数。缺少溢出策略时，迟到数据可能积到上限并重新阻塞主路。写日志或加新 goroutine 本身都不能回答支路何时停止使用输入。</p>
+<p>验证导入时，应保留成功、部分写、写入零字节后失败三组边界。部分写便于确认调用方没有错误地丢弃返回字节，零字节用于核对是否仍可能推进底层源。对于能重放的输入，另外验证一次明确的重跑会产出预期记录，接收器对重复请求是否去重也要由回执证明。碰到不同读块大小，不能把例子里的三字节写死成镜像协议要求。业务数据可按独立的记录边界积累，同时继续核查输入流读取与接收器写入的进度。</p>
+<p><a href="/zh-CN/2026/11/17/go-io-copyn-short-read-partial-write/">CopyN 部分交付的对照</a>讨论固定长度复制后目标可能留下前缀。这里要额外检查的点是包装器内一次读出的数据，可以在通知调用者前先进入附带的写路径。给代码评审和事故记录保留源、镜像、调用者三列，才能说明当前数据能否交付和该从哪里恢复。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://pkg.go.dev/io@go1.25.0#TeeReader" rel="noopener">Go 1.25.0 io.TeeReader</a></li><li><a target="_blank" href="https://pkg.go.dev/io@go1.25.0#Reader" rel="noopener">Go 1.25.0 io.Reader</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--go" href="/zh-CN/tags/Go/">Go</a>
+          
+            <a class="tag tag--backend" href="/zh-CN/tags/Backend/">Backend</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fgo-io-teereader-mirror-read-error%2F&text=TeeReader%20%E7%9A%84%E6%97%81%E8%B7%AF%E5%86%99%E5%A4%B1%E8%B4%A5%EF%BC%8C%E4%B8%BB%E8%AF%BB%E5%8F%96%E6%8B%BF%E5%88%B0%E4%BA%86%E5%93%AA%E4%BA%9B%E5%AD%97%E8%8A%82%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fgo-io-teereader-mirror-read-error%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=TeeReader%20%E7%9A%84%E6%97%81%E8%B7%AF%E5%86%99%E5%A4%B1%E8%B4%A5%EF%BC%8C%E4%B8%BB%E8%AF%BB%E5%8F%96%E6%8B%BF%E5%88%B0%E4%BA%86%E5%93%AA%E4%BA%9B%E5%AD%97%E8%8A%82%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fgo-io-teereader-mirror-read-error%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/16/nginx-gzip-min-length-known-header/">
+              <span>上一篇</span>
+              <strong>正文很短，为什么 gzip_min_length 仍可能压缩？</strong>
+              <small>2026-12-16</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/16/go-filepath-rel-relative-artifact-base/">
+              <span>下一篇</span>
+              <strong>Go filepath.Rel 生成的产物路径，搬目录后为何会失效？</strong>
+              <small>2026-12-16</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#一次-Read-里有两个操作">一次 Read 里有两个操作</a>
+          
+            <a class="toc-link toc-link--h2" href="#用五个字节把三份结果分开">用五个字节把三份结果分开</a>
+          
+            <a class="toc-link toc-link--h2" href="#让失败策略跟用途一致">让失败策略跟用途一致</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>235</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/go-filepath-rel-relative-artifact-base/">Go filepath.Rel 生成的产物路径，搬目录后为何会失效？</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/17/go-io-copyn-short-read-partial-write/">Go CopyN 报错，目标为什么还是多了两个字节？</a></h3>
+          <p>2026-11-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/16/go-context-afterfunc-stop-completion/">Go AfterFunc 的 stop 返回 false，清理已经做完了吗？</a></h3>
+          <p>2026-11-16</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
