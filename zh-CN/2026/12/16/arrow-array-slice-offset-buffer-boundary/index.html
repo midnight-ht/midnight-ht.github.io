@@ -1,0 +1,395 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PyArrow 零拷贝切片为什么仍持有原缓冲区 | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用四项 Int32 数组的实测分清 PyArrow 切片的逻辑偏移、元素范围、引用缓冲区大小与复制边界。">
+  
+  
+    <meta name="keywords" content="Engineering,PyArrow,zero-copy,validity bitmap">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/16/arrow-array-slice-offset-buffer-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PyArrow 零拷贝切片为什么仍持有原缓冲区 | Midnight blog">
+    <meta property="og:description" content="用四项 Int32 数组的实测分清 PyArrow 切片的逻辑偏移、元素范围、引用缓冲区大小与复制边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/","name":"PyArrow 零拷贝切片为什么仍持有原缓冲区 | Midnight blog","description":"用四项 Int32 数组的实测分清 PyArrow 切片的逻辑偏移、元素范围、引用缓冲区大小与复制边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/","headline":"PyArrow 零拷贝切片为什么仍持有原缓冲区","description":"用四项 Int32 数组的实测分清 PyArrow 切片的逻辑偏移、元素范围、引用缓冲区大小与复制边界。","inLanguage":"zh-CN","datePublished":"2026-12-15T19:10:28.000Z","dateModified":"2026-12-15T19:10:28.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://arrow.apache.org/docs/python/generated/pyarrow.Array.html#pyarrow.Array.slice","https://arrow.apache.org/docs/python/generated/pyarrow.Array.html#pyarrow.Array.get_total_buffer_size","https://arrow.apache.org/docs/format/Columnar.html#validity-bitmaps"],"keywords":"Engineering"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PyArrow 零拷贝切片为什么仍持有原缓冲区","item":"https://www.zyweb.vip/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/" selected>zh-CN</option><option value="/en/2026/12/16/arrow-array-slice-offset-buffer-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/" selected>zh-CN</option><option value="/en/2026/12/16/arrow-array-slice-offset-buffer-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--engineering">Engineering</span>
+      <time datetime="2026-12-15T19:10:28.000Z">2026-12-16</time>
+    </div>
+
+    <h1>PyArrow 零拷贝切片为什么仍持有原缓冲区</h1>
+
+    
+      <p class="post-hero__summary">用四项 Int32 数组的实测分清 PyArrow 切片的逻辑偏移、元素范围、引用缓冲区大小与复制边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-15T19:10:28.000Z">2026-12-16</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/16/arrow-array-slice-offset-buffer-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>切片保留缓冲区与偏移</li><li>原始读取应应用偏移</li><li>缓存决策检查所有权</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一列 Arrow 数据切完只剩两项，缓冲区统计却仍显示原数组的十七字节。PyArrow 的 <code>Array.slice</code> 返回零拷贝视图；数组拥有新的窗口边界，并继续引用原来的数据缓冲区和有效位缓冲区。在消费普通数组接口时，读取的是窗口里的值。直接读取缓冲区的代码则需要应用数组偏移，这条要求在窗口从空值开始时尤其容易验证。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/python/generated/pyarrow.Array.html#pyarrow.Array.slice">PyArrow Array.slice</a></p>
+<h2 id="两项窗口从一个空值开始"><a href="#两项窗口从一个空值开始" class="headerlink" title="两项窗口从一个空值开始"></a>两项窗口从一个空值开始</h2><p>下面的编辑检查使用 PyArrow 26.0.1，造四项定长 Int32 数组，预先设第二项为空。切片参数是从原数组逻辑下标一开始、保留两项。额外重建一个只包含这两项的新数组，作为体积观测的对照。这里选择定长的四字节整数，是为了让底层计算可复核，避免变长字符串的数据缓冲区和偏移缓冲区同时参与。</p>
+<pre><code class="python">import pyarrow as pa
+
+a = pa.array([10, None, 30, 40], type=pa.int32())
+view = a.slice(1, 2)
+copy = pa.array(view.to_pylist(), type=view.type)
+for x in (a, view, copy):
+    print(x.offset, len(x), x.to_pylist(), x.nbytes, x.get_total_buffer_size())
+print([a_buf.address == v_buf.address
+       for a_buf, v_buf in zip(a.buffers(), view.buffers())])
+</code></pre>
+<p>实测原列偏移是 0，长度是 4，<code>nbytes</code> 和总缓冲区大小都为 17；窗口偏移是 1，长度是 2，逻辑值是空值与 30，两个大小分别是 9 和 17。重建后偏移变回 0，值不变，两个大小都是 9。原列和窗口逐一比较两类缓冲区地址，结果均相同。这里的九来自两个四字节槽位以及一字节的有效位统计，空值位置仍占用数据槽。</p>
+<p>该例中 <code>nbytes</code> 与 <code>get_total_buffer_size()</code> 的差异来自统计范围。前者可以用来观察窗口涉及的数据大小，后者统计当前数组引用到的整个缓冲区，即使窗口只用了其中一段。这两个数字都不能直接回答 Python 进程实际释放了多少内存，分配器、引用所有权、其他数据结构和观测时点都会影响那个问题。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/python/generated/pyarrow.Array.html#pyarrow.Array.get_total_buffer_size">PyArrow Array 的缓冲区统计</a></p>
+<h2 id="从原始缓冲区读取时要移动两个坐标"><a href="#从原始缓冲区读取时要移动两个坐标" class="headerlink" title="从原始缓冲区读取时要移动两个坐标"></a>从原始缓冲区读取时要移动两个坐标</h2><p>对于这个定长示例，窗口首项对应物理槽位 1。取有效位时先把窗口内下标加上偏移，值缓冲区的槽位计算也要应用同一个逻辑偏移。在读取原始内存时仍应以有效位为准，即使某个无效槽位存着看起来正常的整数，它也只是未定义为有效数据的内容。读窗口第零项却从原数组的第零个有效位出发，会把原数组的 10 当成窗口首项，错误也就出现在两个缓冲区的同一个换算边界。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/format/Columnar.html#validity-bitmaps">Arrow 列式格式的有效位</a></p>
+<p>优先把正常的数组接口作为异构管道的交换面，让库处理类型和偏移。如果外部消费者确实要读缓冲区，把长度、偏移、类型和空值表示写入接口验收。跨语言接入时，验收数据可以同时包含首个元素为空、中间元素为空、窗口并非从第零位开始这几种实际分布，防止实现只对恰好对齐的数组工作。变长、嵌套和字典数组还有自身的缓冲区布局，当前演算只对应定长 Int32。需要对比嵌套数据的磁盘表示，可以看 <a href="/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/">Parquet LIST 的空值与空列表</a>。</p>
+<h2 id="窗口很短却长时间驻留怎么办？"><a href="#窗口很短却长时间驻留怎么办？" class="headerlink" title="窗口很短却长时间驻留怎么办？"></a>窗口很短却长时间驻留怎么办？</h2><p>短暂浏览的视图可以共享原缓冲区以避免复制。若某个小窗口将进入长生命周期缓存，并且原数组在业务上已经没有其他用途，可以比较显式重建的小数组和保留视图。上面的 Python 列表往返适合小型定长夹具检验确实发生了重建；生产中的复制路径应先确认保存了类型、空值、嵌套结构和其他需要的元数据，还需考虑两份数据会阶段性共存。只有当原缓冲区的最后一个引用消失，所有权层面才具备回收条件。</p>
+<p>容量验证可以先用等量事件让方案各缓存一段时间，记录活窗口数量、每个窗口所引用的缓冲区规模和同一进程的内存变化。</p>
+<p>为了判断是某个窗口一直留存，还是批次流入过快造成视图堆积，可以给编辑样本加稳定释放节点。每次取同样数量的片段，先保持引用并查看缓冲区，然后移除这些引用，再观察下一批进入之前的读数。保留零拷贝与显式重建各跑一轮，并记录活窗口背后对应的最早批次。生产实验还要按典型大小和峰值大小分别运行，因为显式复制的瞬时内存和垃圾回收负载可能随批量改变。</p>
+<p>假如缓存只留一条预览记录供详情页查询，先明确客户端需要原类型的字段还是可渲染的表示。如果只留展示摘要，可以在摘要边界停止引用 Arrow 列。如果客户端要继续做数值过滤和跨语言传递，则重新构建同类型数组更容易保持可计算的值。前者避免旧批次长期驻留的同时改变了数据接口，后者维持接口但仍然有创建新缓冲区的开销。</p>
+<p>也可以增加一个实际会暴露偏移错误的回归测试：直接把切片传给缓冲区消费者，再把独立重建的数组传给它，要求二者产生相同的业务结果。这两个输入的逻辑值相同，偏移与占用不同。如果只在重建样本上测试，代码即使把物理偏移写死成零也会通过。正确性测试与缓存容量测试应分别保留。生产值的分配策略可能来自 Arrow 内存池、共享内存或外部运行时，测试要按实际载入路径挑样本。在把一个大批次交给多个消费者后，第一个消费者释放自己的窗口不等于右侧窗口也释放。与其单看窗口长度，不如同时问谁在引用原数据以及释放顺序是什么。</p>
+<h2 id="多个窗口的总缓冲区大小可以相加吗？"><a href="#多个窗口的总缓冲区大小可以相加吗？" class="headerlink" title="多个窗口的总缓冲区大小可以相加吗？"></a>多个窗口的总缓冲区大小可以相加吗？</h2><p>直接相加可能重复统计共享区域。同一个父数组上的两个短窗口都可能报告完整的数据缓冲区。诊断某批缓存是否共享底层数据时，先在受控环境比较地址与范围，再结合所有权信息决定如何去重；要掌握整个进程的占用，应在稳定工作负载下观测一致的内存统计。地址对比适合本次同进程的定长样本，不能充当跨进程或跨机器可比较的缓冲区标识。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://arrow.apache.org/docs/python/generated/pyarrow.Array.html#pyarrow.Array.slice" rel="noopener">PyArrow 26.0.1 Array.slice</a></li><li><a target="_blank" href="https://arrow.apache.org/docs/python/generated/pyarrow.Array.html#pyarrow.Array.get_total_buffer_size" rel="noopener">PyArrow 26.0.1 Array.get_total_buffer_size</a></li><li><a target="_blank" href="https://arrow.apache.org/docs/format/Columnar.html#validity-bitmaps" rel="noopener">Arrow format v26.0.1 validity bitmaps</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--engineering" href="/zh-CN/tags/Engineering/">Engineering</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Farrow-array-slice-offset-buffer-boundary%2F&text=PyArrow%20%E9%9B%B6%E6%8B%B7%E8%B4%9D%E5%88%87%E7%89%87%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%8C%81%E6%9C%89%E5%8E%9F%E7%BC%93%E5%86%B2%E5%8C%BA" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Farrow-array-slice-offset-buffer-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PyArrow%20%E9%9B%B6%E6%8B%B7%E8%B4%9D%E5%88%87%E7%89%87%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%8D%E6%8C%81%E6%9C%89%E5%8E%9F%E7%BC%93%E5%86%B2%E5%8C%BA&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Farrow-array-slice-offset-buffer-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/16/html-file-input-value-not-local-path/">
+              <span>上一篇</span>
+              <strong>文件框里的fakepath，为什么不是可打开的本地路径？</strong>
+              <small>2026-12-16</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两项窗口从一个空值开始">两项窗口从一个空值开始</a>
+          
+            <a class="toc-link toc-link--h2" href="#从原始缓冲区读取时要移动两个坐标">从原始缓冲区读取时要移动两个坐标</a>
+          
+            <a class="toc-link toc-link--h2" href="#窗口很短却长时间驻留怎么办？">窗口很短却长时间驻留怎么办？</a>
+          
+            <a class="toc-link toc-link--h2" href="#多个窗口的总缓冲区大小可以相加吗？">多个窗口的总缓冲区大小可以相加吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>235</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/avro-timestamp-local-timestamp-same-long/">Avro 的两种时间戳都写 long，同一串字节为什么不是同一个时刻？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/jsonschema-ref-sibling-keywords-dialect/">JSON Schema 写在 $ref 旁的长度限制，为什么有时没生效？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/">Parquet LIST 怎样区分 null、空列表和列表中的 null？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
