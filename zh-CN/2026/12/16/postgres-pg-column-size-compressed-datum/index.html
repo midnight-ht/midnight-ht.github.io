@@ -1,0 +1,393 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 给同一段文本报出三个大小 | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="在 PostgreSQL 18.7 中，同一段文本的原列、内容字节和表达式结果可以报出不同大小。用一个样本分清怎么测压缩，何时改用表级空间指标。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,TOAST,pg_column_size,pg_column_compression">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/16/postgres-pg-column-size-compressed-datum/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 给同一段文本报出三个大小 | Midnight blog">
+    <meta property="og:description" content="在 PostgreSQL 18.7 中，同一段文本的原列、内容字节和表达式结果可以报出不同大小。用一个样本分清怎么测压缩，何时改用表级空间指标。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/","name":"PostgreSQL 给同一段文本报出三个大小 | Midnight blog","description":"在 PostgreSQL 18.7 中，同一段文本的原列、内容字节和表达式结果可以报出不同大小。用一个样本分清怎么测压缩，何时改用表级空间指标。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/","headline":"PostgreSQL 给同一段文本报出三个大小","description":"在 PostgreSQL 18.7 中，同一段文本的原列、内容字节和表达式结果可以报出不同大小。用一个样本分清怎么测压缩，何时改用表级空间指标。","inLanguage":"zh-CN","datePublished":"2026-12-15T19:06:46.000Z","dateModified":"2026-12-15T19:06:46.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE","https://www.postgresql.org/docs/18/functions-string.html","https://www.postgresql.org/docs/18/storage-toast.html"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 给同一段文本报出三个大小","item":"https://www.zyweb.vip/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/" selected>zh-CN</option><option value="/en/2026/12/16/postgres-pg-column-size-compressed-datum/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/" selected>zh-CN</option><option value="/en/2026/12/16/postgres-pg-column-size-compressed-datum/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-15T19:06:46.000Z">2026-12-16</time>
+    </div>
+
+    <h1>PostgreSQL 给同一段文本报出三个大小</h1>
+
+    
+      <p class="post-hero__summary">在 PostgreSQL 18.7 中，同一段文本的原列、内容字节和表达式结果可以报出不同大小。用一个样本分清怎么测压缩，何时改用表级空间指标。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-15T19:06:46.000Z">2026-12-16</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/16/postgres-pg-column-size-compressed-datum/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>原列反映现有压缩</li><li>表达式结果应单独测量</li><li>总量使用关系口径</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>三万字节的文本从 PostgreSQL 原列直接测只有三百多字节，拼接一个空串后又变成三万多。要比较列值的实际压缩，直接把列传给 <code>pg_column_size</code>，并用 <code>pg_column_compression</code> 检查这一行用了什么算法。要测文本内容，用 <code>octet_length</code>。看起来数的是同一段文字，三个函数调用却分别观察了数据库保留的值、字符串内容和表达式求得的值。</p>
+<h2 id="同一行里面放三把尺子"><a href="#同一行里面放三把尺子" class="headerlink" title="同一行里面放三把尺子"></a>同一行里面放三把尺子</h2><p><code>pg_column_size</code> 作用在单个数据库值上，直接传入表列时会把已有压缩反映在结果里；<code>pg_column_compression</code> 会返回该值的压缩算法，未压缩时是 SQL NULL。<code>octet_length</code> 则按数据库编码计算字符串的字节数。重复的 ASCII 测试串把多字节编码这个变量先排除。若换成中文，字符个数还要用 <code>char_length</code> 另测。这里讨论的是 PostgreSQL 18 对值的描述。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE">数据库对象大小函数</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-string.html">字符串函数</a></p>
+<p>编辑在隔离的 PostgreSQL 18.7 容器创建临时表，只插入一条合成记录，执行下面的查询。表定义选择了 pglz，实际压缩仍由值以及存储策略决定，假如样本内容是压缩率很低的随机串，观察会不同。</p>
+<pre><code class="sql">CREATE TEMP TABLE sample(payload text COMPRESSION pglz);
+INSERT INTO sample VALUES (repeat(&#39;abc&#39;,10000));
+SELECT pg_column_size(payload), pg_column_compression(payload),
+       octet_length(payload), pg_column_size(payload || &#39;&#39;),
+       coalesce(pg_column_compression(payload || &#39;&#39;), &#39;NULL&#39;)
+FROM sample;
+</code></pre>
+<p>本次结果依次是 356、pglz、30000、30004、NULL。三万是字符串内容字节，三万零四是这个表达式求得的未压缩文本值大小。当前这条路径中，拼空串虽然没有改变文本内容，却生成了另一份表达式结果；该结果的大小无法拿来回填原列压缩统计。结果中的四字节差额符合文档所示的一般长度头，此差额并非任何类型或字符串都固定出现。</p>
+<h2 id="为什么不能拿一个值推算关系文件"><a href="#为什么不能拿一个值推算关系文件" class="headerlink" title="为什么不能拿一个值推算关系文件"></a>为什么不能拿一个值推算关系文件</h2><p>PostgreSQL 可以压缩变长值，也可以将它切分成 TOAST 表中的多行，并在主表行内仅保留指针。有时压缩后变短的值就已经能留在行里；有时外置值本身仍然经过压缩。这里的两个选择分别解决表行宽度和存储表示的问题，所以单看压缩方法还缺少位置信息。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/storage-toast.html">PostgreSQL 18 TOAST</a></p>
+<p>一个常见误差来源是把每行原列的测量相加，再把结果写成整张表的磁盘容量。TOAST 分块也占行并有索引，主表有其余字段和页面层面的空间，关系文件还可能保留未被当前行使用的页空间。若问题是容量账单，应该在前后可比较的时间点记录表数据、关联 TOAST 和索引的统计口径；如果关心索引一起增长，就用相同口径的总关系体积指标。站内的 <a href="/zh-CN/2026/10/12/postgres-vacuum-space-meaning/">VACUUM 与空间统计</a> 说明了页面可复用空间的另一个边界。</p>
+<h2 id="用一张抽样表把不同问题分开"><a href="#用一张抽样表把不同问题分开" class="headerlink" title="用一张抽样表把不同问题分开"></a>用一张抽样表把不同问题分开</h2><p>先决定哪个调用方会根据这个数字作决定：一份关于 API 字符串上限的报告，和一份为持久化消息估计列压缩收益的报告可以从同批记录出发，却应分别留下内容字节数和原列大小。前者若真正受接口传输字节限制，还要从实际序列化层测量，因为字段名、转义、封装和内容编码会改变传输大小。后一份报告另外保留算法列，按记录类别拆开观察，避免重复文本样本压过更难压缩的格式。</p>
+<p>查询如果由数据工具自动生成，应把度量放在对原表列的直接查询中，再把测得的数和标识带到外层。</p>
+<p>暂存表和正式表可以保存一样的文本，但为列选择不同的存储策略。沿用暂存阶段的尺寸来解释正式表的容量会忽略这一点。宜在两边同时取同一组业务键，列出入库前后的内容字节与实际压缩。如果某类记录在清洗时被整批排除，还要把样本数量与筛选条件一起带到结果中。</p>
+<p>抽样计划应覆盖真实数据里的短说明、重复模板和用户长文本。格式固定的实验串可以证明机制，估算收益却取决于记录比例。定位个别大值时可记录极端样本及其类型，编制磁盘预算则同时记录每类数据的数量、分布和索引纳入范围。</p>
+<p>另一个可单独做的检查是把两列的内容长度分桶，再在每档对照接近的文本。即使两组压缩率总体相近，也可能只有其中一组的长文本特别重复。把实验和报表约定成一对指标，后续排查就能复用这些统计。审阅时找出会改变表达式的环节，比如拼接前缀、截断模板、从复合结构提取部分值、用文本常量替代空值。每一种表达式都可能令统计换了对象。抽样记录的筛选条件及批次范围也应该入档，复核者才能区分一次匆忙的扫描和可比较的实验。</p>
+<p>如果在迁移中修改压缩设置，建议分开看旧记录和明确重新写入的样本。决定规则变化的信息是新配置，判断实际压缩发生的信息在测量值里。先记录旧行的算法和大小分布，再通过隔离样本检验新写入表现。整组比较同时保留内容长度，能识别结果大小相近是因为压缩效率相近，还是因为两批的原始内容本来就不一样。</p>
+<h2 id="压缩算法为-NULL，值就一定留在主表行内吗？"><a href="#压缩算法为-NULL，值就一定留在主表行内吗？" class="headerlink" title="压缩算法为 NULL，值就一定留在主表行内吗？"></a>压缩算法为 NULL，值就一定留在主表行内吗？</h2><p>位置仍需独立判断。TOAST 的 EXTERNAL 存储策略就允许外置但不压缩。反过来，只见到算法名也不足以判断测量的值是否外置。要在容量诊断中判断空间实际去了哪里，查关系级数据与 TOAST 的规模；要判断抽到的值是否使用压缩，保留算法和直接列测量。把问题分到这两个层次，比较结果才不会跨口径。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE" rel="noopener">PostgreSQL 18 大小函数</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-string.html" rel="noopener">PostgreSQL 18 字符串函数</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/storage-toast.html" rel="noopener">PostgreSQL 18 TOAST</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fpostgres-pg-column-size-compressed-datum%2F&text=PostgreSQL%20%E7%BB%99%E5%90%8C%E4%B8%80%E6%AE%B5%E6%96%87%E6%9C%AC%E6%8A%A5%E5%87%BA%E4%B8%89%E4%B8%AA%E5%A4%A7%E5%B0%8F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fpostgres-pg-column-size-compressed-datum%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E7%BB%99%E5%90%8C%E4%B8%80%E6%AE%B5%E6%96%87%E6%9C%AC%E6%8A%A5%E5%87%BA%E4%B8%89%E4%B8%AA%E5%A4%A7%E5%B0%8F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fpostgres-pg-column-size-compressed-datum%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/15/kubernetes-pod-affinity-namespace-selector-union/">
+              <span>上一篇</span>
+              <strong>Pod 亲和性写了 namespaces，再加 namespaceSelector 会收窄吗？</strong>
+              <small>2026-12-15</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一行里面放三把尺子">同一行里面放三把尺子</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么不能拿一个值推算关系文件">为什么不能拿一个值推算关系文件</a>
+          
+            <a class="toc-link toc-link--h2" href="#用一张抽样表把不同问题分开">用一张抽样表把不同问题分开</a>
+          
+            <a class="toc-link toc-link--h2" href="#压缩算法为-NULL，值就一定留在主表行内吗？">压缩算法为 NULL，值就一定留在主表行内吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>234</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/postgres-tablesample-before-where-sampling-frame/">PostgreSQL TABLESAMPLE 抽了 10%，为什么筛完不是预期条数？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/13/postgres-jsonb-strip-nulls-array-position/">PostgreSQL 删除 JSON 数组里的 null，旧下标会读到什么？</a></h3>
+          <p>2026-12-13</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
