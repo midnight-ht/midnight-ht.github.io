@@ -1,0 +1,440 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Go bufio.Writer 的 Flush 失败后，再刷一次有用吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用一次短写观察 bufio.Writer 的 Flush 错误、待刷内容，以及 Reset 之后怎样重新交付。">
+  
+  
+    <meta name="keywords" content="bufio.Writer,Flush,io.ErrShortWrite">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/16/go-bufio-writer-flush-sticky-error/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Go bufio.Writer 的 Flush 失败后，再刷一次有用吗？ | Midnight blog">
+    <meta property="og:description" content="用一次短写观察 bufio.Writer 的 Flush 错误、待刷内容，以及 Reset 之后怎样重新交付。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/","name":"Go bufio.Writer 的 Flush 失败后，再刷一次有用吗？ | Midnight blog","description":"用一次短写观察 bufio.Writer 的 Flush 错误、待刷内容，以及 Reset 之后怎样重新交付。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/","headline":"Go bufio.Writer 的 Flush 失败后，再刷一次有用吗？","description":"用一次短写观察 bufio.Writer 的 Flush 错误、待刷内容，以及 Reset 之后怎样重新交付。","inLanguage":"zh-CN","datePublished":"2026-12-15T19:16:56.000Z","dateModified":"2026-12-15T19:16:56.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://pkg.go.dev/bufio@go1.25.0#Writer","https://pkg.go.dev/bufio@go1.25.0#Writer.Reset"],"keywords":"Go, Backend"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Go bufio.Writer 的 Flush 失败后，再刷一次有用吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/" selected>zh-CN</option><option value="/en/2026/12/16/go-bufio-writer-flush-sticky-error/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/" selected>zh-CN</option><option value="/en/2026/12/16/go-bufio-writer-flush-sticky-error/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--go">Go</span>
+      <time datetime="2026-12-15T19:16:56.000Z">2026-12-16</time>
+    </div>
+
+    <h1>Go bufio.Writer 的 Flush 失败后，再刷一次有用吗？</h1>
+
+    
+      <p class="post-hero__summary">用一次短写观察 bufio.Writer 的 Flush 错误、待刷内容，以及 Reset 之后怎样重新交付。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-15T19:16:56.000Z">2026-12-16</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/16/go-bufio-writer-flush-sticky-error/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/16/go-bufio-writer-flush-sticky-error/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>应用接收与底层写入有两个观察点。</li><li>检查刷出后底层调用次数。</li><li>重置后重新交付完整记录。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>缓冲写入遇到底层错误后，bufio.Writer 会保留错误。若一次 Flush 短写失败，在同一个未重置的包装器上再刷一次，会得到先前的错误。要恢复批量导出，应该先查目标究竟收了多少、剩余字节在哪里，再决定新建输出还是使用系统另行提供的检查点。</p>
+<h2 id="应用写成功时，目标可能一字节也没收到"><a href="#应用写成功时，目标可能一字节也没收到" class="headerlink" title="应用写成功时，目标可能一字节也没收到"></a>应用写成功时，目标可能一字节也没收到</h2><p>小块写入留在内存中时，写方法的返回值可以说明这部分输入被包装器接纳。等写满、遇到直接写出的条件或显式 Flush，底层才收到一次调用。把日志放在写方法刚返回的地方，只记录应用已提交了哪些输入。假如需要下游用文件或流继续处理，这时还不能把结果交给它。</p>
+<p><a target="_blank" rel="noopener" href="https://pkg.go.dev/bufio@go1.25.0#Writer">Go 1.25.0 的 Writer 合同</a>规定，底层写操作发生错误后，包装器停止接收新数据，之后的写与 Flush 返回该错误。缓冲存在的意义是合并工作，Flush 则提供一个明确的传播边界。成功刷出能证明包装层转交了字节，持久化、远端提交或重新读取还分别依从后续接口。某个底层实现可以自己带下一层缓冲，因此收到包装器返回的成功时，发布程序仍需要看自己对外承诺的是哪一级结果。</p>
+<p>以导出五字节标记作为假设业务。第一段完整标记由应用写进包装器，底层目标直到 Flush 才看到它。第一次底层 Write 只收前两字节，返回不足的数量。此时同时有两件是真的。目标有一个无法据此完成交付的前缀，应用又持有一个记录了错误的包装器。一旦将它们压缩进一个“失败即未写”的布尔字段，后续就可能在原目标上重新追加同一条标记，令前缀出现两遍。</p>
+<h2 id="把目标调用次数纳入观察"><a href="#把目标调用次数纳入观察" class="headerlink" title="把目标调用次数纳入观察"></a>把目标调用次数纳入观察</h2><p>下面用 Go 1.25.0 执行一个本地内存夹具，目标对象只在第一次调用短写，第二次被调用时本来会完整接收。包装器的容量是八，写给它的内容是 ABCDE。对照观察包括应用写入数量、待刷缓冲大小、底层调用次数、目标内容。状态完全在内存里，结果不涉及磁盘故障或内容耐久性。</p>
+<pre><code class="go">package main
+
+import (
+    &quot;bufio&quot;
+    &quot;bytes&quot;
+    &quot;errors&quot;
+    &quot;fmt&quot;
+    &quot;io&quot;
+)
+
+type shortOnce struct {
+    bytes.Buffer
+    calls int
+}
+
+func (w *shortOnce) Write(p []byte) (int, error) {
+    w.calls++
+    if w.calls == 1 {
+        return w.Buffer.Write(p[:2])
+    }
+    return w.Buffer.Write(p)
+}
+
+func main() {
+    var old shortOnce
+    w := bufio.NewWriterSize(&amp;old, 8)
+    n, before := w.WriteString(&quot;ABCDE&quot;)
+    pending := w.Buffered()
+    if n != 5 || before != nil || pending != 5 || old.calls != 0 {
+        panic(&quot;unexpected initial buffering&quot;)
+    }
+    first := w.Flush()
+    second := w.Flush()
+    nextN, nextErr := w.WriteString(&quot;Z&quot;)
+    if !errors.Is(first, io.ErrShortWrite) ||
+        !errors.Is(second, io.ErrShortWrite) ||
+        !errors.Is(nextErr, io.ErrShortWrite) ||
+        nextN != 0 || old.calls != 1 ||
+        old.String() != &quot;AB&quot; || w.Buffered() != 3 {
+        panic(&quot;unexpected failure boundary&quot;)
+    }
+    fmt.Printf(&quot;old=%q calls=%d pending=%d retry=%v\n&quot;, old.String(), old.calls, w.Buffered(), second)
+
+    var clean bytes.Buffer
+    w.Reset(&amp;clean)
+    if w.Buffered() != 0 || w.Flush() != nil || clean.Len() != 0 {
+        panic(&quot;reset carried pending bytes&quot;)
+    }
+    n, err := w.WriteString(&quot;ABCDE&quot;)
+    if n != 5 || err != nil || w.Flush() != nil || clean.String() != &quot;ABCDE&quot; {
+        panic(&quot;fresh replay failed&quot;)
+    }
+    fmt.Printf(&quot;fresh=%q old=%q\n&quot;, clean.String(), old.String())
+}
+</code></pre>
+<p>第一次应用写完成后，缓冲计数是五，底层调用为零。第一次刷出后，目标只有 AB，包装器内剩下三个字节。再次 Flush 与随后写一个 Z 都返回先前的短写错误，底层调用次数仍为一。决定性证据是次数没有增加，目标甚至没有机会表现出第二次本可以接收的行为。错误消息相同以及目标仍只有前缀，各自都弱于这项直接证据。</p>
+<h2 id="切换目标时重新交付完整标记"><a href="#切换目标时重新交付完整标记" class="headerlink" title="切换目标时重新交付完整标记"></a>切换目标时重新交付完整标记</h2><p><a target="_blank" rel="noopener" href="https://pkg.go.dev/bufio@go1.25.0#Writer.Reset">Writer.Reset 的说明</a>规定，重置会换掉目标、清除写错误并丢弃尚未刷出的数据。代码里重置到空的内存目标之后立即 Flush，验证它没有自动收到 CDE。随后显式重写完整的 ABCDE，才形成一个独立的可用输出。旧目标保留 AB，两边仍需按照业务规定决定保留或作废。</p>
+<p>如果生成的是一份版本化导出文件，可以考虑在独立暂存路径生成，完整刷出、执行适用于该存储介质的结束检查，再按目标文件系统的发布机制交接。发生短写时，可以保留失败路径供诊断，防止它被正常下载链接引用，同时让可重建的数据源产出完整的新文件。若输出曾直接交给读者，发布端必须保留哪个版本曾经可见的记录。省掉暂存阶段会减少中间副本，却把部分输出是不是可见的问题推给所有读者处理。</p>
+<p>如果底层目标是共享日志或外部接收端，整个导出可能无法撤销，也可能缺乏可读的偏移。此时恢复动作取决于业务是否允许重复、有没有去重键，以及接收方确认的是哪一段完整记录。有稳定批次键时，应测试前缀写入后用同一个批次键重跑，检查下游确实按约定去重；如果对方只能报告接收了一个字节数，不能将该计数当成事务回滚位置。编辑建议是先确定完整记录的确认点，再谈是否值得实现续写。</p>
+<p>失败核验至少覆盖三件事。让底层在应用写成功后才出错，检查失败会传回调用层。让错误消失后目标理论上能够继续，检查包装器是否曾再次尝试底层。对后继交付使用明确的新目标或检查点，确认留下的前缀不会悄悄变成对外发布版本。一次测试只改一个条件，比如保持相同输出却换容量，以暴露错误提前到写入过程的情况。这样既能捕捉漏检查 Flush，也能防止有人为了让断言通过，无条件忽略首次写返回的错误。</p>
+<p>给写入和刷出分别打上同一批次编号，保留首次返回错误的操作名。若扩大输入使底层在 WriteString 当中调用，回执就应从写入阶段报告失败；若输入只进入缓冲，回执应记录交付失败发生在刷出阶段。两条测试都应该核对访问同一个目标实例，并记录后续重试是否根本没有被转发。</p>
+<p><a href="/zh-CN/2026/11/17/go-io-copyn-short-read-partial-write/">固定长度复制的部分交付</a>提供了另一种目标留下前缀的情况。本篇对照把错误位置移到缓冲转交边界。评审时值得保留的三项是故障后包装器能否继续、目标已经拥有的前缀，以及新一次完整交付的身份。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://pkg.go.dev/bufio@go1.25.0#Writer" rel="noopener">Go 1.25.0 bufio.Writer</a></li><li><a target="_blank" href="https://pkg.go.dev/bufio@go1.25.0#Writer.Reset" rel="noopener">Go 1.25.0 bufio.Writer.Reset</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--go" href="/zh-CN/tags/Go/">Go</a>
+          
+            <a class="tag tag--backend" href="/zh-CN/tags/Backend/">Backend</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fgo-bufio-writer-flush-sticky-error%2F&text=Go%20bufio.Writer%20%E7%9A%84%20Flush%20%E5%A4%B1%E8%B4%A5%E5%90%8E%EF%BC%8C%E5%86%8D%E5%88%B7%E4%B8%80%E6%AC%A1%E6%9C%89%E7%94%A8%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fgo-bufio-writer-flush-sticky-error%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Go%20bufio.Writer%20%E7%9A%84%20Flush%20%E5%A4%B1%E8%B4%A5%E5%90%8E%EF%BC%8C%E5%86%8D%E5%88%B7%E4%B8%80%E6%AC%A1%E6%9C%89%E7%94%A8%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F16%2Fgo-bufio-writer-flush-sticky-error%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/16/go-slices-clip-capacity-alias/">
+              <span>上一篇</span>
+              <strong>Go slices.Clip 缩了容量，旧元素为何仍被改动？</strong>
+              <small>2026-12-16</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#应用写成功时，目标可能一字节也没收到">应用写成功时，目标可能一字节也没收到</a>
+          
+            <a class="toc-link toc-link--h2" href="#把目标调用次数纳入观察">把目标调用次数纳入观察</a>
+          
+            <a class="toc-link toc-link--h2" href="#切换目标时重新交付完整标记">切换目标时重新交付完整标记</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>235</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/go-slices-clip-capacity-alias/">Go slices.Clip 缩了容量，旧元素为何仍被改动？</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/go-utf8-decode-rune-error-width/">Go 读到 RuneError，怎么区分替代符和坏字节？</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/go-filepath-rel-relative-artifact-base/">Go filepath.Rel 生成的产物路径，搬目录后为何会失效？</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
