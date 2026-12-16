@@ -1,0 +1,405 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB CSV 的拒收表为什么漏掉了未读取的列？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 DuckDB 1.5.0 对照只投影键与读取全列，给 CSV 验收明确覆盖范围。">
+  
+  
+    <meta name="keywords" content="DuckDB,CSV,store_rejects,projection pushdown">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/17/duckdb-csv-rejects-projection-audit/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB CSV 的拒收表为什么漏掉了未读取的列？ | Midnight blog">
+    <meta property="og:description" content="用 DuckDB 1.5.0 对照只投影键与读取全列，给 CSV 验收明确覆盖范围。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/","name":"DuckDB CSV 的拒收表为什么漏掉了未读取的列？ | Midnight blog","description":"用 DuckDB 1.5.0 对照只投影键与读取全列，给 CSV 验收明确覆盖范围。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/","headline":"DuckDB CSV 的拒收表为什么漏掉了未读取的列？","description":"用 DuckDB 1.5.0 对照只投影键与读取全列，给 CSV 验收明确覆盖范围。","inLanguage":"zh-CN","datePublished":"2026-12-16T19:12:56.000Z","dateModified":"2026-12-16T19:12:56.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/data/csv/reading_faulty_csv_files#using-the-ignore_errors-option","https://duckdb.org/docs/1.5/data/csv/reading_faulty_csv_files#retrieving-faulty-csv-lines"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB CSV 的拒收表为什么漏掉了未读取的列？","item":"https://www.zyweb.vip/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/" selected>zh-CN</option><option value="/en/2026/12/17/duckdb-csv-rejects-projection-audit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/" selected>zh-CN</option><option value="/en/2026/12/17/duckdb-csv-rejects-projection-audit/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-16T19:12:56.000Z">2026-12-17</time>
+    </div>
+
+    <h1>DuckDB CSV 的拒收表为什么漏掉了未读取的列？</h1>
+
+    
+      <p class="post-hero__summary">用 DuckDB 1.5.0 对照只投影键与读取全列，给 CSV 验收明确覆盖范围。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-16T19:12:56.000Z">2026-12-17</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/17/duckdb-csv-rejects-projection-audit/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>拒收反映扫描投影</li><li>在扫描连接导出临时证据</li><li>业务校验另验</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>DuckDB 读取 CSV 后，reject_errors 为空，但同一个文件明明有一列不能转成整数。先看扫描投影了哪些列。对于通过投影下推略过的字段，转换错误可能根本没有机会出现。store_rejects 保存此次扫描发现的拒收证据，因此空表只能按这次扫描的范围解释。</p>
+<h2 id="先让同一个文件走两次扫描"><a href="#先让同一个文件走两次扫描" class="headerlink" title="先让同一个文件走两次扫描"></a>先让同一个文件走两次扫描</h2><p>下面的编辑夹具上有两个字段，第一列是记录键，第二列定义为整数。第二条记录在整数列填写了单词 invalid，键本身没有问题。两个查询要分开在新内存连接中运行，防止临时拒收表混入前一次扫描的观察。编辑使用 DuckDB 1.5.0，指定表头和字段类型，避免类型推断把该列看成普通文本。随后用同一连接读取拒收表。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/data/csv/reading_faulty_csv_files#using-the-ignore_errors-option">DuckDB 1.5 投影与转换错误</a></p>
+<pre><code class="text">key,units
+a,12
+b,invalid
+c,4
+</code></pre>
+<pre><code class="sql">SELECT key
+FROM read_csv(&#39;sample.csv&#39;,
+  columns={&#39;key&#39;:&#39;VARCHAR&#39;,&#39;units&#39;:&#39;INTEGER&#39;},
+  header=true, store_rejects=true)
+ORDER BY key;
+
+SELECT line,column_name,error_type
+FROM reject_errors ORDER BY line,column_name;
+</code></pre>
+<p>这次仅取 key 的查询返回 a、b、c，拒收表没有记录。把投影换成星号，在新连接执行，返回 (a,12) 和 (c,4)；reject_errors 列出第 3 行、units 列、CAST 错误。两个结果来自同一份输入。文件没有被修改，能够看到的差别来自这一次查询确实需要读取哪些列。该结果也没有声明任意结构错误都会因投影变化而变化；这里演示的是某个指定字段上的类型转换错误。</p>
+<h2 id="拒收表应该和查询范围一起归档"><a href="#拒收表应该和查询范围一起归档" class="headerlink" title="拒收表应该和查询范围一起归档"></a>拒收表应该和查询范围一起归档</h2><p>DuckDB 的 CSV 拒收功能默认提供临时表 reject_scans 和 reject_errors。前者记录扫描器、文件及配置，后者记录检测到的错误，可以使用 scan_id 与 file_id 关联两个表。若从一路径读多文件，文件标识可区分同一扫描中的输入，行号只有结合对应文件才可定位。只导出错误行但不保留扫描选项，很难在以后解释错误是因列类型要求发生，还是因为读取器对字段的处理发生了变化。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/data/csv/reading_faulty_csv_files#retrieving-faulty-csv-lines">DuckDB 拒收表</a></p>
+<p>全字段验收可以明确选择向下游保存的所有列，在受控结果里实际读出这些列，再从同一连接取拒收证据。只返回记录数量的查询需要额外小心，验收要确认所需的转换真的发生；用一个坏样本跑一次，会比只检查 SQL 文本是否提到表名更能发现覆盖范围的差异。若生产任务只导出键，仍然可以保留速度和减少类型转换的行为，但验收的承诺此时应写成键能读取。需要整行清洁度时另跑一次声明类型的审计。</p>
+<p>批处理可以先把输入合同存成清单：必读列、预期类型、表头映射、部分接受条件和验证深度。接收文件后选定入口，产出接收结果及拒收证据。若扩大输出投影的同时放松类型要求，拒收数量可能减少，因为应转成整数的列被改成了文本。将类型要求纳入回归测试，比比较两个报表的总行数更有诊断力。</p>
+<p>还需安排临时拒收表的生命周期。调度任务可能让一个连接负责扫描、另一个进程生成报告。第二个进程无法直接查看先前连接的临时表。应由扫描任务导出批次对应的诊断。若原始数据含有敏感内容，而监控只需分类计数，可以保留文件标记、行号与列名，用较窄的证据满足诊断需求，由负责人员按权限另行核对原始记录。</p>
+<p>解析成功后也可以另行检查业务取值。例如数量为负数可能可以正常转换为整数，但仓库表的业务规则仍然应报告异常。规则发生变化时，CSV 解析的拒收趋势可能不会改变。给两类检查各自保留指标、样本和问题负责人，以便知道失败的实际输入点。</p>
+<p>若该审计服务接收不同厂商的文件，先用各自提供的小文件验证定界方式、整数格式和引用符号。两个厂商可能都提供数量列，但其中一方把空值写成空字符串，另一方用指定的文本标记。只用统一的正常输入通过测试无法判断这些变种会落在哪个分类。把有效空值、无效转换和业务拒绝各造一个反例，维护时就能按记录键对照预期路径。</p>
+<h2 id="删除一条坏行会影响什么决策？"><a href="#删除一条坏行会影响什么决策？" class="headerlink" title="删除一条坏行会影响什么决策？"></a>删除一条坏行会影响什么决策？</h2><p>导入是临时预览时，跳过一行后仍可以展示样例，并让用户看到具体问题。导入会写入库存或结算时，少了一条有效业务键可能导致全量对账失败，需要在提交前确定能否接受部分成功。保留成功记录的主键、拒收诊断以及输入文件版本；如果后续用修正文件重跑，要让同一业务键保持稳定，避免成功记录被重复写入。解析器能处理一个结构，不等于字段值符合下游合同。关于另一类 CSV 边界，可看 <a href="/zh-CN/2026/10/31/python-csv-newline-record-boundary/">Python CSV 如何处理记录内换行</a>。</p>
+<p>在已有运行任务上改投影时，还可以记录变更前后各出现哪些业务键。只看拒收条数变化，无法知道坏行被正确排除还是以前就没有被检测。把少量已知的非法值放入不会进入真实业务的测试文件，在值所在列被列为必读时要求拒收集合包含那条记录，在键导出的场景则另有独立预期。保留一条包含换行或转义符的合法数据，用来验证诊断行号的解释仍符合所选读取方式。</p>
+<h2 id="错误记录数为什么能超过坏行数？"><a href="#错误记录数为什么能超过坏行数？" class="headerlink" title="错误记录数为什么能超过坏行数？"></a>错误记录数为什么能超过坏行数？</h2><p>同一输入行可能触发多个错误，文档说明每个检测到的错误都可能留下独立条目。因此用拒收表行数衡量诊断量，用扫描、文件与行标识分组后衡量检测到的失败记录数。保持一次扫描的范围固定，另外确认 rejects_limit 是否限制了某文件保留的诊断数量。超过限制时，保留下来的表可以用于定位样本，但是无法直接推出输入一共有多少异常。聚合和报警若依赖精确数量，验收设置就应与目标数量口径对齐。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/data/csv/reading_faulty_csv_files#using-the-ignore_errors-option" rel="noopener">DuckDB 1.5 — Reading Faulty CSV Files, projection pushdown</a></li><li><a target="_blank" href="https://duckdb.org/docs/1.5/data/csv/reading_faulty_csv_files#retrieving-faulty-csv-lines" rel="noopener">DuckDB 1.5 — Reading Faulty CSV Files, rejects tables</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F17%2Fduckdb-csv-rejects-projection-audit%2F&text=DuckDB%20CSV%20%E7%9A%84%E6%8B%92%E6%94%B6%E8%A1%A8%E4%B8%BA%E4%BB%80%E4%B9%88%E6%BC%8F%E6%8E%89%E4%BA%86%E6%9C%AA%E8%AF%BB%E5%8F%96%E7%9A%84%E5%88%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F17%2Fduckdb-csv-rejects-projection-audit%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20CSV%20%E7%9A%84%E6%8B%92%E6%94%B6%E8%A1%A8%E4%B8%BA%E4%BB%80%E4%B9%88%E6%BC%8F%E6%8E%89%E4%BA%86%E6%9C%AA%E8%AF%BB%E5%8F%96%E7%9A%84%E5%88%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F17%2Fduckdb-csv-rejects-projection-audit%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/17/python-mock-reset-history-not-behavior/">
+              <span>上一篇</span>
+              <strong>reset_mock 之后，为什么旧的返回值与异常仍然存在？</strong>
+              <small>2026-12-17</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/17/aria-haspopup-true-means-menu/">
+              <span>下一篇</span>
+              <strong>aria-haspopup写true，为什么不适合所有弹窗？</strong>
+              <small>2026-12-17</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先让同一个文件走两次扫描">先让同一个文件走两次扫描</a>
+          
+            <a class="toc-link toc-link--h2" href="#拒收表应该和查询范围一起归档">拒收表应该和查询范围一起归档</a>
+          
+            <a class="toc-link toc-link--h2" href="#删除一条坏行会影响什么决策？">删除一条坏行会影响什么决策？</a>
+          
+            <a class="toc-link toc-link--h2" href="#错误记录数为什么能超过坏行数？">错误记录数为什么能超过坏行数？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>236</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>117</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/duckdb-list-aggregate-order-sort-input/">DuckDB list_aggregate 先谈列表顺序</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/duckdb-pivot-in-fixed-output-schema/">DuckDB 固定 PIVOT 列以后，为什么新渠道没有进报表？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/">DuckDB 查最新记录，WHERE 和 QUALIFY 为什么给出两种答案？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
