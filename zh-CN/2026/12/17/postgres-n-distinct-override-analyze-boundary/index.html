@@ -1,0 +1,405 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 何时应用 n_distinct 覆盖 | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="通过 PostgreSQL 18.7 实测，拆开列属性、规划器统计与实际去重计数。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,n_distinct,ANALYZE,pg_stats">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/17/postgres-n-distinct-override-analyze-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 何时应用 n_distinct 覆盖 | Midnight blog">
+    <meta property="og:description" content="通过 PostgreSQL 18.7 实测，拆开列属性、规划器统计与实际去重计数。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/","name":"PostgreSQL 何时应用 n_distinct 覆盖 | Midnight blog","description":"通过 PostgreSQL 18.7 实测，拆开列属性、规划器统计与实际去重计数。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/","headline":"PostgreSQL 何时应用 n_distinct 覆盖","description":"通过 PostgreSQL 18.7 实测，拆开列属性、规划器统计与实际去重计数。","inLanguage":"zh-CN","datePublished":"2026-12-16T19:07:08.000Z","dateModified":"2026-12-16T19:07:08.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-DESC-SET-ATTRIBUTE-OPTION","https://www.postgresql.org/docs/18/view-pg-stats.html#VIEW-PG-STATS"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 何时应用 n_distinct 覆盖","item":"https://www.zyweb.vip/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/" selected>zh-CN</option><option value="/en/2026/12/17/postgres-n-distinct-override-analyze-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/" selected>zh-CN</option><option value="/en/2026/12/17/postgres-n-distinct-override-analyze-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-16T19:07:08.000Z">2026-12-17</time>
+    </div>
+
+    <h1>PostgreSQL 何时应用 n_distinct 覆盖</h1>
+
+    
+      <p class="post-hero__summary">通过 PostgreSQL 18.7 实测，拆开列属性、规划器统计与实际去重计数。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-16T19:07:08.000Z">2026-12-17</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/17/postgres-n-distinct-override-analyze-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>覆盖在后续 ANALYZE 生效</li><li>负值表示比例估计</li><li>分开验收目录值和真实计数</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>刚给一列设置了 n_distinct，查询 pg_stats 却仍显示旧值。这个列选项覆盖后续 ANALYZE 的不同值数量估计。ALTER 改的是下一次统计如何生成，已经采集的统计暂时不动。另一个容易误解的地方是负号：负值的绝对值是不同值数量相对于估计行数的比例。</p>
+<h2 id="先弄清统计视图里的数"><a href="#先弄清统计视图里的数" class="headerlink" title="先弄清统计视图里的数"></a>先弄清统计视图里的数</h2><p>正值表示固定的估计数量。若选项设为 -0.25，规划器按估计行数的四分之一估计不同值数；设为 -1 时，对应每一行都是不同值的估计。pg_stats 的估计面向规划器，COUNT(DISTINCT sku) 则对当前查询可见的列值做实际计数。对于不同值数这项统计，NULL 没有增加不同值的数量。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/view-pg-stats.html#VIEW-PG-STATS">PostgreSQL 18 pg_stats</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-DESC-SET-ATTRIBUTE-OPTION">列属性选项</a></p>
+<p>编辑在 PostgreSQL 18.7 的临时环境运行以下夹具。表没有索引，只插入一千条确定性记录，每个序号除以五得到的余数充当键值。这里故意填一个过大的覆盖值，让观测的统计和真实数据的差别有明确的验证信号。</p>
+<pre><code class="sql">CREATE TEMP TABLE inventory(sku int);
+INSERT INTO inventory SELECT i % 5 FROM generate_series(1,1000) AS s(i);
+ANALYZE inventory;
+SELECT n_distinct FROM pg_stats WHERE tablename=&#39;inventory&#39; AND attname=&#39;sku&#39;;
+ALTER TABLE inventory ALTER COLUMN sku SET (n_distinct=-0.25);
+SELECT n_distinct FROM pg_stats WHERE tablename=&#39;inventory&#39; AND attname=&#39;sku&#39;;
+ANALYZE inventory;
+SELECT n_distinct FROM pg_stats WHERE tablename=&#39;inventory&#39; AND attname=&#39;sku&#39;;
+SELECT count(DISTINCT sku) FROM inventory;
+ALTER TABLE inventory ALTER COLUMN sku RESET (n_distinct);
+ANALYZE inventory;
+SELECT n_distinct FROM pg_stats WHERE tablename=&#39;inventory&#39; AND attname=&#39;sku&#39;;
+</code></pre>
+<p>目录第一次显示 5，ALTER 后仍为 5，重新 ANALYZE 后成为 -0.25。实际 COUNT DISTINCT 始终为 5。RESET 并重新采集后，视图又显示 5。临时表的夹具没有重名关系。实际数据库还应加入模式名，并确认 inherited 符合希望查看的范围。若实验与统计语句分开运行，要确认分析的是当前连接能看到的表。</p>
+<h2 id="该扩大样本，还是填写业务约束？"><a href="#该扩大样本，还是填写业务约束？" class="headerlink" title="该扩大样本，还是填写业务约束？"></a>该扩大样本，还是填写业务约束？</h2><p>先量一下总体偏差，再问是不是样本遗漏了实际存在的规律。若一个状态字段只有固定的几种已知有效值，用正值描述预期数比较直观。若每种输入标识平均出现四次，而且持续有新标识加入，负比例更适合随表增长的假设。两种都要看范围：历史补录也许新增了大量行，却集中在少数现有标识上，此时去重数增长会慢得多。将同一比例用于每一个月的不同负载，很容易高估某次补录的影响。</p>
+<p>调统计目标会影响后续的采集工作，设置 n_distinct 则给下一次采集一个特定的不同值估计。需要更大样本来判断偏差时，先验证默认模型能否改善；确有长期的业务分布规律时，再把覆盖写成带复查期限的运维决定。覆盖值的依据、负责复查的查询、发布条件和回退操作一起保留。修改这个列属性需要 SHARE UPDATE EXCLUSIVE 锁，安排窗口时也把 ANALYZE 放进计划。</p>
+<h2 id="验收时保留三个层次的数字"><a href="#验收时保留三个层次的数字" class="headerlink" title="验收时保留三个层次的数字"></a>验收时保留三个层次的数字</h2><p>保留实际去重数、重新采集前后的目录读数，以及重要查询的估算行数和实查行数。</p>
+<p>在评审里把人工覆盖和采样设置各自留一个可恢复的基线。可以先复制代表性的列及索引配置，在固定数据上保持默认配置做基准，再单独更改采样目标，最后再对照手工估计。一次只改一个设置，否则某次计划变化很难归因。实际表很大时先在隔离样本确认流程，随后在维护窗口用原始数据重新验收假设；隔离样本的耗时和缓存分布不用于推断完整表的收益。</p>
+<p>另外把基数的计算单位写进指标字典。业务可能用组合键代表客户及站点，而列统计只描述其中一个字段。即使两列单独的估计都准确，客户与站点若高度相关，仍不能拿两列估计直接相乘得到组合数量。应先查目标查询到底按单列还是联合键分组，再选择相应的输入证据。拿几个重复客户或跨站点的实际值做反例，比在图表里补写一段估计公式更容易核对。</p>
+<p>若同一张表承接常规批次和较大的历史导入，给两者分别留时间和筛选键。使用已采集目录数字时标注采集时点，避免把导入前的比例同导入后的实际计数比较。回滚也应包括 RESET 后重新 ANALYZE 并复查目录；光执行 RESET，其他维护者可能在下一次采集前继续看见那条旧估计。</p>
+<p>若线上对照无法一次拿到所有行，记录近似计数的算法及时间范围，不要把另一种抽样估计标为真实去重数。另取有确定答案的小批次核查端到端口径，以便确认仪表盘和数据库使用同一种键定义。实际去重数可以识别数据分布变了；统计值显示覆盖是否已生效；查询对照用于检查这次调整是否解答了原来的问题。一次查询使用常见参数，一次查询使用较少见的参数，避免只为单个手选参数改善估计。调整前后要使用相同的输入条件。如果需要按工作负载确定优先查哪些语句，可参阅 <a href="/zh-CN/2026/12/09/postgres-pg-stat-statements-normalized-queries/">pg_stat_statements 归并语句的边界</a>。</p>
+<p>规划器需要的是近似。检查来源数据是否违反唯一性或增加了未知分类，仍然需要查看实际结果或应用数据库约束。若只把统计目录贴进发布验收，覆盖参数甚至可以把数字变成很接近用户预期的样子，同时不影响非法数据是否会继续写入。让专门的数据校验负责这个问题，也便于回到同一批数据复核估算误差。</p>
+<h2 id="父表可以复用子表的覆盖值吗？"><a href="#父表可以复用子表的覆盖值吗？" class="headerlink" title="父表可以复用子表的覆盖值吗？"></a>父表可以复用子表的覆盖值吗？</h2><p>先检查 inherited，找出观测所用的统计范围。n_distinct 针对单表，n_distinct_inherited 针对包含继承子表的统计，也覆盖分区表的相关统计。不同分区如果复用相同分类，合并后同一种分类仍然算一次；如果每个分区是独立标识空间，合并后的估计可能增长。应用覆盖前先检查跨分区重复，避免凭各分区单独的数量拍出父级估计。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-DESC-SET-ATTRIBUTE-OPTION" rel="noopener">PostgreSQL 18 — ALTER TABLE, attribute options</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/view-pg-stats.html#VIEW-PG-STATS" rel="noopener">PostgreSQL 18 — pg_stats</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F17%2Fpostgres-n-distinct-override-analyze-boundary%2F&text=PostgreSQL%20%E4%BD%95%E6%97%B6%E5%BA%94%E7%94%A8%20n_distinct%20%E8%A6%86%E7%9B%96" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F17%2Fpostgres-n-distinct-override-analyze-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E4%BD%95%E6%97%B6%E5%BA%94%E7%94%A8%20n_distinct%20%E8%A6%86%E7%9B%96&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F17%2Fpostgres-n-distinct-override-analyze-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/16/kubernetes-traffic-distribution-preference-not-local/">
+              <span>上一篇</span>
+              <strong>偏好近处端点，等于禁止跨区流量吗？</strong>
+              <small>2026-12-16</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/17/dom-range-clonecontents-partial-ancestors/">
+              <span>下一篇</span>
+              <strong>选中一段文字，cloneContents为什么还带着祖先标签？</strong>
+              <small>2026-12-17</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先弄清统计视图里的数">先弄清统计视图里的数</a>
+          
+            <a class="toc-link toc-link--h2" href="#该扩大样本，还是填写业务约束？">该扩大样本，还是填写业务约束？</a>
+          
+            <a class="toc-link toc-link--h2" href="#验收时保留三个层次的数字">验收时保留三个层次的数字</a>
+          
+            <a class="toc-link toc-link--h2" href="#父表可以复用子表的覆盖值吗？">父表可以复用子表的覆盖值吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>235</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>111</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/">PostgreSQL 给同一段文本报出三个大小</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/14/postgres-tablesample-before-where-sampling-frame/">PostgreSQL TABLESAMPLE 抽了 10%，为什么筛完不是预期条数？</a></h3>
+          <p>2026-12-14</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
