@@ -1,0 +1,402 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL setval 重设后，下一次 nextval 是多少？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 PostgreSQL 18.7 验证序列的已调用标记，以及普通 setval 跨回滚保留的状态。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,setval,nextval,sequence">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/18/postgres-setval-is-called-sequence-reseed/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL setval 重设后，下一次 nextval 是多少？ | Midnight blog">
+    <meta property="og:description" content="用 PostgreSQL 18.7 验证序列的已调用标记，以及普通 setval 跨回滚保留的状态。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/","name":"PostgreSQL setval 重设后，下一次 nextval 是多少？ | Midnight blog","description":"用 PostgreSQL 18.7 验证序列的已调用标记，以及普通 setval 跨回滚保留的状态。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/","headline":"PostgreSQL setval 重设后，下一次 nextval 是多少？","description":"用 PostgreSQL 18.7 验证序列的已调用标记，以及普通 setval 跨回滚保留的状态。","inLanguage":"zh-CN","datePublished":"2026-12-17T19:09:47.000Z","dateModified":"2026-12-17T19:09:47.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-sequence.html"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL setval 重设后，下一次 nextval 是多少？","item":"https://www.zyweb.vip/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/" selected>zh-CN</option><option value="/en/2026/12/18/postgres-setval-is-called-sequence-reseed/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/" selected>zh-CN</option><option value="/en/2026/12/18/postgres-setval-is-called-sequence-reseed/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-17T19:09:47.000Z">2026-12-18</time>
+    </div>
+
+    <h1>PostgreSQL setval 重设后，下一次 nextval 是多少？</h1>
+
+    
+      <p class="post-hero__summary">用 PostgreSQL 18.7 验证序列的已调用标记，以及普通 setval 跨回滚保留的状态。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-17T19:09:47.000Z">2026-12-18</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/18/postgres-setval-is-called-sequence-reseed/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>先确定预期首次发号</li><li>普通 setval 不随事务回滚</li><li>生产取号需要纳入验收责任</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>导入了一批显式主键，把 PostgreSQL 序列设到 42 后，下一次取号可能是 42，也可能是 43。对步长为一的递增序列，setval 的第三参数是 false，下一次 nextval 就返回你设置的值；第三参数为 true 或省略时，下一次先推进再返回。普通 setval 还会立即改变序列状态，调用它的事务回滚也不会撤销这次设置。安排导入验收时，应先确定想要发出去的第一个值，再选择调用形式。</p>
+<h2 id="看序列的值，也看已调用标记"><a href="#看序列的值，也看已调用标记" class="headerlink" title="看序列的值，也看已调用标记"></a>看序列的值，也看已调用标记</h2><p>PostgreSQL 18 文档把这两个分支明确列开。false 表示设定的值还没有被当作这次序列状态的已发值，第一次 nextval 返回该值。true 表示它已被使用，下一次按序列的步长推进。如果配置的是不同步长、递减方向或不同起点，套用“最大值加一”不是通用公式。无论使用哪种形式，setval 的返回值都是传入的目标值；这个响应不能证明下一次取号具体是多少。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-sequence.html">PostgreSQL 18 序列函数</a></p>
+<p>编辑在 PostgreSQL 18.7 用单连接和临时序列执行了下面的夹具。序列采用默认递增步长，所有操作在隔离容器进行。</p>
+<pre><code class="sql">CREATE TEMP SEQUENCE demo;
+SELECT setval(&#39;demo&#39;,42,false);
+SELECT last_value,is_called FROM demo;
+SELECT nextval(&#39;demo&#39;);
+SELECT nextval(&#39;demo&#39;);
+SELECT setval(&#39;demo&#39;,60,true);
+SELECT nextval(&#39;demo&#39;);
+BEGIN;
+SELECT setval(&#39;demo&#39;,100,false);
+ROLLBACK;
+SELECT last_value,is_called FROM demo;
+SELECT nextval(&#39;demo&#39;);
+</code></pre>
+<p>设置 42 和 false 后，读取序列状态得到 42 与 false，连续取号得到 42、43。设置 60 和 true 后第一次得到 61。最后一段故意回滚，状态仍显示 100 和 false，随后的 nextval 发出 100。这些观测说明三参数中的标记和外层事务是两个不同的控制点。样例没有验证跨连接缓存、并发写入或通信失败行为。</p>
+<h2 id="导入时先确定数据边界和序列归属"><a href="#导入时先确定数据边界和序列归属" class="headerlink" title="导入时先确定数据边界和序列归属"></a>导入时先确定数据边界和序列归属</h2><p>如果表中的旧文件包含一段显式编号，成功插入显式值只证明记录存在。在操作序列之前，先找到默认值实际绑定的对象，确认该对象是否还为另一处使用，切勿用表名猜序列名。再根据序列方向检查与现有标识冲突的位置。对于只有递增步长一的简单情况，如果最大现存键 42，需要下一次尝试 43，可以将 42 视作已经使用；把 43 设成未调用也会得到同一预期。两种语句若在评审中同时存在，应把意图写成同一个可检查的“首次预期值”。</p>
+<p>维护窗口还要处理正在写入的入口。如果普通写入者同时获得值，或者另一个任务还在导入更大的编号，先前读到的最大键可能已过时。应在拥有应用层协调的切换窗口内核对和操作，然后再开放正常写入。只查看一条修改成功清单无法覆盖这个边界，因为序列和业务表是不同对象。对比 <a href="/zh-CN/2026/10/24/postgres-truncate-identity-transaction/">TRUNCATE 重启 identity 的事务行为</a>，相关语句会有各自的事务合同，不能从一个命令借用另一个命令的回滚推论。</p>
+<h2 id="失败后的状态检测要跟着对象走"><a href="#失败后的状态检测要跟着对象走" class="headerlink" title="失败后的状态检测要跟着对象走"></a>失败后的状态检测要跟着对象走</h2><p>导入事务如果在调用 setval 后因数据约束失败，重新执行之前要查看表里已经提交了什么、实际序列状态怎样，以及哪些应用入口已经恢复。盲目把序列退回到前一次计算的位置，可能让后续发到已经被用过的编号。回退流程可以写成两项独立任务：恢复或确认记录的提交状态，再按重新读取的业务边界确认序列。要测序列本身时先用临时序列，避免把真实生产取号当成无副作用的观测。</p>
+<p>如果切换确实要求在正式环境发一个值做验收，就把该操作安排进明确的业务流程。在样本里验收的是预期值能否被发出；在生产里调用 nextval 会消耗值。可以在一个定义好的业务请求中验证插入成功，然后将这一条记录和预期首值对应入档。已有编号约束的系统还要明确，如果取号后业务写入失败，能否接受出现编号空档。若系统要求无空档，应调整分配协议，不能靠取号后回滚恢复。</p>
+<p>复查导入脚本还可以准备两份不同的输入。第一份的新键全部落在序列当前边界之下，任何重置都需要解释是否有后退风险。第二份把高位键引入到数据中，验收按新边界选择首个计划号。对这两份输入分别检查导入前的序列属性和实际数据，避免用只有一种起始状态的测试证实一个对任何输入都重置的脚本。真实环境使用缓存时，连接池中的会话也需要纳入由谁负责暂停和恢复的记录。</p>
+<p>异常日志最好区分两个成功点。提交响应能回答业务记录是否完成一次事务；序列操作返回的数只能回答设置请求返回了几。若某一步因为超时没有得到回复，不能从进程日志缺少记录推断操作没有发生。维护者应该依当前运行状态复查，保存重新办理时使用的输入边界和操作人，再决定下一次调用要做什么。</p>
+<p>在脚本运行记录里声明序列对象名、方向、增量和期望的首个值。复核人员拿到这些输入后，才能判断一次重试沿用了旧条件，还是已经重新根据当前数据确定边界。</p>
+<p>对空表，先区分“没有旧记录”和“序列应从配置的起点运行”。如果流程确定要让下一次从已配置的起始值开始，可把这个合法值作为未调用值。不要假定数字零一定是合法的序列状态。还要判断现有外部系统是否继续引用已清理表里的旧编号；空表也不自动意味着旧标识可以重新发放。应用需要保留编号历史时，维护起点选择应参照那个业务约束。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-sequence.html" rel="noopener">PostgreSQL 18 Sequence Manipulation Functions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F18%2Fpostgres-setval-is-called-sequence-reseed%2F&text=PostgreSQL%20setval%20%E9%87%8D%E8%AE%BE%E5%90%8E%EF%BC%8C%E4%B8%8B%E4%B8%80%E6%AC%A1%20nextval%20%E6%98%AF%E5%A4%9A%E5%B0%91%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F18%2Fpostgres-setval-is-called-sequence-reseed%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20setval%20%E9%87%8D%E8%AE%BE%E5%90%8E%EF%BC%8C%E4%B8%8B%E4%B8%80%E6%AC%A1%20nextval%20%E6%98%AF%E5%A4%9A%E5%B0%91%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F18%2Fpostgres-setval-is-called-sequence-reseed%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/18/redis-xinfo-consumers-idle-inactive/">
+              <span>上一篇</span>
+              <strong>Redis 消费者 idle 很低，inactive 为什么很高？</strong>
+              <small>2026-12-18</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/18/html-inputmode-keyboard-not-validation/">
+              <span>下一篇</span>
+              <strong>数字键盘已经出现，为什么字段仍需要验证？</strong>
+              <small>2026-12-18</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#看序列的值，也看已调用标记">看序列的值，也看已调用标记</a>
+          
+            <a class="toc-link toc-link--h2" href="#导入时先确定数据边界和序列归属">导入时先确定数据边界和序列归属</a>
+          
+            <a class="toc-link toc-link--h2" href="#失败后的状态检测要跟着对象走">失败后的状态检测要跟着对象走</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>236</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>118</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/">PostgreSQL 何时应用 n_distinct 覆盖</a></h3>
+          <p>2026-12-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/">PostgreSQL 给同一段文本报出三个大小</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/postgres-range-agg-merge-gap-preservation/">PostgreSQL 合并范围以后，为什么连中间的空档也被覆盖？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
