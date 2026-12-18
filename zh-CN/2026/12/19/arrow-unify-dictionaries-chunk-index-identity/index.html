@@ -1,0 +1,396 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Arrow 统一字典时为什么要改写 chunk 的索引？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 PyArrow 26.0.1 验证块内索引、字典统一、空值与索引宽度。">
+  
+  
+    <meta name="keywords" content="Engineering,PyArrow,unify_dictionaries,ChunkedArray">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Arrow 统一字典时为什么要改写 chunk 的索引？ | Midnight blog">
+    <meta property="og:description" content="用 PyArrow 26.0.1 验证块内索引、字典统一、空值与索引宽度。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/","name":"Arrow 统一字典时为什么要改写 chunk 的索引？ | Midnight blog","description":"用 PyArrow 26.0.1 验证块内索引、字典统一、空值与索引宽度。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/","headline":"Arrow 统一字典时为什么要改写 chunk 的索引？","description":"用 PyArrow 26.0.1 验证块内索引、字典统一、空值与索引宽度。","inLanguage":"zh-CN","datePublished":"2026-12-18T19:16:41.000Z","dateModified":"2026-12-18T19:16:41.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://arrow.apache.org/docs/python/generated/pyarrow.ChunkedArray.html#pyarrow.ChunkedArray.unify_dictionaries"],"keywords":"Engineering"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Arrow 统一字典时为什么要改写 chunk 的索引？","item":"https://www.zyweb.vip/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/" selected>zh-CN</option><option value="/en/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/" selected>zh-CN</option><option value="/en/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--engineering">Engineering</span>
+      <time datetime="2026-12-18T19:16:41.000Z">2026-12-19</time>
+    </div>
+
+    <h1>Arrow 统一字典时为什么要改写 chunk 的索引？</h1>
+
+    
+      <p class="post-hero__summary">用 PyArrow 26.0.1 验证块内索引、字典统一、空值与索引宽度。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-18T19:16:41.000Z">2026-12-19</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>字典索引随映射解释</li><li>统一会重映射索引</li><li>验证逻辑序列及目标布局</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Arrow 的两个 chunk 都有索引 0，一个却代表 blue，另一个代表 green。字典编码的索引只有在对应字典里才有含义。PyArrow 的 unify_dictionaries 会建立共同的字典，并重映射各块的索引以保留原来的逻辑值。理解这一步之前，不要把原来的整数直接拼在一起计数，也不应把统一后的索引保存成跨批次的业务标识。</p>
+<h2 id="让两个局部字典故意反序"><a href="#让两个局部字典故意反序" class="headerlink" title="让两个局部字典故意反序"></a>让两个局部字典故意反序</h2><p>每个字典数组都包含字典值与指向它们的索引。编辑用 PyArrow 26.0.1 构造两个同类型的字典块，第二块的 blue 和 green 相对于第一块调换位置，并多一个 red。第一个块还有一个空索引，以检验重新映射是否影响空值。ChunkedArray 的文档说明该方法组合字典，并相应地转置每块的索引。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/python/generated/pyarrow.ChunkedArray.html#pyarrow.ChunkedArray.unify_dictionaries">PyArrow 26.0.1 ChunkedArray.unify_dictionaries</a></p>
+<pre><code class="python">import pyarrow as pa
+
+a = pa.DictionaryArray.from_arrays(
+    pa.array([0, 1, None], type=pa.int8()), pa.array([&quot;blue&quot;, &quot;green&quot;]))
+b = pa.DictionaryArray.from_arrays(
+    pa.array([0, 1, 2], type=pa.int8()), pa.array([&quot;green&quot;, &quot;blue&quot;, &quot;red&quot;]))
+x = pa.chunked_array([a, b])
+y = x.unify_dictionaries()
+
+for arr in (x, y):
+    print(arr.num_chunks, arr.to_pylist())
+    for chunk in arr.chunks:
+        print(chunk.dictionary.to_pylist(), chunk.indices.to_pylist())
+</code></pre>
+<p>统一后两个块都使用 [blue,green,red]。第一块的索引仍为 [0,1,NULL]，第二块改为 [1,0,2]。逻辑结果继续是 blue、green、NULL、green、blue、red，块数仍是二。第二块原来的零之所以变成一，是因为 green 在新字典的位置改变；如果不重映射，逻辑值就会换成 blue。本次观察到的字典顺序只是这个版本和输入的样例，不把它当作跨请求或跨版本的顺序承诺。</p>
+<h2 id="先判断消费方理解的是哪个结构"><a href="#先判断消费方理解的是哪个结构" class="headerlink" title="先判断消费方理解的是哪个结构"></a>先判断消费方理解的是哪个结构</h2><p>如果下游直接读取逻辑值，可以用理解字典的数组接口，也可以按协议在边界解码。若下游为了按类别汇总，想跨块比较索引，则先确认块共享同一映射，或者随每个块的字典取实际值。任由两个块的编码混入一个没有字典的整数列，会误把第一块 blue 与第二块 green 合并。相比之下，两个块是否合并成单个连续数组则是另一项要求。统一字典之后仍需查接收工具是不是要求连续内存、接受什么字典索引宽度，有必要再独立组织批次。</p>
+<p>适配器的测试可以把编码验证分成三个断言。第一条逐项对照逻辑序列，包括空值的确切位置；第二条检查索引映射是否属于接收端预期的字典；第三条独立记录块数和边界。若只验证消费方最终能打印出蓝色或绿色，不能确定底层整数是否在另一条路径上被缓存为标识。反过来，只比对底层整数完全相同也会把正确重映射判为错误。让每个断言有单独的名称，失败后才能更快定位是逻辑错误还是布局变化。</p>
+<p>迁移期间还可以为不同消费者建立两种合同。下游聚合如果使用字符串键，把统一与解码的顺序固定成一种能够验证的路径，确保两个反向字典的输入没有制造新的分类。若下游为减少传输量保留编码，需要声明字典与索引是同一个交换单元，明确元数据、值顺序及空的表示。后续读取不应拿默认字典代替缺失字典。此前保存过旧版本数据时，另选两份不同版本的文件重读，对照解码出的业务值，而不是强行把每个整数按旧目录解释。</p>
+<p>对于字典较宽的场景，同一种编码在不同批次的基数并不恒定。可以用输入数据的类别上界和实际样本确定索引类型，更换索引宽度也要测试读写兼容。如果接收者不能处理更宽的类型，方案可能在边界解码，或把映射保留在各自块内，由接收者读本地字典，再在业务层计算标签。只把输入小块拆得更细并不能保证全局统一后仍能沿用很窄的类型，因为联合集的大小还取决于所有块。</p>
+<p>更新存量统计最好安排一轮成对对照。先以解码后的标签做一份基准计算，再以按字典解释后的索引走一次现有管道，逐类对比行数和空值数。如果不同，先比较各块的映射，确认是哪一块发生重编码，再检查数据库在保存映射时是否还携带正确的版本号。若用户只看到最终趋势，错误将表现得像分类波动；对照数据的业务标识可帮助定位真正变化的位置。上述测试是验收方案，不是对生产负载的时间或内存测量。</p>
+<p>最小回归夹具还应包含一个标签存在于字典里但没有被任何记录引用的样本。内容频次应从真正解码出来的行累计，字典候选中的未使用项不得自动增加计数。编制容量明细时则需要另外关注这些字典项，因为是否被引用不等于是否占有字典空间。</p>
+<p>索引宽度还有实际边界。编辑另外构造两份各有一百个非重合整数的 Int8 字典，每块只引用第一个字典项，运行统一后得到需要更宽索引类型的错误。局部宽度能保存每个块的映射，不代表能容纳联合字典。应按所有字典项的规模核对宽度及兼容性，避免凭实际引用的几条索引就假定一定能合并。此错误属于 PyArrow 26.0.1 的实测，不推断其他实现的诊断文本。</p>
+<h2 id="统一后的零能做稳定业务-ID-吗？"><a href="#统一后的零能做稳定业务-ID-吗？" class="headerlink" title="统一后的零能做稳定业务 ID 吗？"></a>统一后的零能做稳定业务 ID 吗？</h2><p>如果数据要跨批次保存，必须有自己的稳定类别标识与映射合同。下一批字典选择和排列可能变动，0 只有在指到同一份已知映射时才可比较。对外标识可传真实类别值，或者传经过业务定义的固定 ID；如果传输层需要节省空间，可以保留字典编码，但要明确接收端如何在整个交换周期内找到对应映射。有关另一种物理编码与逻辑值闪开的问题，可看 <a href="/zh-CN/2026/12/18/arrow-run-end-encoded-logical-physical-length/">Arrow run-end 编码的段数与逻辑行</a>。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://arrow.apache.org/docs/python/generated/pyarrow.ChunkedArray.html#pyarrow.ChunkedArray.unify_dictionaries" rel="noopener">PyArrow 26.0.1 ChunkedArray.unify_dictionaries</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--engineering" href="/zh-CN/tags/Engineering/">Engineering</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Farrow-unify-dictionaries-chunk-index-identity%2F&text=Arrow%20%E7%BB%9F%E4%B8%80%E5%AD%97%E5%85%B8%E6%97%B6%E4%B8%BA%E4%BB%80%E4%B9%88%E8%A6%81%E6%94%B9%E5%86%99%20chunk%20%E7%9A%84%E7%B4%A2%E5%BC%95%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Farrow-unify-dictionaries-chunk-index-identity%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Arrow%20%E7%BB%9F%E4%B8%80%E5%AD%97%E5%85%B8%E6%97%B6%E4%B8%BA%E4%BB%80%E4%B9%88%E8%A6%81%E6%94%B9%E5%86%99%20chunk%20%E7%9A%84%E7%B4%A2%E5%BC%95%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Farrow-unify-dictionaries-chunk-index-identity%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/19/css-background-attachment-local-scroll/">
+              <span>上一篇</span>
+              <strong>背景设为scroll，为什么没有跟着盒内文字滚动？</strong>
+              <small>2026-12-19</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#让两个局部字典故意反序">让两个局部字典故意反序</a>
+          
+            <a class="toc-link toc-link--h2" href="#先判断消费方理解的是哪个结构">先判断消费方理解的是哪个结构</a>
+          
+            <a class="toc-link toc-link--h2" href="#统一后的零能做稳定业务-ID-吗？">统一后的零能做稳定业务 ID 吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>238</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>129</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/arrow-run-end-encoded-logical-physical-length/">Arrow run-end 编码中，八行为什么只存四段？</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/17/parquet-byte-stream-split-compression-boundary/">Parquet 已启用 BYTE_STREAM_SPLIT，文件里为何仍是字典编码？</a></h3>
+          <p>2026-12-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/">PyArrow 零拷贝切片为什么仍持有原缓冲区</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
