@@ -1,0 +1,396 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB fill 为什么也会填首尾？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="区分 DuckDB 1.5 中的中间插值、两端外推及根本不存在的采样行。">
+  
+  
+    <meta name="keywords" content="DuckDB,fill,DuckDB,linear interpolation">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/19/duckdb-fill-window-end-extrapolation/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB fill 为什么也会填首尾？ | Midnight blog">
+    <meta property="og:description" content="区分 DuckDB 1.5 中的中间插值、两端外推及根本不存在的采样行。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/","name":"DuckDB fill 为什么也会填首尾？ | Midnight blog","description":"区分 DuckDB 1.5 中的中间插值、两端外推及根本不存在的采样行。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/","headline":"DuckDB fill 为什么也会填首尾？","description":"区分 DuckDB 1.5 中的中间插值、两端外推及根本不存在的采样行。","inLanguage":"zh-CN","datePublished":"2026-12-18T19:13:57.000Z","dateModified":"2026-12-18T19:13:57.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/sql/functions/window_functions#fillexpr-order-by-ordering"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB fill 为什么也会填首尾？","item":"https://www.zyweb.vip/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/" selected>zh-CN</option><option value="/en/2026/12/19/duckdb-fill-window-end-extrapolation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/" selected>zh-CN</option><option value="/en/2026/12/19/duckdb-fill-window-end-extrapolation/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-18T19:13:57.000Z">2026-12-19</time>
+    </div>
+
+    <h1>DuckDB fill 为什么也会填首尾？</h1>
+
+    
+      <p class="post-hero__summary">区分 DuckDB 1.5 中的中间插值、两端外推及根本不存在的采样行。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-18T19:13:57.000Z">2026-12-19</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/19/duckdb-fill-window-end-extrapolation/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>窗口轴由 ORDER BY 指定</li><li>首尾填充值可能是外推</li><li>保持原始覆盖率证据</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>DuckDB 的 fill 刚把两次测量之间的空值补完，序列首尾也出现了估计值。这个窗口函数以 ORDER BY 为横轴，在已知点之间可以做线性插值，在端点还能做外推。对于不能用估计覆盖边界的报表，先保留原值与已知坐标范围，再决定哪些推算值允许展示。函数返回了数字，并不能给这个数字增加测量证据。</p>
+<h2 id="横轴是坐标而非行号"><a href="#横轴是坐标而非行号" class="headerlink" title="横轴是坐标而非行号"></a>横轴是坐标而非行号</h2><p>DuckDB 1.5 的窗口函数说明要求一条排序键，并且横轴和值都支持算术。fill 按邻近非空值及排序键进行计算，两端可以外推，无法计算时保留 NULL。返回类型与输入表达式一致。因此在需要小数的比例或测量值时，不要忽略输入类型。这里用 DOUBLE 固定计算类型，与普通按行号均分的做法区分。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/functions/window_functions#fillexpr-order-by-ordering">DuckDB 1.5 fill</a></p>
+<p>编辑用 DuckDB 1.5.0 内存连接运行以下查询，横轴在 2 和 8 处分别有测量值 10 与 22。</p>
+<pre><code class="sql">WITH src(t,v) AS (
+  VALUES (0,NULL::DOUBLE),(2,10),(5,NULL),(8,22),(10,NULL)
+)
+SELECT t,v,fill(v ORDER BY t) OVER () AS filled
+FROM src ORDER BY t;
+</code></pre>
+<p>按横轴顺序，实测 filled 为 6、10、16、22、26。内部斜率每单位增加二，横轴为 5 时离两个已知点相同距离，得到 16。0 与 10 在外侧，依同一斜率向两头延伸。外层的 ORDER BY 是为了固定输出显示顺序，fill 内的 ORDER BY 则参与计算。若横轴改成事件序号，每行的位置等间距，结果会按那个含义变化，不能说仍然是按采集间隔推算。</p>
+<p>编辑还验证了边界样本。只保留一个非空锚点 10 时，DuckDB 1.5.0 对两边的 NULL 都给了 10；全 NULL 组仍然返回 NULL。单锚点输出是这次观察，不应据此承诺别的版本或任何输入一定做常量延伸。应用若要求至少两个有效点，应该自己按分组约束来决定是否接受填值，而不等运行库的返回来代替业务规则。</p>
+<h2 id="为报表保留一个清楚的估计边界"><a href="#为报表保留一个清楚的估计边界" class="headerlink" title="为报表保留一个清楚的估计边界"></a>为报表保留一个清楚的估计边界</h2><p>对每个设备、指标或批次分别分组，保留已有测量的最早和最晚横轴位置。显示计算结果时，原始列始终保存，另一列放候选估计，并给来自区间内部、区间外部和未能补齐的值不同标记。只有区间内可靠的报表可以进一步把外部的 NULL 留空；允许预测的系统也应把它们作为外推值展示。</p>
+<p>可以先在每个表分区计算最小、最大有效横轴，只接受这两个坐标之间的候选值。如果两个端点相同，说明来源不足以证明变化趋势，按产品约定记录为缺少足够锚点。边界规则应以原始观测为依据，不能从已填充的结果反推有效范围，否则同一条序列进入下一轮时，最早的外推值可能被当成新的观测使用。把原值、候选值和结果出处一起留在中间表，后续调试才能发现是谁改了这一层含义。</p>
+<p>验收测试可以从两点示例改出三个有用的对照。把中间空值的坐标向已知起点移动，检查插值是否按距离而变；去掉右侧锚点，检查业务条件是否拒绝显示趋势；另建一个缺少整行时点的样本，先确认没有网格时函数不会长出这条记录，再确认补网格以后应用使用正确的分母。这些是测试设计，编辑只实跑了文中三组结果。可以为业务关键阈值选术语明确的测试名，例如记录原始采样、区间估计和外推边界三个不同状态。</p>
+<p>在重复执行的批处理里，数据可能先只有一个锚点，下一批很久之后才出现另一个锚点。若系统把估计值并回原始输入，又没有可靠的来源字段，新锚点会和旧估计一起被当成事实，久而久之掩盖真正的缺口。保留入口批次、原始时间戳及是否实测，重算时只从输入观测建立锚点。如果业务需要显示每次发布的预测是否变化，可另留估计版本，对比相同时间坐标在两份发布中的解释。</p>
+<p>汇报结果前还要确认数字的单位。监控场景或许以秒为横轴，而前端请求的坐标是分钟。如果业务用持续小时数判断可跨越的缺口，就在计算前统一单位，并为这一条件做固定样本。即使两种单位在整个线性插值中成比例，后段的有效期阈值仍可能按错误单位判断。数据转换的合同应与窗口中的坐标来源一并说明。</p>
+<p>对于面向外部用户的聚合文件，可以一起导出接收记录数量、通过规则的估计数量和仍然缺失的数量。若上下游只保留最终完成数字，审计无法分辨两份报告中的差异究竟是数据补到、规则放宽，还是仅仅换了时间网格。把这些指标建立在显式网格和原始列上，才能让以后调整插补政策时仍可比较同一范围。在不允许混合实测与推算的质量规则里，两类值还应进入不同的分母。</p>
+<p>业务需要检查同一横轴上记录重复时，也可以在进入窗口前明确处理原则。如果设备在同一个时间戳上发来两个值，先判断要取一条、做质量聚合，还是标记这一时刻冲突。否则“邻近点”的物理含义会模糊。对于暂时断线、维护窗口和不同频率的传感器，按业务分组之后还要决定可以跨越多大的缺口，避免均匀的拟合数字掩盖未记录的事件。另一种窗口中记录选择的场景可参阅 <a href="/zh-CN/2026/12/14/duckdb-qualify-latest-filter-order/">DuckDB QUALIFY 的筛选次序</a>。</p>
+<h2 id="fill-会新增不存在的时点吗？"><a href="#fill-会新增不存在的时点吗？" class="headerlink" title="fill 会新增不存在的时点吗？"></a>fill 会新增不存在的时点吗？</h2><p>不会凭空生成输入行。上面的 0、5、10 都已经存在，只是值是 NULL。若数据表只有 2 与 8，先构造需要的时间或坐标网格，再把观测记录关联过去，缺项才会变成可以计算的新行。创建网格会影响结果行数，也会改变数据可用率的分母，应记录是针对计划采样时点、实际接收时点，还是另一个对齐尺度。即使填好了每一行，实测覆盖率也要继续依据原列计算。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/functions/window_functions#fillexpr-order-by-ordering" rel="noopener">DuckDB 1.5 Window Functions — fill</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fduckdb-fill-window-end-extrapolation%2F&text=DuckDB%20fill%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B9%9F%E4%BC%9A%E5%A1%AB%E9%A6%96%E5%B0%BE%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fduckdb-fill-window-end-extrapolation%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20fill%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B9%9F%E4%BC%9A%E5%A1%AB%E9%A6%96%E5%B0%BE%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fduckdb-fill-window-end-extrapolation%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/19/html-radionodelist-value-not-all-controls/">
+              <span>上一篇</span>
+              <strong>同名控件是集合，为什么value却不是全部答案？</strong>
+              <small>2026-12-19</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/19/docker-healthcheck-last-instruction-not-stack/">
+              <span>下一篇</span>
+              <strong>父镜像有 HEALTHCHECK，子镜像再写一个会叠加检查吗？</strong>
+              <small>2026-12-19</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#横轴是坐标而非行号">横轴是坐标而非行号</a>
+          
+            <a class="toc-link toc-link--h2" href="#为报表保留一个清楚的估计边界">为报表保留一个清楚的估计边界</a>
+          
+            <a class="toc-link toc-link--h2" href="#fill-会新增不存在的时点吗？">fill 会新增不存在的时点吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>237</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>129</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/duckdb-histogram-exact-other-bin-boundary/">DuckDB histogram_exact 的其他桶从哪里来</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/">DuckDB CSV 的拒收表为什么漏掉了未读取的列？</a></h3>
+          <p>2026-12-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/duckdb-list-aggregate-order-sort-input/">DuckDB list_aggregate 先谈列表顺序</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
