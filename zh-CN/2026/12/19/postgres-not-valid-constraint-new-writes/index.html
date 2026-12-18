@@ -1,0 +1,404 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL NOT VALID 为何仍拒绝新写入？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="在 PostgreSQL 18.7 复现存量坏行、新写入与 VALIDATE CONSTRAINT，给分阶段迁移清晰的验收证据。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,NOT VALID,CHECK,VALIDATE CONSTRAINT">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/19/postgres-not-valid-constraint-new-writes/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL NOT VALID 为何仍拒绝新写入？ | Midnight blog">
+    <meta property="og:description" content="在 PostgreSQL 18.7 复现存量坏行、新写入与 VALIDATE CONSTRAINT，给分阶段迁移清晰的验收证据。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/","name":"PostgreSQL NOT VALID 为何仍拒绝新写入？ | Midnight blog","description":"在 PostgreSQL 18.7 复现存量坏行、新写入与 VALIDATE CONSTRAINT，给分阶段迁移清晰的验收证据。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/","headline":"PostgreSQL NOT VALID 为何仍拒绝新写入？","description":"在 PostgreSQL 18.7 复现存量坏行、新写入与 VALIDATE CONSTRAINT，给分阶段迁移清晰的验收证据。","inLanguage":"zh-CN","datePublished":"2026-12-18T19:11:57.000Z","dateModified":"2026-12-18T19:11:57.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-DESC-ADD-TABLE-CONSTRAINT","https://www.postgresql.org/docs/18/catalog-pg-constraint.html"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL NOT VALID 为何仍拒绝新写入？","item":"https://www.zyweb.vip/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/" selected>zh-CN</option><option value="/en/2026/12/19/postgres-not-valid-constraint-new-writes/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/" selected>zh-CN</option><option value="/en/2026/12/19/postgres-not-valid-constraint-new-writes/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-18T19:11:57.000Z">2026-12-19</time>
+    </div>
+
+    <h1>PostgreSQL NOT VALID 为何仍拒绝新写入？</h1>
+
+    
+      <p class="post-hero__summary">在 PostgreSQL 18.7 复现存量坏行、新写入与 VALIDATE CONSTRAINT，给分阶段迁移清晰的验收证据。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-18T19:11:57.000Z">2026-12-19</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/19/postgres-not-valid-constraint-new-writes/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>NOT VALID 跳过添加时扫描</li><li>新坏写入会被拒绝</li><li>用目录确认已验证</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>刚给 PostgreSQL 库存表加上 NOT VALID CHECK，一条旧的负数量记录还在，新的负数却立刻写不进去。NOT VALID 跳过添加约束时的历史扫描，新的插入和更新仍然受约束。要证明全表满足这条规则，还需要修复存量并执行 VALIDATE CONSTRAINT。发布记录应区分这两个时点，不能只写“约束已上线”。</p>
+<h2 id="用三条语句拆开两种时点"><a href="#用三条语句拆开两种时点" class="headerlink" title="用三条语句拆开两种时点"></a>用三条语句拆开两种时点</h2><p>PostgreSQL 18 的 ALTER TABLE 文档把新增约束和确认历史数据拆成两步。这里关注 CHECK，不把其他约束类型、版本的条件混在一起。约束名也不是数据库内全局唯一。查询 pg_constraint 时同时匹配关系和名称，用 convalidated 观察扫描验证有没有完成。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-DESC-ADD-TABLE-CONSTRAINT">PostgreSQL 18 ALTER TABLE</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/catalog-pg-constraint.html">pg_constraint</a></p>
+<p>编辑用 PostgreSQL 18.7 容器对一张临时表实测。最后几个命令分别执行，前面两条故意失败后仍可继续。不要把两个失败探针直接粘到会因首次错误中断的迁移事务中。</p>
+<pre><code class="sql">CREATE TEMP TABLE inventory(id int PRIMARY KEY, units int);
+INSERT INTO inventory VALUES (1,-5);
+ALTER TABLE inventory
+  ADD CONSTRAINT units_nonnegative CHECK (units&gt;=0) NOT VALID;
+SELECT convalidated FROM pg_constraint
+WHERE conrelid=&#39;inventory&#39;::regclass AND conname=&#39;units_nonnegative&#39;;
+SELECT units FROM inventory WHERE id=1;
+INSERT INTO inventory VALUES (2,-1);
+ALTER TABLE inventory VALIDATE CONSTRAINT units_nonnegative;
+UPDATE inventory SET units=0 WHERE id=1;
+ALTER TABLE inventory VALIDATE CONSTRAINT units_nonnegative;
+SELECT convalidated FROM pg_constraint
+WHERE conrelid=&#39;inventory&#39;::regclass AND conname=&#39;units_nonnegative&#39;;
+</code></pre>
+<p>第一次目录查询为 false，旧行仍是 -5。第二条插入因为违反 CHECK 被拒绝。第一次 VALIDATE 发现已有坏行也失败。按夹具定义把旧值改为零后，第二次 VALIDATE 成功，目录变为 true。这些结果属于隔离样本，零只是合成记录的预设修复值；真实的负库存也许源自核算差异，修复前还要核对来源。</p>
+<h2 id="分阶段迁移怎么组织"><a href="#分阶段迁移怎么组织" class="headerlink" title="分阶段迁移怎么组织"></a>分阶段迁移怎么组织</h2><p>可以让迁移先部署拒绝新坏值的约束，再逐批修正历史数据，最后扫描验收。添加成功以后，应该在测试环境确认旧坏行可读取而新坏行被拒绝。应用如果存在对旧坏行的更新入口，也要一并测试，因为保留的旧数据并不是随时可继续按原样写回。清洗期间应明确每批数据如何批准修正、失败后如何重试，以及哪些写入服务已经适配新的限制。</p>
+<p>先保留一份具体的问题样本，以及清理前的实际数据条件。待修记录可能与库存流水、订单和盘点单存在关系。即使规则只是数量非负，把所有负数改成零也无法说明业务状态被正确恢复。按业务依据区分可以自动推导的修复与需要人工核对的异常，前一种应记录运算来源，后一种应保留原始值供对账。这个分工让清洗完成的含义更清晰，又不改变数据库现在已经拒绝新增坏数据的边界。</p>
+<p>验证用例也应匹配写入形态。接口的新增、自动任务的重试与批量更新可能使用不同入口。可以用合成记录安排一组合法输入和一组违反限制的输入，并确认客户端对失败给出可处理的响应。仅观察成功更新一条记录无法说明错误路径得到修复。对于 NULL，约束表达式能否阻止空值还应独立核对，业务需要必填时不应只靠示例里的大小比较。约束的行级行为应该由真实表的定义和测试共同解释。</p>
+<p>两阶段部署需要一个可靠的检查点。第一步的登记表可包含约束名称、初始状态以及已切换的写服务；第二步保留还不满足条件的例子与正在修复的范围；最终才记录验证状态和完成时间。若清洗与验证由两个作业负责，后一个作业最好以数据库状态作为启动或复查条件，避免仅凭另一个队列消息的完成标记就跳过历史扫描。</p>
+<p>验收报告可以明确哪些结果来自测试库，哪些来自目标环境。上面的流程能在夹具确认错误出现的次序，却不能替生产数据库证明已经完成扫描。发布门禁应该由实际目标库的目录读数收尾，同时确认读取账户、模式和部署环境没有混淆。</p>
+<p>如果历史表附带分区、继承或许多应用使用者，应先厘清目标关系的范围和命令能否用在当前结构上。把最关键的业务表与时间段列出后，再对比相同约束名在不同关系上的实际状态。不要把一个小表的成功结果推广到整个数据层。上面的临时表没有继承和分区，因此没有验证这些路径。若维护计划由另一个脚本生成，应该保留具备模式限定的语句供复核，并在执行之前确认部署环境的真实目标。</p>
+<p>最后，给排查历史验证失败的人保留一个可操作的入口。先用与约束一致的条件定位仍违反规则的记录，按稳定业务键排查何时入库，再决定是补充来源证据、修改合法数据，还是重新讨论规则定义。发现仍有一条旧记录失败时，重新安排修复和验证的顺序，这比直接点击重复执行验证更有产出。</p>
+<p>NOT VALID 只省去添加约束时的历史扫描，不能据此推断 DDL 无锁。不同命令与约束有锁条件，应该由维护者按照实际表及版本安排窗口。验证动作也会扫描；在有大量存量或较多并发的环境里，应先在代表性环境检查资源窗口。本例只测试状态与错误结果，没有测运维耗时和锁等待。要理解事务中推迟检查的另一类场景，可以参考 <a href="/zh-CN/2026/10/19/postgres-deferred-constraint-timing/">PostgreSQL 延迟约束的检查时间</a>。</p>
+<h2 id="怎样确认真实环境已完成最后一阶段？"><a href="#怎样确认真实环境已完成最后一阶段？" class="headerlink" title="怎样确认真实环境已完成最后一阶段？"></a>怎样确认真实环境已完成最后一阶段？</h2><p>迁移脚本的日志可以说明执行了哪条语句，但目录标记则能说明正在审查的约束处于哪种状态。发布验收应把实际模式、表、约束名称和状态一起记录，并保留成功读取验证结果的连接环境。若同名表在多个模式，只按约束名去找可能读到另一张表。若看见 false，先分辨是清洗尚未完成、执行验证出错，还是验证没有运行。修复剩余坏行后再验证，最终由目录状态和应用行为证据共同关闭迁移任务。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-altertable.html#SQL-ALTERTABLE-DESC-ADD-TABLE-CONSTRAINT" rel="noopener">PostgreSQL 18 ALTER TABLE — ADD table constraint</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/catalog-pg-constraint.html" rel="noopener">PostgreSQL 18 pg_constraint catalog</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fpostgres-not-valid-constraint-new-writes%2F&text=PostgreSQL%20NOT%20VALID%20%E4%B8%BA%E4%BD%95%E4%BB%8D%E6%8B%92%E7%BB%9D%E6%96%B0%E5%86%99%E5%85%A5%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fpostgres-not-valid-constraint-new-writes%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20NOT%20VALID%20%E4%B8%BA%E4%BD%95%E4%BB%8D%E6%8B%92%E7%BB%9D%E6%96%B0%E5%86%99%E5%85%A5%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fpostgres-not-valid-constraint-new-writes%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">
+              <span>上一篇</span>
+              <strong>SQLite index_xinfo 为什么会多出几列？</strong>
+              <small>2026-12-19</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/19/dom-range-surroundcontents-partial-element/">
+              <span>下一篇</span>
+              <strong>同一段Range能克隆，为什么却不能包裹？</strong>
+              <small>2026-12-19</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#用三条语句拆开两种时点">用三条语句拆开两种时点</a>
+          
+            <a class="toc-link toc-link--h2" href="#分阶段迁移怎么组织">分阶段迁移怎么组织</a>
+          
+            <a class="toc-link toc-link--h2" href="#怎样确认真实环境已完成最后一阶段？">怎样确认真实环境已完成最后一阶段？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>237</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>124</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/postgres-setval-is-called-sequence-reseed/">PostgreSQL setval 重设后，下一次 nextval 是多少？</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/17/postgres-n-distinct-override-analyze-boundary/">PostgreSQL 何时应用 n_distinct 覆盖</a></h3>
+          <p>2026-12-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/postgres-pg-column-size-compressed-datum/">PostgreSQL 给同一段文本报出三个大小</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

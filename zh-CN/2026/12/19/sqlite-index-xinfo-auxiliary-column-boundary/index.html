@@ -1,0 +1,404 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite index_xinfo 为什么会多出几列？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="拆解 SQLite 索引的排序键与辅助定位字段，实测表达式索引和 WITHOUT ROWID 的不同输出。">
+  
+  
+    <meta name="keywords" content="SQLite,index_xinfo,WITHOUT ROWID,SQLite">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite index_xinfo 为什么会多出几列？ | Midnight blog">
+    <meta property="og:description" content="拆解 SQLite 索引的排序键与辅助定位字段，实测表达式索引和 WITHOUT ROWID 的不同输出。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/","name":"SQLite index_xinfo 为什么会多出几列？ | Midnight blog","description":"拆解 SQLite 索引的排序键与辅助定位字段，实测表达式索引和 WITHOUT ROWID 的不同输出。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/","headline":"SQLite index_xinfo 为什么会多出几列？","description":"拆解 SQLite 索引的排序键与辅助定位字段，实测表达式索引和 WITHOUT ROWID 的不同输出。","inLanguage":"zh-CN","datePublished":"2026-12-18T19:11:57.000Z","dateModified":"2026-12-18T19:11:57.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://sqlite.org/pragma.html#pragma_index_xinfo"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite index_xinfo 为什么会多出几列？","item":"https://www.zyweb.vip/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/" selected>zh-CN</option><option value="/en/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/" selected>zh-CN</option><option value="/en/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-18T19:11:57.000Z">2026-12-19</time>
+    </div>
+
+    <h1>SQLite index_xinfo 为什么会多出几列？</h1>
+
+    
+      <p class="post-hero__summary">拆解 SQLite 索引的排序键与辅助定位字段，实测表达式索引和 WITHOUT ROWID 的不同输出。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-18T19:11:57.000Z">2026-12-19</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>先读 key 再读名称</li><li>负 cid 要按定义解释</li><li>物理辅助项单独核验</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>SQLite 给一个只用 lower(title) 的索引列出了两项，看上去像多建了一列。先看 PRAGMA index_xinfo 的 key 字段。key 为 1 的条目属于索引键，key 为 0 的是辅助项，用于从索引条目找到对应的表记录。表达式键可以没有普通列名；额外的辅助项也不代表 CREATE INDEX 多声明了排序键。</p>
+<h2 id="先把两类索引放到一起"><a href="#先把两类索引放到一起" class="headerlink" title="先把两类索引放到一起"></a>先把两类索引放到一起</h2><p>SQLite 的 index_info 返回键项，index_xinfo 还报告辅助项。输出第二列 cid 对应表列位置，-2 表示索引表达式，-1 表示 rowid。第四、五列分别描述降序标志与排序规则，第六列 key 说明是不是键项。在元数据工具里，应把这些含义分别保留，不能碰到 name 为 NULL 就删除该行。<a target="_blank" rel="noopener" href="https://sqlite.org/pragma.html#pragma_index_xinfo">SQLite PRAGMA index_xinfo</a></p>
+<p>编辑通过 Python 连接 SQLite 3.53.1，在内存库运行这份夹具。第一张表使用普通 rowid 布局；第二张表使用 WITHOUT ROWID 与复合主键，让附带的定位信息变得明显。</p>
+<pre><code class="sql">CREATE TABLE orders(id INTEGER PRIMARY KEY,title TEXT,status TEXT);
+CREATE INDEX idx_title ON orders(lower(title) COLLATE nocase DESC);
+
+CREATE TABLE items(
+  site TEXT,sku TEXT,state TEXT,PRIMARY KEY(site,sku)
+) WITHOUT ROWID;
+CREATE INDEX idx_state ON items(state);
+
+PRAGMA index_info(idx_title);
+PRAGMA index_xinfo(idx_title);
+PRAGMA index_info(idx_state);
+PRAGMA index_xinfo(idx_state);
+</code></pre>
+<p>idx_title 的 index_info 只有 cid=-2 的一项。index_xinfo 的第一项为 cid=-2、name=NULL、desc=1、coll=nocase、key=1；第二项为 cid=-1、name=NULL、desc=0、coll=BINARY、key=0。也就是说两个没有名称的条目中，表达式才是用户声明的键，rowid 是辅助项。如果按 name 是否为空筛选，就会把真正的键和辅助项一起丢掉。</p>
+<p>idx_state 的 index_info 只有 state。index_xinfo 还显示 site 和 sku，它们两项的 key 都为零。对于这个 WITHOUT ROWID 表，附带的是表中已有的复合主键字段，而不是普通 rowid 布局的额外 rowid。这个实测仔细区分了两种表形状，不能据此说所有二级索引总是以同一顺序附带两个字段。</p>
+<h2 id="按报告的用途选择字段"><a href="#按报告的用途选择字段" class="headerlink" title="按报告的用途选择字段"></a>按报告的用途选择字段</h2><p>如果报告只用来重建逻辑定义，按 key 确认有多少项，按原索引 SQL 核对表达式内容、部分索引条件和其余定义。index_xinfo 会告诉你索引存在表达式及其位置，不能仅凭 -2 得出函数名或参数。若报告用于诊断索引条目如何关联到表行，应保留 key=0 的物理辅助信息。两个输出可以来自同一组读取，但验收目标不同。</p>
+<p>面向迭代的报告最好同时保存原始位置和解释后的类别。将六个位置映射到有名称的字段，使用序号检查辅助项和键项，不要把列名用作唯一标识。表中的同一列可能在多个索引中出现，各自的排序方向或排序规则可以不同。如果用列名合并索引行，报表容易把一个索引的属性覆盖到另一个上。正确做法是先保留索引及模式的身份，再为每个条目保存索引内位置，最后根据用途选择展示字段。</p>
+<p>如果迁移工具有旧格式和新格式，可以用上面的两种表布局做回归。表达式样本专门测试 cid 为负时能否区分含义与保存无名称键；复合主键样本测试存在多个辅助字段时，普通索引键仍旧只有 state。一份错误的结构快照或许能显示表有索引，却无法重建完全相同的定义。跑完重建任务以后查询原始定义和索引项，再与期望逐条比对，避免被总项数相同误导。</p>
+<p>附加数据库也需要小心。在临时库和业务库使用相同的索引名并非不可能，观察语句应受目标模式限定。从某个模式读取的定义可另外加来源标签，避免在报告合并时伪造元数据差异。若预览工具只展示普通列名，要确认它能用独立标签表示表达式和辅助项；直接把它们归到无效字段，后续接口就很难解释为何索引明明存在却看不到键。</p>
+<p>最后，保留这个判断的适用边界。对比说明的是表关联所需的附加项，并不说明它们造成多少存储开销。若要比较体积，应挑结构相同的一批记录并检查实际分配；若要比较查询表现，应使用同一条查询及相同参数。在审查索引变动时，先证明定义一致，再按目标决定是否需要体积或计划证据。</p>
+<p>如果装有多个版本的 SQLite，先把实际库版本写入采集结果，避免一次索引审计混用终端程序和应用的嵌入式库。工具对不同版本的输出可选择固定字段并检查是否保留约定的语义。对于未识别的标记，保存原值并在报告中显示需要核对，而非用常见值替代。回归还应覆盖未建索引与真正没有辅助项这两种情形，避免把空结果解释成验收通过。</p>
+<p>再检查下游是否确实需要保存内部布局。如果制作的是业务字段字典，附带原始定义链接及键项数量可能足够；如果制作的是数据库结构对照，保留各项的隐含属性更便于追踪重建失误。不要把物理行标识当成应用可以直接读取并跨写入保存的业务键。前一个回答重新声明索引时要写几项，后一个用于解释实际条目还带有什么。</p>
+<p>字段差异也不能直接用作性能证据。索引多带一个定位字段，并不能仅凭这一点证明 SELECT 是否会回到表读数据，实际查询可能使用不同索引或执行计划。如果动机是调性能，需要在同样表结构和查询条件下另看计划与运行指标。本文夹具只比较元数据。对于关系对象分类而不是索引项分类，可以参阅 <a href="/zh-CN/2026/12/18/sqlite-pragma-table-list-shadow-classification/">SQLite table_list 如何区分影子对象</a>。</p>
+<h2 id="哪些信息必须回到原定义？"><a href="#哪些信息必须回到原定义？" class="headerlink" title="哪些信息必须回到原定义？"></a>哪些信息必须回到原定义？</h2><p>如果缺了表达式或者部分索引的过滤条件，就要查看定义。可以先用元数据定位确切的索引名称与模式，再查对应定义并在小型测试库运行所需的重建步骤。验收时对比键项顺序、排序方向、排序规则和条件，并独立核验底层的辅助项。这样当工具写回了一列本来只用于定位的字段时，可以很早发现错误，而不是等线上查询被错误索引影响才回头追。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://sqlite.org/pragma.html#pragma_index_xinfo" rel="noopener">SQLite PRAGMA index_xinfo</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fsqlite-index-xinfo-auxiliary-column-boundary%2F&text=SQLite%20index_xinfo%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E5%A4%9A%E5%87%BA%E5%87%A0%E5%88%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fsqlite-index-xinfo-auxiliary-column-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20index_xinfo%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E5%A4%9A%E5%87%BA%E5%87%A0%E5%88%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F19%2Fsqlite-index-xinfo-auxiliary-column-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/18/prometheus-sample-limit-whole-scrape-after-relabel/">
+              <span>上一篇</span>
+              <strong>sample_limit 超过上限，是丢掉多余样本还是整次采集失败？</strong>
+              <small>2026-12-18</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/">
+              <span>下一篇</span>
+              <strong>PostgreSQL NOT VALID 为何仍拒绝新写入？</strong>
+              <small>2026-12-19</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先把两类索引放到一起">先把两类索引放到一起</a>
+          
+            <a class="toc-link toc-link--h2" href="#按报告的用途选择字段">按报告的用途选择字段</a>
+          
+            <a class="toc-link toc-link--h2" href="#哪些信息必须回到原定义？">哪些信息必须回到原定义？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>237</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>124</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/sqlite-pragma-table-list-shadow-classification/">SQLite 如何区分业务表与虚拟表的影子对象</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/17/sqlite-json-valid-jsonb-depth-flags/">SQLite json_valid 的 4 和 8 检查什么</a></h3>
+          <p>2026-12-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/sqlite-update-order-limit-build-option/">SQLite UPDATE 的 ORDER BY 决定入选行</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
