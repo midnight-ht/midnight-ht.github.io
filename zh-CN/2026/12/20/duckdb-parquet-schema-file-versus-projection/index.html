@@ -1,0 +1,401 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用同一个文件区分 Parquet 元数据、DuckDB SQL 类型和查询投影结果。">
+  
+  
+    <meta name="keywords" content="DuckDB,parquet_schema,DuckDB,DESCRIBE">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/20/duckdb-parquet-schema-file-versus-projection/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？ | Midnight blog">
+    <meta property="og:description" content="用同一个文件区分 Parquet 元数据、DuckDB SQL 类型和查询投影结果。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/","name":"DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？ | Midnight blog","description":"用同一个文件区分 Parquet 元数据、DuckDB SQL 类型和查询投影结果。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/","headline":"DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？","description":"用同一个文件区分 Parquet 元数据、DuckDB SQL 类型和查询投影结果。","inLanguage":"zh-CN","datePublished":"2026-12-19T19:08:03.000Z","dateModified":"2026-12-19T19:08:03.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/data/parquet/metadata#parquet-schema"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？","item":"https://www.zyweb.vip/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/" selected>zh-CN</option><option value="/en/2026/12/20/duckdb-parquet-schema-file-versus-projection/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/" selected>zh-CN</option><option value="/en/2026/12/20/duckdb-parquet-schema-file-versus-projection/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-19T19:08:03.000Z">2026-12-20</time>
+    </div>
+
+    <h1>DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？</h1>
+
+    
+      <p class="post-hero__summary">用同一个文件区分 Parquet 元数据、DuckDB SQL 类型和查询投影结果。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-19T19:08:03.000Z">2026-12-20</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/20/duckdb-parquet-schema-file-versus-projection/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>文件 schema 和 SQL schema 各自验收</li><li>列表多节点可映射到一列</li><li>查询别名不重写文件</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>DuckDB 读取一个 Parquet 文件只看到 amount 和 codes 两列，parquet_schema 却列了五行，amount 还显示为 INT32。两种查询观察的对象不同。parquet_schema 读取文件内部的结构与类型标注，DESCRIBE SELECT 汇报的是 DuckDB 在当前查询里暴露的列及 SQL 类型。检查写入方时看文件；检查数据接口时看消费者自己的查询。</p>
+<h2 id="让同一个文件回答两类问题"><a href="#让同一个文件回答两类问题" class="headerlink" title="让同一个文件回答两类问题"></a>让同一个文件回答两类问题</h2><p>DuckDB 的官方元数据文档分别给出 parquet_schema 和 DESCRIBE 的用法。前者会列出字段名、物理类型、子节点数、精度和尺度等；后者可确认 SQL 输出列的名称和类型。编辑在 DuckDB 1.5.0 用一行合成数据写临时文件，amount 声明 DECIMAL(9,2)，codes 是一个整数列表。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/data/parquet/metadata#parquet-schema">DuckDB 1.5 查询 Parquet 元数据</a></p>
+<pre><code class="sql">COPY (SELECT 12.34::DECIMAL(9,2) AS amount,
+             [1,2]::INTEGER[] AS codes)
+TO &#39;sample.parquet&#39; (FORMAT PARQUET);
+
+SELECT name,type,repetition_type,num_children,precision,scale
+FROM parquet_schema(&#39;sample.parquet&#39;);
+
+DESCRIBE SELECT * FROM read_parquet(&#39;sample.parquet&#39;);
+
+DESCRIBE SELECT amount::DOUBLE AS amount_num,codes
+FROM read_parquet(&#39;sample.parquet&#39;);
+</code></pre>
+<p>文件报告从根节点 duckdb_schema 开始，有一个 amount 叶节点，以及 codes 组下的 list 和 element。amount 的物理类型是 INT32，precision 是 9，scale 是 2；element 的物理类型也是 INT32。相同的物理类型没有令两项成为同一 SQL 字段。DuckDB 将 amount 暴露为 DECIMAL(9,2)，将 codes 暴露为 INTEGER[]。文件中的列表包装节点和元素节点服务于内部分层，而查询把它们呈现为一个列表列。另见 <a href="/zh-CN/2026/12/13/parquet-list-null-empty-element-levels/">Parquet LIST 怎样表达空值与空列表</a>。</p>
+<h2 id="投影变化不等于文件被重写"><a href="#投影变化不等于文件被重写" class="headerlink" title="投影变化不等于文件被重写"></a>投影变化不等于文件被重写</h2><p>最后一个查询把 amount 转成 DOUBLE 并改名 amount_num。DESCRIBE 的第一列随投影而变，但这份文件内容没有变。编辑在执行投影描述前后读取文件字节，SHA-256 相同。这个检查只观察隔离文件；如果应用同时运行写入任务，还应绑定到具体文件版本，不能把任意路径的两次读取自动当成同一对象。</p>
+<p>当某项检查说明文件写出符合标准，最好留生产者版本、文件样本和元数据字段。若检查的是数据应用能否使用金额和列表，则留实际读取 SQL 及消费者看到的类型。仅查 DECIMAL 的 SQL 名称不能证明文件一定使用某种物理槽位；反过来，检查到 INT32 也不能直接认定金额在接口中被截成整数。文件端的精度与尺度和查询端的转换可以分别改变，留下两类证据才能确定是写入方还是读取方先变。</p>
+<p>可以先为同一批制品写两个不同的验收条目。文件条目要求字段物理类型、逻辑标注、可选性和嵌套子节点与预期一致；消费条目要求用真实连接读到两列，并按业务要求读取若干值。不要把文件中的每个节点都登记成一个业务顶层列。解析列表时尤其要区分容器是否可选、重复节点以及元素是否合法为空，然后才决定应用允许哪些值。只比对路径字符串也不足以证明读取方理解了相应层级。</p>
+<p>例如不仅有一个最近写出的文件，还有上一版生成的历史文件。可挑两份具有已知金额和码表的小文件，先读各自元数据，再让生产读取 SQL 对同一批输入执行，核对所需的业务列和类型。如果一份文件的物理编码不同但查询结果仍准确，可能是容许的实现差异；如果另一份文件显示类型正常却在投影里转成浮点，业务端反而可能失去应保留的十进制精度。把期望条件分别写清，就不会用 SQL 通过掩盖文件契约失败，也不会用文件数量压过真实的数据验证。</p>
+<p>字段名变化也需要辨别谁在消费。在批处理里，报表可以把同一个字段改成另一个名字，同时另一条管道仍旧直读文件。这两个场景都应该有版本信息和独立用例。尤其是数据报告到了最终用户手里后，很难从列名推断它是否是临时别名。留出映射表、读取语句和制品来源，能使问题回溯到具体的导出任务，而不是只能拿现成文件做反向猜测。</p>
+<p>如果验收碰到金额为空、列表为空及带空元素的输入，数据语义要另由读写对照证明。本例仅写一行有金额、两个整数的记录。字节哈希只能显示该轮投影未改变文件，不能证明所有读者都支持该结构，也无法用来评估文件大小、编码性能或跨版本兼容性。那些要求应各自选择合适的样本和参与者。</p>
+<p>质量报告还可以保存一项最小的数量对照。先统计文件结构表的节点数，再统计 SQL 输出列的数量，但每项要写清单位。节点数会随着嵌套布局改变，输出列数取决于选取条件与表达式。两个数字都发生变化时，不能直接说是丢了数据。回到定义好的上下游样本，逐一核对根节点、名单和金额值的类型，找出哪一处预期确实没有满足。</p>
+<p>还有一个常见场景是只从文件中选一部分列。若查询只选择 codes，描述结果只报告一列，文件里的 amount 仍然存在。权限、列过滤或投影适配需要看查询实际公开了什么，并避免依赖完整文件结构替代接口校验。审计如果要求某个敏感字段始终不出现在返回结果，应单独检查具体的读取语句与返回字段，而不是因为它没有出现在一次空样本里就认定接口已经正确。</p>
+<h2 id="输出列改名，需要动原文件吗？"><a href="#输出列改名，需要动原文件吗？" class="headerlink" title="输出列改名，需要动原文件吗？"></a>输出列改名，需要动原文件吗？</h2><p>如果需求只改变服务返回字段，可以用查询别名，并对消费者执行契约测试。如果其他工具仍然直接读取原始文件，别名不会让它们自动识别新名字。若所有接收者都要在文件本身看到新字段，就把文件格式变化当单独发布任务，给读写两端保留样本。对于合并多个文件的查询，还要声明选用的是单一文件的实际元数据还是查询综合后的输出，避免把一份样本的结构当作整个批次的保证。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/data/parquet/metadata#parquet-schema" rel="noopener">DuckDB 1.5 querying Parquet metadata</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F20%2Fduckdb-parquet-schema-file-versus-projection%2F&text=DuckDB%20%E7%9C%8B%E5%88%B0%E4%B8%A4%E4%B8%AA%20SQL%20%E5%88%97%EF%BC%8CParquet%20schema%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9C%89%E4%BA%94%E8%A1%8C%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F20%2Fduckdb-parquet-schema-file-versus-projection%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E7%9C%8B%E5%88%B0%E4%B8%A4%E4%B8%AA%20SQL%20%E5%88%97%EF%BC%8CParquet%20schema%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9C%89%E4%BA%94%E8%A1%8C%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F20%2Fduckdb-parquet-schema-file-versus-projection%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/20/html-selectionstart-input-type-applicability/">
+              <span>上一篇</span>
+              <strong>同样是数字输入，为什么selectionStart读到null？</strong>
+              <small>2026-12-20</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/20/dom-replacechild-existing-node-move/">
+              <span>下一篇</span>
+              <strong>replaceChild替换成功，为什么原位置也少了一个节点？</strong>
+              <small>2026-12-20</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#让同一个文件回答两类问题">让同一个文件回答两类问题</a>
+          
+            <a class="toc-link toc-link--h2" href="#投影变化不等于文件被重写">投影变化不等于文件被重写</a>
+          
+            <a class="toc-link toc-link--h2" href="#输出列改名，需要动原文件吗？">输出列改名，需要动原文件吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>238</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>136</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/">DuckDB fill 为什么也会填首尾？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/duckdb-histogram-exact-other-bin-boundary/">DuckDB histogram_exact 的其他桶从哪里来</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/17/duckdb-csv-rejects-projection-audit/">DuckDB CSV 的拒收表为什么漏掉了未读取的列？</a></h3>
+          <p>2026-12-17</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
