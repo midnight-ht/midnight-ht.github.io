@@ -1,0 +1,413 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite AUTOINCREMENT 为什么还能重用回滚的 ID？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照 SQLite 普通 INTEGER PRIMARY KEY 与 AUTOINCREMENT，区分已提交删除和未提交回滚。">
+  
+  
+    <meta name="keywords" content="SQLite,AUTOINCREMENT,rowid,sqlite_sequence">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite AUTOINCREMENT 为什么还能重用回滚的 ID？ | Midnight blog">
+    <meta property="og:description" content="对照 SQLite 普通 INTEGER PRIMARY KEY 与 AUTOINCREMENT，区分已提交删除和未提交回滚。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/","name":"SQLite AUTOINCREMENT 为什么还能重用回滚的 ID？ | Midnight blog","description":"对照 SQLite 普通 INTEGER PRIMARY KEY 与 AUTOINCREMENT，区分已提交删除和未提交回滚。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/","headline":"SQLite AUTOINCREMENT 为什么还能重用回滚的 ID？","description":"对照 SQLite 普通 INTEGER PRIMARY KEY 与 AUTOINCREMENT，区分已提交删除和未提交回滚。","inLanguage":"zh-CN","datePublished":"2026-12-19T19:05:48.000Z","dateModified":"2026-12-19T19:05:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://sqlite.org/autoinc.html#the_autoincrement_keyword"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite AUTOINCREMENT 为什么还能重用回滚的 ID？","item":"https://www.zyweb.vip/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/" selected>zh-CN</option><option value="/en/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/" selected>zh-CN</option><option value="/en/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-19T19:05:48.000Z">2026-12-20</time>
+    </div>
+
+    <h1>SQLite AUTOINCREMENT 为什么还能重用回滚的 ID？</h1>
+
+    
+      <p class="post-hero__summary">对照 SQLite 普通 INTEGER PRIMARY KEY 与 AUTOINCREMENT，区分已提交删除和未提交回滚。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-19T19:05:48.000Z">2026-12-20</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/20/sqlite-autoincrement-committed-rowid-reuse/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>AUTOINCREMENT 依已提交历史</li><li>回滚会复用候选编号</li><li>把业务标识和事务状态核验清楚</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>SQLite 用 AUTOINCREMENT 给一条插入分配了 ID 4，回滚后下一次插入仍可能拿到 4。它避免自动重用的是同一张表中已经提交过的 ROWID，回滚的编号不在这段历史里。普通 INTEGER PRIMARY KEY 通常根据当前表的最大 ROWID 取下一个值，所以删除已提交的最大值以后，也可能重用那个编号。第一步应确认应用要求的是不重用已提交标识，还是需要在提交之前就对外承诺永久编号。</p>
+<h2 id="两张表跑同一组操作"><a href="#两张表跑同一组操作" class="headerlink" title="两张表跑同一组操作"></a>两张表跑同一组操作</h2><p>SQLite 的 INTEGER PRIMARY KEY 通常是 ROWID 的别名；WITHOUT ROWID 表没有这种布局。普通分配一般取当前最大值加一。AUTOINCREMENT 则跟踪曾使用的最大提交 ROWID，额外保存 sqlite_sequence 信息。官方还解释了最大整数的特殊分配情况；下面只测试正常的小整数，并未触及上限。<a target="_blank" rel="noopener" href="https://sqlite.org/autoinc.html#the_autoincrement_keyword">SQLite AUTOINCREMENT</a></p>
+<p>编辑在 SQLite 3.53.1 内存连接实跑两张表。例子把同一组步骤写展开。用自动提交的测试连接执行，只有显式 BEGIN 到 ROLLBACK 的插入会被撤回。</p>
+<pre><code class="sql">CREATE TABLE plain(id INTEGER PRIMARY KEY);
+CREATE TABLE auto(id INTEGER PRIMARY KEY AUTOINCREMENT);
+
+INSERT INTO plain DEFAULT VALUES RETURNING id;
+INSERT INTO plain DEFAULT VALUES RETURNING id;
+DELETE FROM plain WHERE id=2;
+INSERT INTO plain DEFAULT VALUES RETURNING id;
+BEGIN;
+INSERT INTO plain DEFAULT VALUES RETURNING id;
+ROLLBACK;
+INSERT INTO plain DEFAULT VALUES RETURNING id;
+
+INSERT INTO auto DEFAULT VALUES RETURNING id;
+INSERT INTO auto DEFAULT VALUES RETURNING id;
+DELETE FROM auto WHERE id=2;
+INSERT INTO auto DEFAULT VALUES RETURNING id;
+BEGIN;
+INSERT INTO auto DEFAULT VALUES RETURNING id;
+ROLLBACK;
+INSERT INTO auto DEFAULT VALUES RETURNING id;
+
+SELECT name,seq FROM sqlite_sequence;
+</code></pre>
+<p>两表最先都得到 1、2。删除以后，plain 下一条得到 2，auto 得到 3。事务内下一条对 plain 返回 3，对 auto 返回 4，回滚后重新插入又分别返回 3、4。最终 sqlite_sequence 只记录 auto，seq 为 4。返回过编号并不证明应用事务已提交，这才是回滚样本能解释的失败路径。</p>
+<h2 id="不要在提交之前公布不可更改的编号"><a href="#不要在提交之前公布不可更改的编号" class="headerlink" title="不要在提交之前公布不可更改的编号"></a>不要在提交之前公布不可更改的编号</h2><p>一条业务记录插入后可能还有验证、外部状态同步或事务提交等待。如果 API 在事务结束前返回编号，下次请求可能看到同一个编号指向不同记录。让成功响应对应事务提交结果，并检查重试是否按业务幂等键找到同一记录。若需要在成功提交前给用户展示一个预览引用，可以使用应用自己的临时标识，明确它在提交后是否替换。这些产品决策和 ROWID 配置是独立的。</p>
+<p>sqlite_sequence 可让维护者检查自动增长表的高水位；这里通过正常插入和删除来观察。</p>
+<p>验收可分两个用例。一个用例先提交一条记录，再删除当时最大的编号，然后观察下一次自动插入；另一个用例先拿到事务内结果，再撤回整笔事务。两种测试都需要记录提交时点，避免驱动库把最早建立的几条记录也放进随后回滚的事务。测试报告如果使用驱动返回的值，最好同时查询表里目前还能找到的实际行，把获取编号与存储结果分开陈述。</p>
+<p>日志和对外记录也应遵守这条范围。如果应用在业务事务尚未提交时先给另一项服务发事件，重试可能让同一编号后来指向另一条记录。避免让这个中间编号成为另一个库的持久引用，或先使用另一个可以明确作废的引用。只有确认业务记录进入已提交状态，才让持久的接口或通知使用对应标识；这一步要按应用自己的联动事务或交付机制验证。数据库自动方案并未规定跨服务的生效顺序。</p>
+<p>对历史导入，可以查有没有显式提供的高位主键以及数据所在的表和文件。复制某张表的数据、另建测试副本，或把几个小库合并，都可能让原来彼此独立的编号碰撞。若外部引用已存在，应在迁移时保留对应关系，不要依赖目标库下一次自动分配碰巧选择某个结果。测试用两个小源文件保留相同编号，再核对迁移后引用是否仍落在正确记录上。这里提出的是迁移验收设计，当前隔离样本没有执行跨文件迁移。</p>
+<p>选型也需要与真实业务代价对齐。表的行标识如果只在一个短生命周期内自用，并没有不重用的要求，普通主键可能足够。若编号会被历史链接长期存储，先确认该表及文件的作用域，再比较数据库分配规则和业务要求。在没有基准数据时，不应把文档中的额外插入工作夸大为具体的吞吐损失。可以使用同样的输入和事务批量，在真实设备做独立比较。</p>
+<p>高位编号的监控也要选对解释。已提交过的最大编号与当前存活记录数不是同一个量。若一次导入给新对象分配了一个更大的显式标识，报表不该根据序列差值反推期间写了多少条记录。查看写入量时直接使用业务记录与事件的数量，查看存量时使用当前表，两者都不依赖序列值是否连续。</p>
+<p>还可以在测试里把两个数据库中的第一条记录并排展示，提醒接口消费者必须带来源。即便两张表各自都遵循 AUTOINCREMENT，也可能各自从一开始。若预览仅能返回一个整数，消费者无法校验它来自哪张表或哪个库。给导出格式增加稳定的对象范围，比在客户端根据数字大小猜来源更容易验收。对内部表写入可能改变分配算法，导入流程若无明确依据，别把其内容当成可以随时清零的计数器。对于没有 ROWID 的表，适用的是另一种识别机制，参见 <a href="/zh-CN/2026/12/02/sqlite-without-rowid-insert-identity-returning/">SQLite WITHOUT ROWID 插入怎样返回标识</a>。</p>
+<h2 id="自动递增能当作无断号的业务编号吗？"><a href="#自动递增能当作无断号的业务编号吗？" class="headerlink" title="自动递增能当作无断号的业务编号吗？"></a>自动递增能当作无断号的业务编号吗？</h2><p>AUTOINCREMENT 的自动分配保持增长，并不承诺每次加一。失败的尝试、历史删除，或显式插入较大的值，都可能导致应用看到不连续的数字。不同表或数据库也各自管理它们的标识范围。业务若要求对账、全局唯一或可追踪撤销，要定义自己的编号规则与生命周期，不能把自动取号的列一律当成满足那个合同。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://sqlite.org/autoinc.html#the_autoincrement_keyword" rel="noopener">SQLite AUTOINCREMENT</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F20%2Fsqlite-autoincrement-committed-rowid-reuse%2F&text=SQLite%20AUTOINCREMENT%20%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E8%83%BD%E9%87%8D%E7%94%A8%E5%9B%9E%E6%BB%9A%E7%9A%84%20ID%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F20%2Fsqlite-autoincrement-committed-rowid-reuse%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20AUTOINCREMENT%20%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E8%83%BD%E9%87%8D%E7%94%A8%E5%9B%9E%E6%BB%9A%E7%9A%84%20ID%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F20%2Fsqlite-autoincrement-committed-rowid-reuse%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/19/kubernetes-hostnetwork-clusterfirst-dns-fallback/">
+              <span>上一篇</span>
+              <strong>hostNetwork Pod 写 ClusterFirst，为什么仍可能采用节点 DNS？</strong>
+              <small>2026-12-19</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/20/python-mock-side-effect-none-default-precedence/">
+              <span>下一篇</span>
+              <strong>side_effect 返回 None，为何没有使用 return_value？</strong>
+              <small>2026-12-20</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两张表跑同一组操作">两张表跑同一组操作</a>
+          
+            <a class="toc-link toc-link--h2" href="#不要在提交之前公布不可更改的编号">不要在提交之前公布不可更改的编号</a>
+          
+            <a class="toc-link toc-link--h2" href="#自动递增能当作无断号的业务编号吗？">自动递增能当作无断号的业务编号吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>238</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>131</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>120</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/sqlite-index-xinfo-auxiliary-column-boundary/">SQLite index_xinfo 为什么会多出几列？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/sqlite-pragma-table-list-shadow-classification/">SQLite 如何区分业务表与虚拟表的影子对象</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/17/sqlite-json-valid-jsonb-depth-flags/">SQLite json_valid 的 4 和 8 检查什么</a></h3>
+          <p>2026-12-17</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
