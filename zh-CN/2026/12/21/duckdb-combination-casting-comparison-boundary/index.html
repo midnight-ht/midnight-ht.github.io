@@ -1,0 +1,395 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 的 TRUE = 1 为什么不代表可隐式转整数？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 DuckDB 1.5.0 分开比较、隐式转换检测、列表和 UNION 的类型合同。">
+  
+  
+    <meta name="keywords" content="DuckDB,combination casting,DuckDB,can_cast_implicitly">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/21/duckdb-combination-casting-comparison-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 的 TRUE = 1 为什么不代表可隐式转整数？ | Midnight blog">
+    <meta property="og:description" content="用 DuckDB 1.5.0 分开比较、隐式转换检测、列表和 UNION 的类型合同。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/","name":"DuckDB 的 TRUE = 1 为什么不代表可隐式转整数？ | Midnight blog","description":"用 DuckDB 1.5.0 分开比较、隐式转换检测、列表和 UNION 的类型合同。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/","headline":"DuckDB 的 TRUE = 1 为什么不代表可隐式转整数？","description":"用 DuckDB 1.5.0 分开比较、隐式转换检测、列表和 UNION 的类型合同。","inLanguage":"zh-CN","datePublished":"2026-12-20T19:11:57.000Z","dateModified":"2026-12-20T19:11:57.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/sql/data_types/typecasting#combination-casting"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 的 TRUE = 1 为什么不代表可隐式转整数？","item":"https://www.zyweb.vip/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/" selected>zh-CN</option><option value="/en/2026/12/21/duckdb-combination-casting-comparison-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/" selected>zh-CN</option><option value="/en/2026/12/21/duckdb-combination-casting-comparison-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-20T19:11:57.000Z">2026-12-21</time>
+    </div>
+
+    <h1>DuckDB 的 TRUE = 1 为什么不代表可隐式转整数？</h1>
+
+    
+      <p class="post-hero__summary">用 DuckDB 1.5.0 分开比较、隐式转换检测、列表和 UNION 的类型合同。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-20T19:11:57.000Z">2026-12-21</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/21/duckdb-combination-casting-comparison-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>组合转换有上下文</li><li>核对结果类型</li><li>先统一业务语义</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>DuckDB 执行 TRUE = 1 得到 true，can_cast_implicitly(TRUE, 1) 却给 false。比较是在两个输入之间选一个共同类型，DuckDB 称它为组合转换。这套规则有时比普通的隐式转换宽松。想知道函数签名是否允许某种隐式转换，应看那个调用的实际要求；想知道比较或列表会暴露什么结果，则应测试那个上下文。</p>
+<h2 id="同样的输入有四个不同观察点"><a href="#同样的输入有四个不同观察点" class="headerlink" title="同样的输入有四个不同观察点"></a>同样的输入有四个不同观察点</h2><p>DuckDB 文档说明组合转换可出现在比较、集合操作以及列表等嵌套构造中。这个规则允许布尔值转换成整数参与组合，即便普通隐式转换不允许相同方向。编辑用 DuckDB 1.5.0 在内存中比较一个布尔值和一个整数，再查看它们被放入列表和 UNION ALL 后的类型。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/data_types/typecasting#combination-casting">DuckDB 1.5 类型转换</a></p>
+<pre><code class="sql">SELECT true=1,
+       can_cast_implicitly(true,1),
+       typeof(list_value(true,1)),
+       list_value(true,1);
+SELECT x,typeof(x)
+FROM (SELECT true AS x UNION ALL SELECT 2) AS rows;
+</code></pre>
+<p>第一行依次得到 true、false、INTEGER[] 和 [1,1]。集合查询得到整数 1 与整数 2，布尔 true 已成为整数。比较只返回逻辑真值，看不出选择共同类型之后输入的表示；列表与集合的结果则有可检查的输出类型。这里展示的是固定版本对几个具体表达式的结果，不能推断任何不同类型的两个字段都会自动得到可用的比较。</p>
+<h2 id="数据出口要检查类型和含义"><a href="#数据出口要检查类型和含义" class="headerlink" title="数据出口要检查类型和含义"></a>数据出口要检查类型和含义</h2><p>假设合并两份检验记录，一份有布尔字段，另一份用整数表示错误次数。如果两边同名字段直接联合，有可能得到两列相同名称却用统一整数解释的结果。报告只看行数，未必发现 true 被解释成 1。应先确定两个来源是真正相同的概念，还是恰好用了可以组合的表示。如果含义不同，应给它们独立字段或映射到明确的业务定义；即使引擎能够运行，也不表示那列适合直接用于对账。</p>
+<p>可以先为合并接口写一份按字段组织的样本。对于布尔状态，将真、假和缺失分别放在确定的记录上；对于错误次数，给出零、一和大于一的计数。再让验收明确两种字段的返回格式，并检查每个输入是否被当作同一类数据。若维护人员误将本来不同的字段拼在一起，新增大于一的样本往往能比一组都是零和一的样本更快找出问题。此处它说明一种测试设计，原夹具只执行了上面的固定表达式。</p>
+<p>如果应用真的要把布尔状态归成整数，不要让下游从一个字段名猜业务语义。接口可以写明一表示某状态成立，零表示已检查但未成立，缺失表示尚未采集。对于输入为大于一的整数，再根据导入合同确定是错误、保留原始次数，还是转成单独的存在标志。把它直接与 true 比较，有时会失去到底多少次的信息。这样的转换应是应用决定，组合转换只说明 SQL 怎样找到能比较的共同类型。</p>
+<p>数据入口如果有多个写法，还应区分类型检测脚本和真正的读写工具。前者在一份代表性样本上检查各列定义，后者要用发布时确定的查询读取接口。更换上游文件类型或移除一个显式类型声明，可能令列表的元素类型发生变化；若测试只比较序列长度或总数，就不会报告。验收可同时记录输入类型、共同输出类型和具体数值，方便辨别差异发生在类型推断还是后续业务处理。</p>
+<p>当工具用于分析而不是稳定接口时，允许组合转换可以减少临时查询中的转写。分析结果如果要变成长期报表，就应该按真实数据概念再做一次审核。比如列描述是枚举，但联合之后输出整数，维护者可以先保留来源与类型的诊断字段，再决定是否需要统一业务映射。为了防止旧报表和新报表“看上去用同一列”，在切换期留一份并行结果。核对字段名与类型之外，挑选已知输入逐项比较值，使变化无论由 SQL 还是源数据引入都能定位。</p>
+<p>对比较本身也应保存反例。比较结果只是 true，无法告诉维护者左边是布尔、右边是整数而发生了组合。如果接口需要拒绝跨类型输入，就在请求写入 SQL 之前执行声明的校验；数据转换需要允许时，再离开比较路径记录转换发生的原因。这比从一次真值推断整个转换矩阵更可靠。数据库升级时应重新执行少量精确样本，避免把固定版本的行为无条件外推给另一个版本。</p>
+<p>类型检测可以与值对照一同验收。在测试中保存原来源类型、输出类型以及至少一条代表性记录，核对数据合同。对原本就约定 0/1 的表示，可以安排显式转换让预期可读。如果业务要求保留布尔值，不应凭组合转换结果猜列应该是什么。有关显式指定结果类型的另一种 DuckDB 用法，见 <a href="/zh-CN/2026/12/13/duckdb-cast-to-type-macro-result-type/">DuckDB cast_to_type 和宏结果</a>。</p>
+<h2 id="怎么防止上游换类型却不被发现？"><a href="#怎么防止上游换类型却不被发现？" class="headerlink" title="怎么防止上游换类型却不被发现？"></a>怎么防止上游换类型却不被发现？</h2><p>在数据进入比较或合并之前检查输入列类型。之后也应核对实际产生的接口类型。这样能同时辨别输入结构变动与新查询改变输出的情况。只用结果值做断言也不够：像 true 和 1 这种样本可能在两种语义下看着类似。如果布尔字段会进入设备状态或开关的消费逻辑，用 false、缺失和一个非布尔整数作为反例，再决定是否允许映射。本文未测试其他引擎、版本或所有转换矩阵。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/data_types/typecasting#combination-casting" rel="noopener">DuckDB 1.5 typecasting — combination casting</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Fduckdb-combination-casting-comparison-boundary%2F&text=DuckDB%20%E7%9A%84%20TRUE%20%3D%201%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E4%BB%A3%E8%A1%A8%E5%8F%AF%E9%9A%90%E5%BC%8F%E8%BD%AC%E6%95%B4%E6%95%B0%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Fduckdb-combination-casting-comparison-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E7%9A%84%20TRUE%20%3D%201%20%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E4%BB%A3%E8%A1%A8%E5%8F%AF%E9%9A%90%E5%BC%8F%E8%BD%AC%E6%95%B4%E6%95%B0%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Fduckdb-combination-casting-comparison-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/21/postgres-jsonb-path-exists-predicate-item/">
+              <span>上一篇</span>
+              <strong>PostgreSQL JSONPath 判成 false，为什么 exists 却为 true？</strong>
+              <small>2026-12-21</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/21/cmake-copy-file-only-if-different-mtime/">
+              <span>下一篇</span>
+              <strong>源文件变新但内容没变，COPY_FILE 为什么没更新目标时间？</strong>
+              <small>2026-12-21</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同样的输入有四个不同观察点">同样的输入有四个不同观察点</a>
+          
+            <a class="toc-link toc-link--h2" href="#数据出口要检查类型和含义">数据出口要检查类型和含义</a>
+          
+            <a class="toc-link toc-link--h2" href="#怎么防止上游换类型却不被发现？">怎么防止上游换类型却不被发现？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>239</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>137</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>121</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/">DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/">DuckDB fill 为什么也会填首尾？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/duckdb-histogram-exact-other-bin-boundary/">DuckDB histogram_exact 的其他桶从哪里来</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
