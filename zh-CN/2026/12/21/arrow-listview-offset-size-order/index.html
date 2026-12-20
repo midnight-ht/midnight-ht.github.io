@@ -1,0 +1,395 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Arrow ListView 的 offset 为什么可以倒着走？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 PyArrow 26.0.1 检查共享子数组、重叠窗口、空列表与逻辑展开。">
+  
+  
+    <meta name="keywords" content="Engineering,Arrow ListView,offset,sizes">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/21/arrow-listview-offset-size-order/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Arrow ListView 的 offset 为什么可以倒着走？ | Midnight blog">
+    <meta property="og:description" content="用 PyArrow 26.0.1 检查共享子数组、重叠窗口、空列表与逻辑展开。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/","name":"Arrow ListView 的 offset 为什么可以倒着走？ | Midnight blog","description":"用 PyArrow 26.0.1 检查共享子数组、重叠窗口、空列表与逻辑展开。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/","headline":"Arrow ListView 的 offset 为什么可以倒着走？","description":"用 PyArrow 26.0.1 检查共享子数组、重叠窗口、空列表与逻辑展开。","inLanguage":"zh-CN","datePublished":"2026-12-20T19:15:36.000Z","dateModified":"2026-12-20T19:15:36.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://arrow.apache.org/docs/format/Columnar.html#listview-layout","https://arrow.apache.org/docs/python/generated/pyarrow.ListViewArray.html#pyarrow.ListViewArray.from_arrays"],"keywords":"Engineering"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Arrow ListView 的 offset 为什么可以倒着走？","item":"https://www.zyweb.vip/zh-CN/2026/12/21/arrow-listview-offset-size-order/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/21/arrow-listview-offset-size-order/" selected>zh-CN</option><option value="/en/2026/12/21/arrow-listview-offset-size-order/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/21/arrow-listview-offset-size-order/" selected>zh-CN</option><option value="/en/2026/12/21/arrow-listview-offset-size-order/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--engineering">Engineering</span>
+      <time datetime="2026-12-20T19:15:36.000Z">2026-12-21</time>
+    </div>
+
+    <h1>Arrow ListView 的 offset 为什么可以倒着走？</h1>
+
+    
+      <p class="post-hero__summary">用 PyArrow 26.0.1 检查共享子数组、重叠窗口、空列表与逻辑展开。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-20T19:15:36.000Z">2026-12-21</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/21/arrow-listview-offset-size-order/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/21/arrow-listview-offset-size-order/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>每行起点与长度独立</li><li>区分子数组和逻辑展开</li><li>空列表与父 NULL 要分别测试</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Arrow ListView 的第一行从子数组位置 3 开始，第二行反而从位置 0 开始。两行的起点可以倒退，因为每行都有自己的 offset 和 size。普通 List 的相邻偏移同时界定该行起点和下一行起点；ListView 用独立长度描述窗口，不需要相邻行按同一个顺序在子数组上排开。这让不同行可以引用重叠的范围。</p>
+<h2 id="给每行各写起点和长度"><a href="#给每行各写起点和长度" class="headerlink" title="给每行各写起点和长度"></a>给每行各写起点和长度</h2><p>Arrow 列式格式 1.4 加入的 ListView 保存有效位图、offset 数组和 size 数组。每行从它自己的起点读取指定长度。offset 可以不单调，窗口也可以交叠，但仍需符合子数组边界。编辑在 PyArrow 26.0.1 创建五行，其中有两个重叠窗口、一个独立窗口、一个空列表和一个 NULL。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/format/Columnar.html#listview-layout">Arrow Columnar Format ListView 布局</a></p>
+<pre><code class="python">import pyarrow as pa
+
+a = pa.ListViewArray.from_arrays(
+    pa.array([3,0,1,0,0], type=pa.int32()),
+    pa.array([2,3,2,0,0], type=pa.int32()),
+    pa.array([10,20,30,40,50]),
+    mask=pa.array([False,False,False,False,True]),
+)
+a.validate(full=True)
+print(a.to_pylist())
+print(a.flatten().to_pylist())
+</code></pre>
+<p>逻辑行依次是 [40,50]、[10,20,30]、[20,30]、[] 和 NULL。第二、三行都引用了子数组中的 20 与 30。两次重复出现在逻辑结果里，不需要子数组多出第二份相同数值。最后两行都把 size 设置为零，掩码却让前一行是空列表，后一行是 NULL，所以位置和长度本身也不能表达父值是否存在。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/python/generated/pyarrow.ListViewArray.html#pyarrow.ListViewArray.from_arrays">PyArrow ListViewArray.from_arrays</a></p>
+<h2 id="values-为什么不等于逻辑展开？"><a href="#values-为什么不等于逻辑展开？" class="headerlink" title="values 为什么不等于逻辑展开？"></a>values 为什么不等于逻辑展开？</h2><p>values 表示子数组，本例只有五个值。对父数组调用 flatten，则依次访问逻辑行：先是 40、50，再是 10、20、30、20、30。展开后有七个值，出现重复且顺序和子数组不同。在验收有无丢数据之前，应先确定对比的是底层共享内容还是父数组可见顺序。</p>
+<p>可以为跨语言接口放两份诊断数据。第一份是父数组的行次序与每行有效性标记，用来解释客户端看到的列表。第二份是底层子数组及窗口的可读说明，供排查同一位置被哪些行引用。假设图片区域或拼接测量序列采用共享子数组，应用往往需要按不同顺序呈现相同片段。若读者把 offsets 排序后才访问，父数组的元数据虽然仍然存在，却在显示层中了错误的次序。检测这种问题，应该拿原行号作对照而不是只查看出现过哪些值。</p>
+<p>另一个验收重点是空值层级。父 NULL 可能表示整个记录未提供子数据，空列表可能表示确认没有任何元素，列表中的一个子 NULL 则可能说明该位置存在但值未知。因此测试的报告不能只保留最终扁平数组，最好仍逐行记录前后语义。当前样例测试的是父 NULL 与空列表异同，未构造包含子 NULL 的列表。实际应用需分别让三种形态通过序列化、读取和业务计算，再确认处理方没有把它们误归并。比如需要分母时，明确未知父列表是否计为一行，以及有效空列表在覆盖率中的作用。</p>
+<p>若应用确实可以消费视图，就在接口验收里说明保留的是共享布局；另一个接口若要求普通列表，可在交接时检查变化是否仅限物理表达，不能让类型转换重排逻辑值。把原始窗口、转换出的普通列表和客户端重新读取的记录做成成对测试。要求保留原顺序和空值形态，完全重复的窗口则两次都应出现在逻辑记录中。至于存储性能是否有改善，应在真正出现重复窗口的工作负载上测量。仅比较五个子元素和七个逻辑输出，也无法推出整个表的空间变化，因为布局另含长度、偏移与有效位等数据。</p>
+<p>另有一种天真的转换是看到 offset 达到最大索引就假定逻辑结束。ListView 的后续行仍可回到更早位置；大数只是窗口起点，不能描述整个数组到了何处。验收时可以把非单调边界的读数交给两个不同消费者，一个通过成熟 Arrow 接口读取，另一个是项目自己的适配器，逐条对比输出。这仍是验收设计，不是本次样例里运行过的外部客户端。对于缺失窗口和越界窗口，也要区分过早拒绝合法视图、错误接受非法范围这两条故障路径。</p>
+<p>当运行工具只需要聚合整个子数组时，values 也许才是它明确要求的输入。例如要核对共享缓冲区的内容，重复引用本身不应造成子项重复计数；而用户查看应用窗口时，重复是逻辑结果的一部分。给统计字段写出“共享子数组条目数”与“展开后的可见元素数”，能让后续维护者核对这两个看起来都像长度的量。</p>
+<p>审阅这组样本时还可以保留父数组的总行数，检查两条空形态都没有因展开而从原始记录计数中消失。若服务要按行输出数组，拿 values 直接写单列会改变顺序、覆盖次序和空值边界。</p>
+<p>如果消费方只理解普通 List，不能只更换类型名称就传过去。应通过明确的转换将每行的逻辑内容按目标结构组织起来，并检查空列表和父 NULL 的区分。本文仅测试了 PyArrow 内存数组，没有写出文件或验证其他实现。关于共享缓冲区的另一种边界，可参阅 <a href="/zh-CN/2026/12/16/arrow-array-slice-offset-buffer-boundary/">Arrow 普通数组切片的 offset</a>。</p>
+<h2 id="该检查窗口引用还是最终结果？"><a href="#该检查窗口引用还是最终结果？" class="headerlink" title="该检查窗口引用还是最终结果？"></a>该检查窗口引用还是最终结果？</h2><p>布局层可以断言某个 offset 和 size 只指向子数组中可用的范围；业务层则对照每行真实值和是否为空。用顺序单调且互不重叠的样本很难区分两种列表布局。最好保留至少一个非单调窗口、一个重叠窗口、一个空列表和一个缺失列表。这样调整上下游协议时，不需要从一个字符串化的输出反推是哪一层拿错了位置。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://arrow.apache.org/docs/format/Columnar.html#listview-layout" rel="noopener">Apache Arrow Columnar Format 1.4 ListView layout</a></li><li><a target="_blank" href="https://arrow.apache.org/docs/python/generated/pyarrow.ListViewArray.html#pyarrow.ListViewArray.from_arrays" rel="noopener">PyArrow 26.0.1 ListViewArray</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--engineering" href="/zh-CN/tags/Engineering/">Engineering</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Farrow-listview-offset-size-order%2F&text=Arrow%20ListView%20%E7%9A%84%20offset%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AF%E4%BB%A5%E5%80%92%E7%9D%80%E8%B5%B0%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Farrow-listview-offset-size-order%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Arrow%20ListView%20%E7%9A%84%20offset%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AF%E4%BB%A5%E5%80%92%E7%9D%80%E8%B5%B0%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Farrow-listview-offset-size-order%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/21/nginx-access-log-buffer-flush-boundary/">
+              <span>上一篇</span>
+              <strong>请求已成功，缓冲的 access_log 为什么还没写出这一行？</strong>
+              <small>2026-12-21</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#给每行各写起点和长度">给每行各写起点和长度</a>
+          
+            <a class="toc-link toc-link--h2" href="#values-为什么不等于逻辑展开？">values 为什么不等于逻辑展开？</a>
+          
+            <a class="toc-link toc-link--h2" href="#该检查窗口引用还是最终结果？">该检查窗口引用还是最终结果？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>240</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>142</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>121</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/arrow-decimal128-precision-negative-scale/">Arrow decimal128 的负 scale 为什么会拒绝部分整数？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">Arrow 统一字典时为什么要改写 chunk 的索引？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/arrow-run-end-encoded-logical-physical-length/">Arrow run-end 编码中，八行为什么只存四段？</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

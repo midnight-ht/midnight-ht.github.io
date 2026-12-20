@@ -1,0 +1,414 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>主 memoryview 已释放，bytearray 为什么还是不能扩容？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用派生切片实测 bytearray 拒绝扩容的情形，解释借用、释放与需要复制的边界。">
+  
+  
+    <meta name="keywords" content="Python memoryview,bytearray BufferError,buffer lifetime">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/21/python-memoryview-derived-view-bytearray-resize/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="主 memoryview 已释放，bytearray 为什么还是不能扩容？ | Midnight blog">
+    <meta property="og:description" content="用派生切片实测 bytearray 拒绝扩容的情形，解释借用、释放与需要复制的边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/","name":"主 memoryview 已释放，bytearray 为什么还是不能扩容？ | Midnight blog","description":"用派生切片实测 bytearray 拒绝扩容的情形，解释借用、释放与需要复制的边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/","headline":"主 memoryview 已释放，bytearray 为什么还是不能扩容？","description":"用派生切片实测 bytearray 拒绝扩容的情形，解释借用、释放与需要复制的边界。","inLanguage":"zh-CN","datePublished":"2026-12-20T19:15:36.000Z","dateModified":"2026-12-20T19:15:36.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/builtins/stdtypes.html#memoryview.release"],"keywords":"Python, Backend"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"主 memoryview 已释放，bytearray 为什么还是不能扩容？","item":"https://www.zyweb.vip/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/" selected>zh-CN</option><option value="/en/2026/12/21/python-memoryview-derived-view-bytearray-resize/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/" selected>zh-CN</option><option value="/en/2026/12/21/python-memoryview-derived-view-bytearray-resize/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-20T19:15:36.000Z">2026-12-21</time>
+    </div>
+
+    <h1>主 memoryview 已释放，bytearray 为什么还是不能扩容？</h1>
+
+    
+      <p class="post-hero__summary">用派生切片实测 bytearray 拒绝扩容的情形，解释借用、释放与需要复制的边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-20T19:15:36.000Z">2026-12-21</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/21/python-memoryview-derived-view-bytearray-resize/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/21/python-memoryview-derived-view-bytearray-resize/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>对活跃切片明确所有权。</li><li>区分原位写入与改变长度。</li><li>跨异步边界保留副本或管理完整借用。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>释放主视图只结束该视图的使用。切片得到的派生视图如果还活着，原 <code>bytearray</code> 可能继续拒绝改变长度。需要在回调退出后保留字节时，要么明确让接收方持有借用直到释放，要么交给它一份独立副本。主视图退出上下文不能代替这项约定。</p>
+<h2 id="扩容失败的原因可能在上一段数据"><a href="#扩容失败的原因可能在上一段数据" class="headerlink" title="扩容失败的原因可能在上一段数据"></a>扩容失败的原因可能在上一段数据</h2><p>假设解析器用一个字节数组积累输入，每次识别完一条记录，把它的正文交给下一步，然后继续收新字节。维护者看到传递正文的回调已经返回，主视图也退出了上下文，很自然会认为缓冲区可以复用。接收端如果把视图切片留给后续解码，原缓冲区仍然被引用。向缓冲区追加下一段数据，和把现有位置的内容覆盖成新值，是两类操作，可能出现不同结果。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/builtins/stdtypes.html#memoryview.release">Python 3.14 的 memoryview.release 文档</a>说明，缓冲区暴露给视图期间，有些提供者会限制原对象的操作，字节数组可以暂时禁止改变长度。释放视图可尽早解除它自己施加的限制，视图释放后的通常操作也不能继续使用。文档在这一段没有说调用一次就关闭所有由其他对象持有的视图。可通过观察派生切片能否继续读取，以及缓冲区的下一次扩容是否成功，来检查两个生命周期。</p>
+<h2 id="读出来的内容和下一次扩容都要看"><a href="#读出来的内容和下一次扩容都要看" class="headerlink" title="读出来的内容和下一次扩容都要看"></a>读出来的内容和下一次扩容都要看</h2><p>下面的实验在 CPython 3.14.5 运行，没有文件、网络、内存峰值或运行时长测量。一次短上下文建立主视图，内部产生一个覆盖尾部两个字节的派生切片。离开后仍读切片，并同时尝试覆盖一个位置与追加长度。</p>
+<pre><code class="python">data = bytearray(b&quot;abc&quot;)
+with memoryview(data) as parent:
+    tail = parent[1:]
+assert bytes(tail) == b&quot;bc&quot;
+data[1] = ord(&quot;x&quot;)
+assert bytes(tail) == b&quot;xc&quot;
+try:
+    data.extend(b&quot;d&quot;)
+except BufferError:
+    print(&quot;resize blocked with derived view&quot;)
+else:
+    raise AssertionError(&quot;expected BufferError&quot;)
+finally:
+    permanent = bytes(tail)
+    tail.release()
+
+data.extend(b&quot;d&quot;)
+data[1] = ord(&quot;b&quot;)
+print(bytes(data), permanent)
+assert bytes(data) == b&quot;abcd&quot;
+assert permanent == b&quot;xc&quot;
+</code></pre>
+<p>主视图离开上下文后，派生切片仍读取到后两个字节。覆盖中间位置成功，切片也能看到从 <code>bc</code> 变成 <code>xc</code>。随后追加一个字节抛出缓冲错误。代码在清理段先复制当前两个字节，再显式释放切片；接着同样的追加成功，改回中间位置也没有改变之前的副本。这里确立了一个有用的对照：看到数据变化只证明共享位置仍然工作，不能据此认为追加或缩短也可以执行。</p>
+<p>若只检查回调最终交付的数据，派生视图因为暂时读对了字节，测试可能看不出问题。需要在同一条操作序列里继续追加并观察结果；再把接收端换成只保留副本的版本，复查追加和后续覆盖。否则只有一个读操作通过，相邻的两类错误还没机会触发。这个隔离例子直接调用了数组，没有把上述测试接进应用的流处理管道。</p>
+<h2 id="借用期限应与下一次写入相容"><a href="#借用期限应与下一次写入相容" class="headerlink" title="借用期限应与下一次写入相容"></a>借用期限应与下一次写入相容</h2><p>如果解析和消费都在同步调用中，又清楚消费者不保留切片，可以安排在消费结束后释放所有相关视图。若消费排队或会挂起，可能跨过生产者的下一次读入。可选择复制需要的正文，再交给接收方自己的处理队列；若任务确实依赖避免该次复制，则仍需要一个能说明谁持有缓冲、何时释放及如何处理取消的接口。没有完成确认或明确的引用归属时，扩大缓冲池也只是给症状更多空间。</p>
+<p>还应考虑借用结束以后旧缓冲去哪里。如果程序改成每次重新分配并把变量指向新数组，旧视图仍可能正常读取旧对象，暂时看不到追加异常；仍需确认旧缓冲何时可回收，以及接收侧引用指的是哪一代数据。两种设计各有代价。针对驻留时长和复制成本的比较应使用实际队列和负载，上面的例子只讨论可观察的操作结果。<a href="/zh-CN/2026/10/27/node-buffer-slice-shared-memory/">Node Buffer 切片的共享内存</a>也用别名作为对照，不过 Node 的接口结论不能搬来判断 Python 的扩容限制。</p>
+<h2 id="只读视图能代替字节副本吗？"><a href="#只读视图能代替字节副本吗？" class="headerlink" title="只读视图能代替字节副本吗？"></a>只读视图能代替字节副本吗？</h2><p>只读访问与拥有独立内容是两个问题。把视图的写入口收窄，不能把借用自动改成一次拷贝。如果消费者只需要快照，可以用字节副本并明确保存的是复制那一刻的内容；如果要交付一个可观察变化的窗口，就在 API 合约中写出持有期限及结束动作。验收可以让借用方在一次释放之后仍保留另一份切片，然后检查生产者的长度变化和接收方读取结果，把谁仍持有对象查清楚。</p>
+<p>在真实程序里也要保留异常和取消用例。一条记录解析失败，消费者可能在正常释放语句之前离开；如果下一条记录继续使用同一缓冲，随后报错的位置会远离出错的第一条。清理放在哪里，应根据实际所有权决定。对同步入口可用作用域保证清理，对跨任务借用则由最后一个需要数据的组件归还。</p>
+<p>可以在缓冲池验收里给一次分配和一次明确的借用各记一个标识。让第一条记录提交给一个故意暂停的消费者，让第二条记录尝试使用同一缓冲，同时保持只有第一个消费者能归还它。这时应该断言哪一代仍处于借用、下一次写入被拒绝还是改走独立缓冲。然后取消第一条的消费，检查释放是否确实到达，而不只核对任务对象是否标为结束。如果系统决定复制，测试可以证明原数组向前读取时旧记录仍保持不变。若系统决定等待，也应留下超时和取消时哪些出租记录未归还的证据。这套池行为未在隔离数组实验运行。没有证据表明每种缓冲提供者都与这里的字节数组相同。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/builtins/stdtypes.html#memoryview.release" rel="noopener">Python 3.14 memoryview.release</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--backend" href="/zh-CN/tags/Backend/">Backend</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Fpython-memoryview-derived-view-bytearray-resize%2F&text=%E4%B8%BB%20memoryview%20%E5%B7%B2%E9%87%8A%E6%94%BE%EF%BC%8Cbytearray%20%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E6%98%AF%E4%B8%8D%E8%83%BD%E6%89%A9%E5%AE%B9%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Fpython-memoryview-derived-view-bytearray-resize%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E4%B8%BB%20memoryview%20%E5%B7%B2%E9%87%8A%E6%94%BE%EF%BC%8Cbytearray%20%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E6%98%AF%E4%B8%8D%E8%83%BD%E6%89%A9%E5%AE%B9%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F21%2Fpython-memoryview-derived-view-bytearray-resize%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/21/python-splitlines-terminal-delimiter-contract/">
+              <span>上一篇</span>
+              <strong>splitlines 为什么没留下最后那个空字段？</strong>
+              <small>2026-12-21</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/21/python-decimal-compare-total-representation-order/">
+              <span>下一篇</span>
+              <strong>两笔金额数值相等，为什么重放排序仍会变？</strong>
+              <small>2026-12-21</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#扩容失败的原因可能在上一段数据">扩容失败的原因可能在上一段数据</a>
+          
+            <a class="toc-link toc-link--h2" href="#读出来的内容和下一次扩容都要看">读出来的内容和下一次扩容都要看</a>
+          
+            <a class="toc-link toc-link--h2" href="#借用期限应与下一次写入相容">借用期限应与下一次写入相容</a>
+          
+            <a class="toc-link toc-link--h2" href="#只读视图能代替字节副本吗？">只读视图能代替字节副本吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>240</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>142</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>121</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/python-decimal-compare-total-representation-order/">两笔金额数值相等，为什么重放排序仍会变？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/python-splitlines-terminal-delimiter-contract/">splitlines 为什么没留下最后那个空字段？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/python-strptime-yearless-leap-day-policy/">只解析月日，strptime 为什么拒绝二月二十九日？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
