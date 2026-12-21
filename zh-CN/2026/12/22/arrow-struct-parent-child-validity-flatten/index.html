@@ -1,0 +1,393 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Arrow StructArray 父行为空，为什么 child 还能读到值？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 PyArrow 27.0.0 对照父级空值、子数组和保持逻辑空值的展开。">
+  
+  
+    <meta name="keywords" content="Engineering,Arrow StructArray,validity bitmap,flatten">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/22/arrow-struct-parent-child-validity-flatten/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Arrow StructArray 父行为空，为什么 child 还能读到值？ | Midnight blog">
+    <meta property="og:description" content="用 PyArrow 27.0.0 对照父级空值、子数组和保持逻辑空值的展开。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/","name":"Arrow StructArray 父行为空，为什么 child 还能读到值？ | Midnight blog","description":"用 PyArrow 27.0.0 对照父级空值、子数组和保持逻辑空值的展开。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/","headline":"Arrow StructArray 父行为空，为什么 child 还能读到值？","description":"用 PyArrow 27.0.0 对照父级空值、子数组和保持逻辑空值的展开。","inLanguage":"zh-CN","datePublished":"2026-12-21T19:10:47.000Z","dateModified":"2026-12-21T19:10:47.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://arrow.apache.org/docs/format/Columnar.html#struct-validity","https://arrow.apache.org/docs/python/generated/pyarrow.StructArray.html#pyarrow.StructArray.flatten"],"keywords":"Engineering"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Arrow StructArray 父行为空，为什么 child 还能读到值？","item":"https://www.zyweb.vip/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/" selected>zh-CN</option><option value="/en/2026/12/22/arrow-struct-parent-child-validity-flatten/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/" selected>zh-CN</option><option value="/en/2026/12/22/arrow-struct-parent-child-validity-flatten/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--engineering">Engineering</span>
+      <time datetime="2026-12-21T19:10:47.000Z">2026-12-22</time>
+    </div>
+
+    <h1>Arrow StructArray 父行为空，为什么 child 还能读到值？</h1>
+
+    
+      <p class="post-hero__summary">用 PyArrow 27.0.0 对照父级空值、子数组和保持逻辑空值的展开。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-21T19:10:47.000Z">2026-12-22</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/22/arrow-struct-parent-child-validity-flatten/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/22/arrow-struct-parent-child-validity-flatten/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>父子有效性独立</li><li>按逻辑语义导出</li><li>需要重建时保留父状态</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Arrow StructArray 的第二行显示 NULL，直接读 qty 字段的底层数组却得到 20。父结构的有效性和子数组本身的有效性分别保存。要知道结构中的 qty 在这一行是否是一个有效逻辑值，应检查父行和子项是否都有效。若把底层 child 当成最终导出列，可能把原本不存在的记录解释成有数量。</p>
+<h2 id="给中间父行一个明确的空值"><a href="#给中间父行一个明确的空值" class="headerlink" title="给中间父行一个明确的空值"></a>给中间父行一个明确的空值</h2><p>Arrow 列式格式明确说明，Struct 的有效位图独立于子数组。一个父行无效时，子数组仍可在同一位置存有效值；一个父行有效时，具体某个子字段也可以缺失。逻辑读取应同时应用两层有效性。编辑用 PyArrow 27.0.0 构造了三个父行，其中只有中间父行被掩码。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/format/Columnar.html#struct-validity">Arrow Columnar Format 的 Struct Validity</a></p>
+<pre><code class="python">import pyarrow as pa
+
+a = pa.StructArray.from_arrays(
+    [pa.array([10,20,None]),pa.array([&quot;a&quot;,&quot;b&quot;,&quot;c&quot;])],
+    names=[&quot;qty&quot;,&quot;label&quot;],
+    mask=pa.array([False,True,False]),
+)
+print(a.to_pylist())
+print(a.field(&quot;qty&quot;).to_pylist())
+print([col.to_pylist() for col in a.flatten()])
+</code></pre>
+<p>第一行父值含 qty=10、label=a。第二行父值为 NULL；第三行父值存在，qty 缺失而 label=c。直接用 field(&quot;qty&quot;) 得到 [10,20,NULL]。调用 flatten 后，qty 是 [10,NULL,NULL]，label 是 [a,NULL,c]。因此 20 是底层 child 自己的有效值，却被父级掩码隐藏；第三行的 qty 则是因为子项自己缺失。PyArrow 26.0.1 上补跑同一夹具得到相同结果，这不是对所有实现或文件格式的验证。<a target="_blank" rel="noopener" href="https://arrow.apache.org/docs/python/generated/pyarrow.StructArray.html#pyarrow.StructArray.flatten">PyArrow 27.0.0 StructArray</a></p>
+<h2 id="导出要选择明确的读取语义"><a href="#导出要选择明确的读取语义" class="headerlink" title="导出要选择明确的读取语义"></a>导出要选择明确的读取语义</h2><p>如果下游要的是结构中某个字段的逻辑列，用保留父级约束的展开结果，或者在适配器应用父子有效位。直接拿未带父级掩码的 field 可能使记录内容重现。若只是分析内存布局、核对子缓冲区，直接 field 有自己的用途。把两条读路径分开测试：一条证明底层值仍在，另一条证明业务列不会把父空值解释成有效字段。</p>
+<p>可以为数据接口设计一张状态对照表。输入父有效且字段有效，预期字段值保留；输入父无效但底层字段有值，输出必须按父行为空处理；输入父有效而字段为空，则其余字段仍应正常读取。三条记录要保留共同的身份范围，不应过滤父空值后才猜字段原在第几行。对于只统计数量的管道，也要按这种可见字段序列计算。若直接把示例底层的 20 纳入订单数量合计，就会比真正读到的逻辑数据多一项。</p>
+<p>在消费方参与的验收中，逐条对比结构数组、逻辑分列输出和导出后重新读取的业务值。若保存格式没有父层标记，读回阶段不能只靠分列值判断原始记录是否存在。应用可以明确接受丢失这段信息，也可以在接口里增加有效性字段。它的选择取决于业务是否区分整份记录未知，与一份存在但各项尚未填报的记录。让验收检查业务层的存在状态，比只检查几个字段字符串是否相同更能覆盖真实故障。</p>
+<p>一个常见重构是将嵌套列改成若干平面列。如果历史文件有父空值，评审者不宜直接拿所有平面列都空来定义“父不存在”。可以从原结构给父状态单独生成一个列，再用三种样本断言旧格式和新格式在可见记录数量、分组统计以及空值处理上符合预期。如果后一份文件明确丢弃父状态，还要在上游说明谁可以接受这种变化。本文只验证 PyArrow 的内存投影，没有测量真实的文件转换、存储成本或其他客户端行为。</p>
+<p>排查手工适配器时可从位图入手。先核对修改之前父行与字段行是按同一个逻辑位置取值；再观察父行的有效状态能否正确传给每个被取用字段；最后比较完整结构解码和导出字段。如果只看到某一位置有数字，就把父行的 null 覆盖回有效，会把没有逻辑记录的情况造出一条记录。反过来，一份有效父记录的某个字段为空时，也不应将其他字段隐藏。对照应覆盖父项与子项的两个方向，而不是只测试所有值都存在的正常输入。</p>
+<p>同时把底层解释限制在诊断场景。直接 child 显示 20 是它可作为独立数组观察的事实，不说明业务中的记录数量或父结构内容。监控可以记录物理读取和逻辑读取的差异，避免它们采用同一命名送给同一指标。若组件要支持新的 Arrow 类型，先查该类型自己的有效性规则，然后用它的实际格式验证；本文不把 Struct 的规范推成所有嵌套类型都一样。</p>
+<p>如果中间任务只想为缺失值打标签，可以先确定它处理的是父记录还是某个字段。有些分析表会保留所有父行，然后按照字段的真实有效性统计缺失；另一些只计算存在的父记录中有多少缺一个字段。前者会把父空值算作一类状态，后者应先从分母中排除。在给两个指标做对照时，将父层状态与每个子字段的有效状态分别导出，会让结果可以被独立重算，而不让读者从最终百分比反推两套有效位。和上一轮讨论的列表窗口不同，本篇重点是有效位传递，不是元素起止位置。参见 <a href="/zh-CN/2026/12/21/arrow-listview-offset-size-order/">Arrow ListView 的 offset 与 size</a>。</p>
+<h2 id="只保存-flatten-列，能重建完整的父结构吗？"><a href="#只保存-flatten-列，能重建完整的父结构吗？" class="headerlink" title="只保存 flatten 列，能重建完整的父结构吗？"></a>只保存 flatten 列，能重建完整的父结构吗？</h2><p>不一定。例如父行本身为空，以及父行存在但所有字段都为空，展开后每个字段都可能为空。若消费合同需要区分二者，就独立保存父结构的有效状态，或保留结构类型传输。本文只执行了父空、有效父加缺失字段的对照，没有测试全字段空值的序列化往返。需要从平面文件恢复原含义时，把这种形态单列为兼容性检查。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://arrow.apache.org/docs/format/Columnar.html#struct-validity" rel="noopener">Arrow 27.0.0 Columnar Format — Struct Validity</a></li><li><a target="_blank" href="https://arrow.apache.org/docs/python/generated/pyarrow.StructArray.html#pyarrow.StructArray.flatten" rel="noopener">PyArrow 27.0.0 StructArray.flatten</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--engineering" href="/zh-CN/tags/Engineering/">Engineering</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Farrow-struct-parent-child-validity-flatten%2F&text=Arrow%20StructArray%20%E7%88%B6%E8%A1%8C%E4%B8%BA%E7%A9%BA%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20child%20%E8%BF%98%E8%83%BD%E8%AF%BB%E5%88%B0%E5%80%BC%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Farrow-struct-parent-child-validity-flatten%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Arrow%20StructArray%20%E7%88%B6%E8%A1%8C%E4%B8%BA%E7%A9%BA%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20child%20%E8%BF%98%E8%83%BD%E8%AF%BB%E5%88%B0%E5%80%BC%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Farrow-struct-parent-child-validity-flatten%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/22/docker-label-inherited-key-replacement/">
+              <span>上一篇</span>
+              <strong>子镜像重写一个 LABEL，其它父级标签还在吗？</strong>
+              <small>2026-12-22</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#给中间父行一个明确的空值">给中间父行一个明确的空值</a>
+          
+            <a class="toc-link toc-link--h2" href="#导出要选择明确的读取语义">导出要选择明确的读取语义</a>
+          
+            <a class="toc-link toc-link--h2" href="#只保存-flatten-列，能重建完整的父结构吗？">只保存 flatten 列，能重建完整的父结构吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>241</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>147</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>124</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/arrow-listview-offset-size-order/">Arrow ListView 的 offset 为什么可以倒着走？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/arrow-decimal128-precision-negative-scale/">Arrow decimal128 的负 scale 为什么会拒绝部分整数？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/arrow-unify-dictionaries-chunk-index-identity/">Arrow 统一字典时为什么要改写 chunk 的索引？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

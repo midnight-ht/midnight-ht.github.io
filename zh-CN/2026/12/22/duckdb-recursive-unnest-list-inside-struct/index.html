@@ -1,0 +1,398 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>DuckDB 递归 unnest 为什么留下 struct 里面的列表？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 DuckDB 1.5.0 验证递归展开的行列边界，以及不丢父行的第二步。">
+  
+  
+    <meta name="keywords" content="DuckDB,recursive unnest,DuckDB,LIST,STRUCT">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/22/duckdb-recursive-unnest-list-inside-struct/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="DuckDB 递归 unnest 为什么留下 struct 里面的列表？ | Midnight blog">
+    <meta property="og:description" content="用 DuckDB 1.5.0 验证递归展开的行列边界，以及不丢父行的第二步。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/","name":"DuckDB 递归 unnest 为什么留下 struct 里面的列表？ | Midnight blog","description":"用 DuckDB 1.5.0 验证递归展开的行列边界，以及不丢父行的第二步。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/","headline":"DuckDB 递归 unnest 为什么留下 struct 里面的列表？","description":"用 DuckDB 1.5.0 验证递归展开的行列边界，以及不丢父行的第二步。","inLanguage":"zh-CN","datePublished":"2026-12-21T19:10:47.000Z","dateModified":"2026-12-21T19:10:47.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://duckdb.org/docs/1.5/sql/query_syntax/unnest#recursive-unnest"],"keywords":"DuckDB"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"DuckDB 递归 unnest 为什么留下 struct 里面的列表？","item":"https://www.zyweb.vip/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/" selected>zh-CN</option><option value="/en/2026/12/22/duckdb-recursive-unnest-list-inside-struct/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/" selected>zh-CN</option><option value="/en/2026/12/22/duckdb-recursive-unnest-list-inside-struct/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--duckdb">DuckDB</span>
+      <time datetime="2026-12-21T19:10:47.000Z">2026-12-22</time>
+    </div>
+
+    <h1>DuckDB 递归 unnest 为什么留下 struct 里面的列表？</h1>
+
+    
+      <p class="post-hero__summary">用 DuckDB 1.5.0 验证递归展开的行列边界，以及不丢父行的第二步。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-21T19:10:47.000Z">2026-12-22</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/22/duckdb-recursive-unnest-list-inside-struct/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/22/duckdb-recursive-unnest-list-inside-struct/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>分开列表行和结构列</li><li>第二步明确子项基数</li><li>空列表不等同于 NULL 子元素</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>DuckDB 对一组结构体执行 recursive unnest，结果已经拆出了 label 列，scores 却还是 INTEGER[]。递归展开会先展开列表，再展开结构体；结构体字段里面的列表不会自动继续扩成明细行。如果目标需要一行一个分数，先完成结构那一步，再明确选择怎样展开 scores，以及空分数列表的父记录应该去哪里。</p>
+<h2 id="同一份输入分两步读"><a href="#同一份输入分两步读" class="headerlink" title="同一份输入分两步读"></a>同一份输入分两步读</h2><p>DuckDB 的文档区分两种形状：展开列表会产生多行，展开结构体会产生多个列。recursive 模式能够完整展开列表，再拆结构体，却保留结构字段内部的列表。编辑在 DuckDB 1.5.0 用三条父记录 A、B、C 检查，分别有两个分数、空列表和一个分数。<a target="_blank" rel="noopener" href="https://duckdb.org/docs/1.5/sql/query_syntax/unnest#recursive-unnest">DuckDB 1.5 递归展开</a></p>
+<pre><code class="sql">WITH parent AS (
+  SELECT unnest([
+    {&#39;label&#39;:&#39;A&#39;,&#39;scores&#39;:[1,2]},
+    {&#39;label&#39;:&#39;B&#39;,&#39;scores&#39;:[]},
+    {&#39;label&#39;:&#39;C&#39;,&#39;scores&#39;:[3]}
+  ], recursive := true)
+)
+SELECT label, scores FROM parent ORDER BY label;
+</code></pre>
+<p>第一步有三行，label 为 VARCHAR，scores 为 INTEGER[]。显示结果分别为 A/[1,2]、B/[]、C/[3]。把最终投影改成 <code>SELECT label,unnest(scores) AS score FROM parent ORDER BY label,score</code>，编辑读到 A/1、A/2、C/3。B 是空列表，展开时没有产生行。若改为 <code>SELECT p.label,u.score FROM parent p LEFT JOIN LATERAL unnest(p.scores) AS u(score) ON true ORDER BY p.label,u.score</code>，结果多了一行 B/NULL。该行用于保留父记录，没有声称 B 真的有一个分数。</p>
+<h2 id="先确定要保存父级还是子级事实"><a href="#先确定要保存父级还是子级事实" class="headerlink" title="先确定要保存父级还是子级事实"></a>先确定要保存父级还是子级事实</h2><p>只做明细表时，给每个观测分数一行是合理的数据合同，B 的零行正好表示没有分数。父级进度报告却可能要求每个人都出现，即使没有分数；此时可保留父级概览，或者使用左连接展平并保留一行无匹配标记。把两类报表做成一个没有定义的“展开表”，有时会导致总人数和分数个数被同一个 COUNT 解释。为了区分，将父级身份、子项是否存在和真实分数分别记录。</p>
+<p>做评分报告可以给两组结果明确责任。父级表留原始父记录以及子项状态，明细表只保留确实存在的子项及其原始所属记录。显示没有成绩的成员时，从父级表产生一行，展示和计数分开。若计算真实分数的平均值，则从明细项中取数，再依据业务规则处理缺失，而不把为了展现而补的空行当成真实记录。这个区别在一对多关联之后更容易丢失，因为同一个父记录可能出现多次。</p>
+<p>对输入结构还需要验证实际字段。如果某个上游版本增加了第二层字段，先检查结果列的名称及类型，避免把一个新的数组字段也当作已经自动铺开的标量。如果工具有固定的导出 schema，需要对照实际读取方的类型。示例中 label 从结构字段变为一列，scores 仍是列表；这样的结构已经可以供保留列表的消费者使用。只有在下一份报告确实要求分数明细时，再改变记录粒度。这比强制每条流都用同一种递归展开策略更容易保持合同。</p>
+<p>空列表的验收应该覆盖父记录身份是否保持。可按原始标识统计父级数量，按子项索引统计真实明细数量，再验证两个阶段的对应关系。若报告只看总行数，有可能一个没有孩子的父项消失，同时另一个父项重复一次，最终总数仍没变。用明确的键和值对比每组输入，足以发现这种数量碰巧抵消的错误。如果采用左连接输出一个无子项占位，在报告里保存原列表状态或另一项存在标记；否则一个有真实 NULL 的列表在下游可能无法与占位区分。</p>
+<p>为了让来源更可追溯，建议记录两种展开语句的实际结果，而非只保存业务最后的查询。每读入一种新格式，可以用三条来源记录证明零项、一项和多项在每个步骤得到的形状符合合同。若改动要求保留原始顺序，要独立引入位置列或约定排序键，再经测试确认结果。本文用 ORDER BY 让示例便于阅读，没有把默认输出顺序当成跨引擎、跨版本保证。</p>
+<p>如果两组字段不是父子关系而是彼此独立的清单，先将它们分别作为明细。只有业务明确同一位置意味着同一事件时，才设计带位置的对齐步骤。对齐后再核对缺失与重复，不要通过多展开一次碰巧得到某种行数，就认定含义正确。当前实测只涉及一个子列表，没有验证多个字段的配对。</p>
+<p>导出批次还可以分别记录父记录数量、有效子项数量和数据缺失数量，并随文件一起交接。接收人据此能辨别某个组的零条是因为没有父记录、父记录没有孩子，还是输出过滤掉了缺失项。变更规则时，应先给同一份受控输入生成两版结果，确认计数差异能够解释。</p>
+<p>出错时先观察每个阶段的结构。若第一步仍有嵌套列表，确定它是要供应用显示的集合，还是后续应展开的字段。不要为了方便看一份全标量输出就把所有列表都展开成行。如果同一记录还有标签列表或注释列表，展开两者可能引入额外关系，应由应用明确它们是否按位置配对、是否独立。对于列表位置与连接扩行的相关讨论，见 <a href="/zh-CN/2026/12/02/duckdb-ordinality-before-many-to-many-join/">DuckDB WITH ORDINALITY 的位置约定</a>。</p>
+<h2 id="明细一定要丢掉没有子项的父记录吗？"><a href="#明细一定要丢掉没有子项的父记录吗？" class="headerlink" title="明细一定要丢掉没有子项的父记录吗？"></a>明细一定要丢掉没有子项的父记录吗？</h2><p>接口可以选择保留父级数据，或者只保留实际观测。如果选左连接，最好在输出中说明 B/NULL 是没有子项的占位，因为一个真的有 NULL 元素的列表也可能出现相似值。验收时用空列表、缺失列表和列表内空值做不同样本，保存父记录及计数以做到可复查。本次仅验证了空列表，其他形状是另行测试的建议。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://duckdb.org/docs/1.5/sql/query_syntax/unnest#recursive-unnest" rel="noopener">DuckDB 1.5 Unnesting — recursive unnest</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--duckdb" href="/zh-CN/tags/DuckDB/">DuckDB</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Fduckdb-recursive-unnest-list-inside-struct%2F&text=DuckDB%20%E9%80%92%E5%BD%92%20unnest%20%E4%B8%BA%E4%BB%80%E4%B9%88%E7%95%99%E4%B8%8B%20struct%20%E9%87%8C%E9%9D%A2%E7%9A%84%E5%88%97%E8%A1%A8%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Fduckdb-recursive-unnest-list-inside-struct%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=DuckDB%20%E9%80%92%E5%BD%92%20unnest%20%E4%B8%BA%E4%BB%80%E4%B9%88%E7%95%99%E4%B8%8B%20struct%20%E9%87%8C%E9%9D%A2%E7%9A%84%E5%88%97%E8%A1%A8%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Fduckdb-recursive-unnest-list-inside-struct%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/22/html-option-value-text-label-fallback/">
+              <span>上一篇</span>
+              <strong>只改option文案，为什么保存值也可能跟着变？</strong>
+              <small>2026-12-22</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/22/docker-label-inherited-key-replacement/">
+              <span>下一篇</span>
+              <strong>子镜像重写一个 LABEL，其它父级标签还在吗？</strong>
+              <small>2026-12-22</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一份输入分两步读">同一份输入分两步读</a>
+          
+            <a class="toc-link toc-link--h2" href="#先确定要保存父级还是子级事实">先确定要保存父级还是子级事实</a>
+          
+            <a class="toc-link toc-link--h2" href="#明细一定要丢掉没有子项的父记录吗？">明细一定要丢掉没有子项的父记录吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>241</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>147</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>124</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/duckdb-combination-casting-comparison-boundary/">DuckDB 的 TRUE = 1 为什么不代表可隐式转整数？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/duckdb-parquet-schema-file-versus-projection/">DuckDB 看到两个 SQL 列，Parquet schema 为什么有五行？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/duckdb-fill-window-end-extrapolation/">DuckDB fill 为什么也会填首尾？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

@@ -1,0 +1,401 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis 消费组 lag 为 NULL、0 与 pending 是三件事 | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 Redis 7.4.12 对照中点游标、未交付积压与已交付未确认条目。">
+  
+  
+    <meta name="keywords" content="Redis,XINFO GROUPS,lag,Redis Streams">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/22/redis-xinfo-groups-lag-unknown/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis 消费组 lag 为 NULL、0 与 pending 是三件事 | Midnight blog">
+    <meta property="og:description" content="用 Redis 7.4.12 对照中点游标、未交付积压与已交付未确认条目。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/","name":"Redis 消费组 lag 为 NULL、0 与 pending 是三件事 | Midnight blog","description":"用 Redis 7.4.12 对照中点游标、未交付积压与已交付未确认条目。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/","headline":"Redis 消费组 lag 为 NULL、0 与 pending 是三件事","description":"用 Redis 7.4.12 对照中点游标、未交付积压与已交付未确认条目。","inLanguage":"zh-CN","datePublished":"2026-12-21T19:10:47.000Z","dateModified":"2026-12-21T19:10:47.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/xinfo-groups/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis 消费组 lag 为 NULL、0 与 pending 是三件事","item":"https://www.zyweb.vip/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/" selected>zh-CN</option><option value="/en/2026/12/22/redis-xinfo-groups-lag-unknown/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/" selected>zh-CN</option><option value="/en/2026/12/22/redis-xinfo-groups-lag-unknown/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-21T19:10:47.000Z">2026-12-22</time>
+    </div>
+
+    <h1>Redis 消费组 lag 为 NULL、0 与 pending 是三件事</h1>
+
+    
+      <p class="post-hero__summary">用 Redis 7.4.12 对照中点游标、未交付积压与已交付未确认条目。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-21T19:10:47.000Z">2026-12-22</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/22/redis-xinfo-groups-lag-unknown/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>未知 lag 与零分别保存</li><li>未交付与待确认不同</li><li>用实际业务状态验证完成</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Redis 消费组的 lag 已经是 0，pending 却还是 1。这并不矛盾：lag 描述还没有交付给组成员的条目，pending 描述已经交付但尚未确认的条目。lag 也可能是 NULL，表示 Redis 当前无法给出这个数。监控应分别保存三个状态，避免把未知写成零，或把已经交付误解成业务已完成。</p>
+<h2 id="在同一条流上从两个位置开始"><a href="#在同一条流上从两个位置开始" class="headerlink" title="在同一条流上从两个位置开始"></a>在同一条流上从两个位置开始</h2><p>Redis 的 XINFO GROUPS 文档说明，组级 lag 使用流的写入计数与该组的逻辑读取计数估计。7.0 新增 entries-read 和 lag。在某些情况下，Redis 无法确定延后量，例如将组设置到不属于首项、末项或零的任意位置，或者删除了某些尚未读到的条目。常规交付推进到流尾后，逻辑计数可以恢复。本文只检查中点和交付到尾部的路径。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/xinfo-groups/">Redis XINFO GROUPS</a></p>
+<p>编辑用 Redis OSS 7.4.12 的隔离容器添加三条合成数据，建立两个组，然后只让中间起点的组消费该流。</p>
+<pre><code class="text">XADD jobs 1-0 payload 1
+XADD jobs 2-0 payload 2
+XADD jobs 3-0 payload 3
+XGROUP CREATE jobs from_zero 0
+XGROUP CREATE jobs from_middle 2-0
+XINFO GROUPS jobs
+XREADGROUP GROUP from_middle worker COUNT 1 STREAMS jobs &gt;
+XINFO GROUPS jobs
+XACK jobs from_middle 3-0
+XINFO GROUPS jobs
+</code></pre>
+<p>首次观察，from_zero 的 lag 为 3。from_middle 的 lag 和 entries-read 都是 NULL，pending 是 0。读到 3-0 后，from_middle 的 lag 变为 0，pending 升到 1，entries-read 成为 3。XACK 后 pending 回到 0，lag 保持 0。未参与读取的组仍是 lag 3。这个结果说明欠交付数量与已经分派的工作可以在同一条流上给出不同读数。</p>
+<h2 id="给监控明确的证据范围"><a href="#给监控明确的证据范围" class="headerlink" title="给监控明确的证据范围"></a>给监控明确的证据范围</h2><p>未知状态不能拿一个数字填平。仪表盘若将 NULL 改成 0，运维者可能在某批工作从中间重新开始后，以为已经没有需要交付的记录。可将“未知”单独标记，同时展示最近组游标和 pending，便于排查近期是否做过重定位。</p>
+<p>如果数据采集系统只能存数值，可另外记录采集成功与 Redis 能否估出 lag 两个状态。采集失败意味着没有拿到可信回复；Redis 回复中明确 lag 为 NULL，则说明拿到了组的其他信息，只是这个指标不可用。仪表盘上用不同标识展示，报警也能区分是读指标的服务有故障，还是组在变化过程中暂时缺少计数。不能只看填零之后一条平滑曲线来决定关闭告警。</p>
+<p>在一张多组报表上，继续核对分组范围。同一流上的两个组可以从不同起点读取，某个组到尾并不会推动另一组。图表若对所有组直接求和，可能重复计算多个消费者组各自的交付合同，也不能把所有流欠交付的情况简单合成一个进度。最少应保留流名、组名、采样时刻和指标状态，再决定能否在具体页面汇总。测试可以模拟一组保持三条未交付、另一组读到最后一条，确认状态着色和告警规则不混用。这次隔离结果已经给出这两组的最小例子。</p>
+<p>现场排查时可先问源是否还在写入，再问组是否推进已交付位置，最后问应用是否完成已接过的工作。如果写入在继续、lag 在增长，问题可能出在交付或读侧；lag 接近零而 pending 持续积累，就进一步检查处理和确认环节。不要从一个时刻的读数诊断所有原因，也不要让自动扩缩只依据一次失败返回或一个未知估计。趋势有意义以前，要确认采样对象和字段在整个时间段采用相同定义。</p>
+<p>验收缺数据恢复也应与业务测试分开。重定位之后可以观察是否再次读到流尾以及 lag 是否恢复，另用处理结果检查有没有任务确实完成。已知组中安排一条已读未确认的条目，再确认系统不会把它继续当成未分派；确认之后才看 pending 是否响应变化。样例中的命令没有执行任何真实业务动作，XACK 只是演示已交付记录离开待确认集合。生产中的完成承诺来自应用自己的持久状态和失败后重试合同。</p>
+<p>最终可以为三种状态分别留下诊断文本：数字大于零时显示尚待交付的估计，数字为零时显示该组的观测下没有未交付项，未知时提示当前没有估计。在报告中同时保留 pending，就能解释“零未交付”不代表“零在途”。如果指标提供方稍后重新建立图表，也应保留这些录入规则，用原始 JSON 样本测试序列化不会把 null 变成缺省数字。</p>
+<p>跨版本运维可用老服务和新服务各自的原始输出作为采集测试。对于还没有 lag 字段的版本，适配层应保留指标未提供，而对明确返回 NULL 的新服务保留估计不可用。这两种情况都没有可供比较的实际数字，来源却不同。升级之前先以实际版本核对采集配置，避免代理仍按旧数据结构解析，令某项新指标看起来连续但实际上来自另一个字段。</p>
+<p>为了验证告警没依赖一个瞬时读数，还可在隔离用例中设置短时间没有新的流写入，然后再追加一条合成数据。观察组在没有消费和继续消费两种条件下，图表是否分别表达等待交付与正在处理。这里没有实际运行该用例，已执行的证据限定为上面三条流记录。零值也不是清空队列的证明，尤其是消费者已经接单但没有处理结束时。需要判断完成的场景应再对照应用实际提交的结果。与此不同，两个消费者时钟由尝试和成功交互决定，参见 <a href="/zh-CN/2026/12/18/redis-xinfo-consumers-idle-inactive/">Redis XINFO CONSUMERS 的 idle 与 inactive</a>。</p>
+<h2 id="lag-为零时能直接停消费者吗？"><a href="#lag-为零时能直接停消费者吗？" class="headerlink" title="lag 为零时能直接停消费者吗？"></a>lag 为零时能直接停消费者吗？</h2><p>单靠 lag 不够。要看对应组已有多少未确认的条目，哪些业务动作落盘，以及暂停方案能否安全接回待工作。若源还在继续写入，某个观测时间的零值也不会承诺之后继续为零。本文只是三条样本判断指标含义，没有测试工作交接、认领策略或容量参数。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/xinfo-groups/" rel="noopener">Redis XINFO GROUPS</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Fredis-xinfo-groups-lag-unknown%2F&text=Redis%20%E6%B6%88%E8%B4%B9%E7%BB%84%20lag%20%E4%B8%BA%20NULL%E3%80%810%20%E4%B8%8E%20pending%20%E6%98%AF%E4%B8%89%E4%BB%B6%E4%BA%8B" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Fredis-xinfo-groups-lag-unknown%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20%E6%B6%88%E8%B4%B9%E7%BB%84%20lag%20%E4%B8%BA%20NULL%E3%80%810%20%E4%B8%8E%20pending%20%E6%98%AF%E4%B8%89%E4%BB%B6%E4%BA%8B&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F22%2Fredis-xinfo-groups-lag-unknown%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/22/postgres-reloptions-explicit-catalog/">
+              <span>上一篇</span>
+              <strong>PostgreSQL reloptions 为空，还能判断表参数吗？</strong>
+              <small>2026-12-22</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/22/python-typeddict-quoted-annotation-required-keys/">
+              <span>下一篇</span>
+              <strong>字段写了 NotRequired，为什么运行时仍把它列为必填？</strong>
+              <small>2026-12-22</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#在同一条流上从两个位置开始">在同一条流上从两个位置开始</a>
+          
+            <a class="toc-link toc-link--h2" href="#给监控明确的证据范围">给监控明确的证据范围</a>
+          
+            <a class="toc-link toc-link--h2" href="#lag-为零时能直接停消费者吗？">lag 为零时能直接停消费者吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>241</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>147</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>124</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/redis-copy-destination-replace-expiry/">Redis COPY 返回零，目标数据还在吗？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/redis-bitcount-byte-bit-range-unit/">Redis BITCOUNT 坐标写成 1 到 1，为什么有两个答案？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/redis-lcs-match-ranges-minmatchlen/">Redis LCS 为什么区间变少，总长度却没变？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
