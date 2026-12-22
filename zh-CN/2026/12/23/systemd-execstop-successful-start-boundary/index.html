@@ -1,0 +1,397 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>ExecStart 失败后，为什么 ExecStop 没清理准备好的资源？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照成功启动后停止和 ExecStart 失败时的两种钩子，并设计可检查的部分资源清理。">
+  
+  
+    <meta name="keywords" content="systemd,ExecStop,ExecStopPost">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/23/systemd-execstop-successful-start-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="ExecStart 失败后，为什么 ExecStop 没清理准备好的资源？ | Midnight blog">
+    <meta property="og:description" content="对照成功启动后停止和 ExecStart 失败时的两种钩子，并设计可检查的部分资源清理。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/","name":"ExecStart 失败后，为什么 ExecStop 没清理准备好的资源？ | Midnight blog","description":"对照成功启动后停止和 ExecStart 失败时的两种钩子，并设计可检查的部分资源清理。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/","headline":"ExecStart 失败后，为什么 ExecStop 没清理准备好的资源？","description":"对照成功启动后停止和 ExecStart 失败时的两种钩子，并设计可检查的部分资源清理。","inLanguage":"zh-CN","datePublished":"2026-12-22T19:18:44.000Z","dateModified":"2026-12-22T19:18:44.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://raw.githubusercontent.com/systemd/systemd/v258/man/systemd.service.xml"],"keywords":"Operations, Delivery"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"ExecStart 失败后，为什么 ExecStop 没清理准备好的资源？","item":"https://www.zyweb.vip/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/" selected>zh-CN</option><option value="/en/2026/12/23/systemd-execstop-successful-start-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/" selected>zh-CN</option><option value="/en/2026/12/23/systemd-execstop-successful-start-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--operations">Operations</span>
+      <time datetime="2026-12-22T19:18:44.000Z">2026-12-23</time>
+    </div>
+
+    <h1>ExecStart 失败后，为什么 ExecStop 没清理准备好的资源？</h1>
+
+    
+      <p class="post-hero__summary">对照成功启动后停止和 ExecStart 失败时的两种钩子，并设计可检查的部分资源清理。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-22T19:18:44.000Z">2026-12-23</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/23/systemd-execstop-successful-start-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/23/systemd-execstop-successful-start-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>成功启动才进入 ExecStop 的适用范围。</li><li>用 ExecStopPost 处理失败启动的残留。</li><li>验收时核对同一次调用的持久资源。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>systemd 只有在服务先成功启动后才会调用 <code>ExecStop</code>。如果 <code>ExecStart</code> 的失败使启动失败，服务关闭时应在 <code>ExecStopPost</code> 验收后处理。启动半途已经留下资源的服务，需要把清理设计成可以检查和处理部分状态的操作。</p>
+<h2 id="一次停机包含两种工作"><a href="#一次停机包含两种工作" class="headerlink" title="一次停机包含两种工作"></a>一次停机包含两种工作</h2><p><a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/systemd/systemd/v258/man/systemd.service.xml">systemd v258 的服务单元原文</a>分别定义了这两个钩子。成功启动后，停止动作可以调用 <code>ExecStop</code> 请求服务干净退出。服务成功启动后即使进程已经自行退出，管理器仍执行停止动作，因此这段代码要处理进程已经不在的情况。对还活着的进程，发送请求和确认退出有间隔，文档建议把干净停止实现成等待过程。停止命令退出后，剩余进程会按单元的终止策略处理。</p>
+<p>启动失败的路径上，服务可能分配过一些自己的资源，停止钩子所要求的成功启动没有发生。这时用 <code>ExecStopPost</code> 处理已关闭服务留下的状态。该钩子同样适用于成功启动之后的停机，因此其中的清理不能假定进程仍在运行，也不能假定初始化已经走到同一个阶段。服务结果和主进程退出信息可以作为诊断入参。它们最多说明服务执行结果，不能直接证明某一个临时文件已经创建或被删除。</p>
+<h2 id="用两个候选单元分辨预期的调用路径"><a href="#用两个候选单元分辨预期的调用路径" class="headerlink" title="用两个候选单元分辨预期的调用路径"></a>用两个候选单元分辨预期的调用路径</h2><p>下面是静态核对过的最小配置。两个版本分别把 <code>ExecStart</code> 设为 <code>/usr/bin/true</code> 和 <code>/usr/bin/false</code>，其余行应保持一致。两个标记用于把钩子出现与资源操作分开观察。成功样本设置了退出后保持活动，以便一次性任务成功执行后可另发停止请求。替换为返回非零的程序时，不启用忽略错误的前缀，也不更改成功退出状态。命令路径须在目标测试环境上确认。</p>
+<pre><code class="ini">[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=no
+ExecStart=/usr/bin/true
+ExecStop=/usr/bin/printf &quot;STOP_MARK\n&quot;
+ExecStopPost=/usr/bin/printf &quot;POST_MARK\n&quot;
+</code></pre>
+<p>静态检查只比较了候选配置字段和两种启动命令，没有在 Linux systemd 管理器中运行两个单元。预期的验收在独立测试环境进行。对成功样本，等待启动命令完成，确认单元状态，再显式停止并观察两个标记。对失败样本，发起一次启动，让管理器完成失败处理，记录启动退出结果和后处理标记。预期出现后处理标记，停止标记应缺席。仅查看进程列表无法判定两个钩子是否执行，最好能针对同一次调用关联日志和状态。再次执行测试前切换干净实例或写入新的用例标识，避免把上一轮的标记算进本轮。</p>
+<h2 id="清理脚本如何辨认资源属于这次启动"><a href="#清理脚本如何辨认资源属于这次启动" class="headerlink" title="清理脚本如何辨认资源属于这次启动"></a>清理脚本如何辨认资源属于这次启动</h2><p>设一个导入任务先在专用目录写暂存文件，再创建一个写入完成的清单，最后才宣告启动完成。如果第二步失败，目录可能只含暂存文件，清单无法作为唯一的清理依据。让每次执行用独立目录，或在第一次写入前确定本次执行的唯一标识。成功停机时，有进程可与之通信的功能可以放在停止路径，暂存目录和残留清单的回收则由后处理根据实际路径和归属判断。如果长期保留的数据也在同一个目录树里，先界定哪些子路径授权清理，再写发生错误时的返回约定。仅凭一个失败状态删除整棵共享目录会影响其他执行。</p>
+<p>可以在目标发行版的独立实例里增加一个只生成部分文件的失败夹具。先验证特定暂存文件确实写过，再验证后处理结束时这个文件消失，旁边的控制文件还在。再测一次文件从未创建的路径，检查后处理是否把“已经干净”当成符合合同的结果。遇到权限不足或归属判断不出来的剩余物，则应明确记录哪项还在，避免以成功退出掩盖真实残留。本文的配置只会写标记，资源夹具和管理器日志尚未执行。</p>
+<p>对这种导入任务，还应把可重跑的清理动作和向管理器报告的结果分开。假设后处理按清单逐项删除两个该次尝试的文件，第一项删除成功、第二项因权限被拒绝。如果脚本退出前只保存一句失败，下次排查难以区分第一项已经清掉还是根本没走到第一项。可以记录每项的所属尝试、目标路径、是否缺失、动作结果和最后检查的状态。再次尝试时，允许第一项已经不在，保留第二项失败的信息和权限证据。这样的记录让值班人员知道应该从哪一个项目继续查，无需为了证明脚本调用过就重复删除。操作记录也不能代替最终的资源观察，写入报告和执行清理可能在不同时间失败。</p>
+<p>还可以构造两次相邻的测试尝试，先安排第一次失败并留下专属目录，然后让第二次成功，在它所在的目录放控制文件。运行第一份清理的测试替身，核对只访问第一份路径。第二次测试采用反向顺序，让成功尝试完成正常停止，再让失败尝试走后处理。两组接受条件应按各自的拥有者判定，即使两次日志的服务结果相同或某条记录缺失，也不允许扩大目录范围。这是应用侧选择；systemd 对何时调用后处理有规定，资源的归属需要由业务程序提供。实际部署在一个单元名下反复运行时，可以把管理器提供的结果保存进诊断记录，但资源范围仍应读取本次尝试已有的清理标识。夹具可先在普通临时目录检验脚本合同，再到目标发行版验证钩子的调度和日志关联，两次验证各自报告证据。</p>
+<p>把单元状态、钩子日志和磁盘证据对应起来，才能区分服务停止、后处理启动和资源清除完成。另一篇<a href="/zh-CN/2026/11/08/systemd-execcondition-skip-failure/">单元启动结果的判读</a>可以配合查阅，这里的对照范围限于正常启动后停止和 <code>ExecStart</code> 明确失败。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://raw.githubusercontent.com/systemd/systemd/v258/man/systemd.service.xml" rel="noopener">systemd.service</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+            <a class="tag tag--delivery" href="/zh-CN/tags/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fsystemd-execstop-successful-start-boundary%2F&text=ExecStart%20%E5%A4%B1%E8%B4%A5%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20ExecStop%20%E6%B2%A1%E6%B8%85%E7%90%86%E5%87%86%E5%A4%87%E5%A5%BD%E7%9A%84%E8%B5%84%E6%BA%90%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fsystemd-execstop-successful-start-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=ExecStart%20%E5%A4%B1%E8%B4%A5%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%20ExecStop%20%E6%B2%A1%E6%B8%85%E7%90%86%E5%87%86%E5%A4%87%E5%A5%BD%E7%9A%84%E8%B5%84%E6%BA%90%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fsystemd-execstop-successful-start-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/23/css-appearance-none-not-control-semantics/">
+              <span>上一篇</span>
+              <strong>勾选外观去掉了，为什么checkbox仍然是选中状态？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/23/nginx-proxy-send-timeout-write-gap/">
+              <span>下一篇</span>
+              <strong>proxy_send_timeout 能限制整次请求上传时长吗？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#一次停机包含两种工作">一次停机包含两种工作</a>
+          
+            <a class="toc-link toc-link--h2" href="#用两个候选单元分辨预期的调用路径">用两个候选单元分辨预期的调用路径</a>
+          
+            <a class="toc-link toc-link--h2" href="#清理脚本如何辨认资源属于这次启动">清理脚本如何辨认资源属于这次启动</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>242</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>152</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/23/gnu-make-optional-include-remake-before-goal/">-include 不报缺失，为何还执行生成文件的配方？</a></h3>
+          <p>2026-12-23</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/23/prometheus-group-presence-not-count/">group 聚合总返回一，为什么不是实例数量？</a></h3>
+          <p>2026-12-23</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/23/cmake-rename-no-replace-result-status/">RENAME NO_REPLACE 遇到已有目标，为什么源文件还在？</a></h3>
+          <p>2026-12-23</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
