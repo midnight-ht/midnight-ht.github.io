@@ -1,0 +1,413 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>用同一个 with 读取，为什么只有一个流会自动关闭？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用两个内存流的读取、关闭和异常结果检验 contextlib.nullcontext 的借用合同。">
+  
+  
+    <meta name="keywords" content="contextlib nullcontext,borrowed stream,resource ownership">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/23/python-nullcontext-borrowed-stream-ownership/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="用同一个 with 读取，为什么只有一个流会自动关闭？ | Midnight blog">
+    <meta property="og:description" content="用两个内存流的读取、关闭和异常结果检验 contextlib.nullcontext 的借用合同。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/","name":"用同一个 with 读取，为什么只有一个流会自动关闭？ | Midnight blog","description":"用两个内存流的读取、关闭和异常结果检验 contextlib.nullcontext 的借用合同。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/","headline":"用同一个 with 读取，为什么只有一个流会自动关闭？","description":"用两个内存流的读取、关闭和异常结果检验 contextlib.nullcontext 的借用合同。","inLanguage":"zh-CN","datePublished":"2026-12-22T19:09:46.000Z","dateModified":"2026-12-22T19:09:46.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/contextlib.html#contextlib.nullcontext"],"keywords":"Python, Backend"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"用同一个 with 读取，为什么只有一个流会自动关闭？","item":"https://www.zyweb.vip/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/" selected>zh-CN</option><option value="/en/2026/12/23/python-nullcontext-borrowed-stream-ownership/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/" selected>zh-CN</option><option value="/en/2026/12/23/python-nullcontext-borrowed-stream-ownership/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-22T19:09:46.000Z">2026-12-23</time>
+    </div>
+
+    <h1>用同一个 with 读取，为什么只有一个流会自动关闭？</h1>
+
+    
+      <p class="post-hero__summary">用两个内存流的读取、关闭和异常结果检验 contextlib.nullcontext 的借用合同。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-22T19:09:46.000Z">2026-12-23</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/23/python-nullcontext-borrowed-stream-ownership/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/23/python-nullcontext-borrowed-stream-ownership/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>在入口声明谁拥有流。</li><li>验收关闭行为和读取位置。</li><li>保留异常传播义务。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>调用者把已打开的流交给一个函数时，可以用 <code>contextlib.nullcontext(stream)</code> 在共同的 <code>with</code> 代码里借用它。进入时会得到传入的对象，退出时不会替调用者关闭它，块里的异常也会正常往外传。函数自己打开的流则应交给它原本的上下文管理器。把这两种来源放进同一个函数，真正需要明确的是关闭责任和读取副作用。</p>
+<h2 id="所有权从入口判断"><a href="#所有权从入口判断" class="headerlink" title="所有权从入口判断"></a>所有权从入口判断</h2><p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/contextlib.html#contextlib.nullcontext">Python 的 contextlib 文档</a> 把 <code>nullcontext</code> 定义为退出时不做额外处理的上下文管理器，并提供文件路径与外部文件对象共用一个块的例子。它的作用是让两条分支共享块里的操作。对路径分支，函数调用打开操作并持有上下文，读取成功或抛出异常后都走资源原有的退出逻辑。对借用分支，函数只持有一个能返回对象的包装。包装不会转发这个对象的进入或退出方法，选择它之前应该先确认对象已经处于可读状态。</p>
+<p>一个导入工具可能既支持从临时文件读表头，也支持消费上传处理器交过来的同一个流。如果接口接收路径时由工具负责打开与关闭，路径分支在失败时也不会留下工具自己的文件句柄。调用者交来流时，可能在读取表头后还要按返回的格式读取后半段，或把后续处理交给另一个解析器。假如两个分支都直接用流自己的上下文，在文件对象这一类退出会关闭的资源上，表头读取能返回预期结果，调用方接着读取时才会出错。若测试只验证返回的字段，资源关闭这个破坏性副作用会被漏掉。</p>
+<h2 id="用两个内存流观察退出"><a href="#用两个内存流观察退出" class="headerlink" title="用两个内存流观察退出"></a>用两个内存流观察退出</h2><p>以下夹具使用了相同内容的两个内存流。第一个模拟由调用者借出的对象，第二个模拟由函数负责退出的资源。这里没有打开真实磁盘文件，也没有测量上传延迟。读取函数对两边执行同样的一次逐行读取，结果都是 <code>a</code>。随后测试资源本身的状态，前者仍然打开，后者已经关闭。对借用流继续读取得到 <code>b</code>，说明游标跟着读取前进了。异常分支再人为抛出一个运行时错误，外层能捕获它，同时借用对象仍处于打开状态。</p>
+<pre><code class="python">from contextlib import nullcontext
+from io import StringIO
+
+borrowed = StringIO(&quot;a\nb&quot;)
+owned = StringIO(&quot;a\nb&quot;)
+
+def read_one(manager):
+    with manager as stream:
+        return stream.readline().strip()
+
+assert read_one(nullcontext(borrowed)) == read_one(owned) == &quot;a&quot;
+assert owned.closed and not borrowed.closed
+assert borrowed.read() == &quot;b&quot;
+
+try:
+    with nullcontext(borrowed):
+        raise RuntimeError(&quot;synthetic failure&quot;)
+except RuntimeError:
+    assert not borrowed.closed
+else:
+    raise AssertionError(&quot;failure was suppressed&quot;)
+print(&quot;owned closed, borrowed open, failure propagated&quot;)
+borrowed.close()
+</code></pre>
+<p>异常断言和状态断言要一起保留。如果开发者用一个吞异常的上下文替代包装，测试仍可能看到流保持打开，却误判失败已经传到业务层。如果测试还需要区分是读操作失败还是解析失败，可以把假异常注入到会实际访问流的测试替身，再观察入口向调用方提供的异常及其原因。不要用一次成功调用推出任意第三方流的退出效果，那个结论依赖该对象自己的协议。</p>
+<p>若接口用同一个参数接受路径或流，测试还要覆盖输入类型判断可能选错的情况。假设处理器接收了一个包装过的上传对象，只实现了二进制读取，没有实现上下文协议。借用分支在它已经打开的前提下仍然可以工作。若判断代码只接受某个标准库流类型，把这样的对象落入路径分支，就会在打开之前出错。可以由调用者明确选择路径入口或流入口，也可以在保留双形态入口时用符合合同的替身验证路由。相反，一个同时提供流接口和路径协议的对象不能靠猜测明确所有权，公开规则应告诉调用方哪种形态优先，或者要求显式选择。</p>
+<p>再加一条由路径入口打开资源的测试，可以为打开操作提供受控替身，记录调用总次数和进入退出的顺序。在这个替身返回有效的流后，让解析步骤失败，核对退出发生一次且同一个错误能传给上层。若真实系统也需要核对操作系统资源释放，把集成样例指向临时文件，并探测实际对象状态而不是把模拟次数当成文件已经释放的证据。借用分支另用已经处于非初始位置的流，验证没有再次打开和没有隐式回到起点。这里新增的是验收建议，真实文件还没有执行。这能排除把包装是否可用和接口是否选了正确所有权混在一起。</p>
+<h2 id="把读取位置单独写进接口"><a href="#把读取位置单独写进接口" class="headerlink" title="把读取位置单独写进接口"></a>把读取位置单独写进接口</h2><p>有的消费者想先看文件签名，再把整份文件交给另一个组件。如果要求从原位置读取，调用方需要知道对象支持定位，且当前操作能在结束时把位置恢复到读之前。包装一个流不会提供定位能力。HTTP 请求体等有可能只能向前消费的输入要另行设计，常见做法是在协议里明确已消费的前缀，或者让上游在受控内存预算下保存确实需要重读的部分。这里的选择取决于后续操作需要的是剩余流、完整载荷还是独立副本。若调用方接受从当前点继续，就应把消费了多少和错误以后是否可继续分别写清楚。</p>
+<p>验收时可以在调用方和被调方约定三个检查点。正常返回时检查资源状态和下一次读取结果。异常后检查公开错误及对象状态，由调用方自己决定是否继续使用或关闭。如果确实承诺恢复位置，还要从非零偏移开始测试，把恢复到起始位置与重置到文件开头区分开。多个读者共享同一个游标时，需要并发或访问顺序约束，包装器本身没有提供这个约束。</p>
+<p>如果传入的参数种类多到需要统一清理多项资源，先逐项标注拥有者，之后再讨论怎么组织退出动作。相关的<a href="/zh-CN/2026/11/14/python-exitstack-pop-all-ownership/">退出栈所有权交接</a>讨论了另一种场景，也就是已登记的清理动作由谁接手。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/contextlib.html#contextlib.nullcontext" rel="noopener">Python 3.14 contextlib — nullcontext</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--backend" href="/zh-CN/tags/Backend/">Backend</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fpython-nullcontext-borrowed-stream-ownership%2F&text=%E7%94%A8%E5%90%8C%E4%B8%80%E4%B8%AA%20with%20%E8%AF%BB%E5%8F%96%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AA%E6%9C%89%E4%B8%80%E4%B8%AA%E6%B5%81%E4%BC%9A%E8%87%AA%E5%8A%A8%E5%85%B3%E9%97%AD%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fpython-nullcontext-borrowed-stream-ownership%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=%E7%94%A8%E5%90%8C%E4%B8%80%E4%B8%AA%20with%20%E8%AF%BB%E5%8F%96%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AA%E6%9C%89%E4%B8%80%E4%B8%AA%E6%B5%81%E4%BC%9A%E8%87%AA%E5%8A%A8%E5%85%B3%E9%97%AD%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fpython-nullcontext-borrowed-stream-ownership%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/23/python-textwrap-shorten-collapse-before-width/">
+              <span>上一篇</span>
+              <strong>没有超出宽度，shorten 为什么仍改掉了空白？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/23/python-enum-alias-iteration-wire-names/">
+              <span>下一篇</span>
+              <strong>Enum 能按旧名读取，为什么遍历时却找不到它？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#所有权从入口判断">所有权从入口判断</a>
+          
+            <a class="toc-link toc-link--h2" href="#用两个内存流观察退出">用两个内存流观察退出</a>
+          
+            <a class="toc-link toc-link--h2" href="#把读取位置单独写进接口">把读取位置单独写进接口</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>242</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>152</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>127</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/23/python-datetime-isoformat-timespec-truncation/">两次事件不同，为什么 ISO 毫秒字符串完全一样？</a></h3>
+          <p>2026-12-23</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/23/python-decimal-localcontext-precision-flags-restore/">localcontext 退出后精度恢复，已经算出的值会恢复吗？</a></h3>
+          <p>2026-12-23</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/23/python-enum-alias-iteration-wire-names/">Enum 能按旧名读取，为什么遍历时却找不到它？</a></h3>
+          <p>2026-12-23</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

@@ -1,0 +1,397 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Redis GETRANGE 为什么可能只返回半个 UTF-8 字符？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 Redis 7.4.12 的原始字节对照，检查包含端点、负索引和客户端 UTF-8 解码。">
+  
+  
+    <meta name="keywords" content="Redis,Redis GETRANGE,UTF-8,byte offsets">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Redis GETRANGE 为什么可能只返回半个 UTF-8 字符？ | Midnight blog">
+    <meta property="og:description" content="用 Redis 7.4.12 的原始字节对照，检查包含端点、负索引和客户端 UTF-8 解码。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/","name":"Redis GETRANGE 为什么可能只返回半个 UTF-8 字符？ | Midnight blog","description":"用 Redis 7.4.12 的原始字节对照，检查包含端点、负索引和客户端 UTF-8 解码。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/","headline":"Redis GETRANGE 为什么可能只返回半个 UTF-8 字符？","description":"用 Redis 7.4.12 的原始字节对照，检查包含端点、负索引和客户端 UTF-8 解码。","inLanguage":"zh-CN","datePublished":"2026-12-22T19:09:46.000Z","dateModified":"2026-12-22T19:09:46.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://redis.io/docs/latest/commands/getrange/","https://raw.githubusercontent.com/redis/redis/7.4.12/src/t_string.c"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Redis GETRANGE 为什么可能只返回半个 UTF-8 字符？","item":"https://www.zyweb.vip/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/" selected>zh-CN</option><option value="/en/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/" selected>zh-CN</option><option value="/en/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-22T19:09:46.000Z">2026-12-23</time>
+    </div>
+
+    <h1>Redis GETRANGE 为什么可能只返回半个 UTF-8 字符？</h1>
+
+    
+      <p class="post-hero__summary">用 Redis 7.4.12 的原始字节对照，检查包含端点、负索引和客户端 UTF-8 解码。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-22T19:09:46.000Z">2026-12-23</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/23/redis-getrange-byte-offset-utf8-boundary/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/23/redis-getrange-byte-offset-utf8-boundary/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>GETRANGE 以字节为单位</li><li>解码前验证范围</li><li>空字节无法确定来由</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Redis 保存 A中B，GETRANGE 取位置 1 到 1 时只返回 e4 这一个十六进制字节。它不是一个完整的 UTF-8 字符。GETRANGE 按存储字节切片，两个端点都包括；它不会根据显示字符修正下标。客户端如果把所有结果直接当作完整 UTF-8 解码，就可能在此处报错，或者替换成一个占位符。</p>
+<h2 id="让原始字节说明范围"><a href="#让原始字节说明范围" class="headerlink" title="让原始字节说明范围"></a>让原始字节说明范围</h2><p>Redis 的命令页说明 GETRANGE 采用包含端点，负索引从末尾计数，超出字符串会按实际范围限制。Redis 7.4.12 的 getrangeCommand 读取缓冲区长度，并按偏移构造结果。命令手册使用字符描述末端例子；多字节输入时应按该版本的字节行为验证。编辑使用无公开端口的隔离容器，并通过脚本打印 CLI 原始回复的十六进制，移除 CLI 作为输出分隔添加的末尾换行。<a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/getrange/">Redis GETRANGE</a> · <a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/redis/redis/7.4.12/src/t_string.c">7.4.12 字符串命令源码</a></p>
+<pre><code class="text">SET label A中B
+GETRANGE label 0 -1
+GETRANGE label 1 1
+GETRANGE label 1 3
+GETRANGE label -1 -1
+GETRANGE label 9 10
+GETRANGE missing 0 -1
+</code></pre>
+<p>整条内容为 41e4b8ad42。范围 1 到 1 得 e4，1 到 3 得 e4b8ad，-1 到 -1 得 42。两个超出或缺失案例返回空字节串。本例正好让多字节字形居中，容易看出位置 1 是它的第一个字节。完整字节序列可以解成中，单字节 e4 不能单独解成完整的 UTF-8 字符。没有测试任意客户端怎样呈现解码错误。</p>
+<h2 id="调用方先选字节还是文字"><a href="#调用方先选字节还是文字" class="headerlink" title="调用方先选字节还是文字"></a>调用方先选字节还是文字</h2><p>如果任务要截取二进制数据、比较字节范围或读取协议片段，原样接收字节更符合合同。若目的是界面显示某一段文字，应由实际处理文本的软件使用定义好的单位。</p>
+<p>一个具体区分是下载某个固定字段的字节片段与给用户显示标题预览。前者的接口可以明确指定原始序列及字节范围，即使它只有半个字符，接收方也会按自己的协议等待后续字节。后者希望返回可显示的完整文本，不能只从字节数量估计能显示几个字形。可以先获得完整且已确定编码的文本，再按应用需要选择截取逻辑。若需要传输被分成多段的 UTF-8 输入，解码器是否能够保留未完成序列也要按实际实现测试，不能仅将每一段分别解码后拼接。</p>
+<p>务必记录原始输入如何形成。不同来源可能先经裁剪、规范化、编码转换、转义或拼接。两份看起来相同的文本也未必使用相同字节，存储层只能看到收到的那份序列。若下游的范围来自另一个系统，应检查两个系统是对同一快照和相同编码进行索引。这次夹具是一段明确的 UTF-8 常量，没有执行跨语言编码转换。产品验收可以额外选择多字节字符、组合字形和其他需要支持的文本类别，验证业务取得的是预期单位而不是另一份客户端恰巧能渲染的输出。</p>
+<p>排查问题时先保存原始返回字节及实际坐标，再观察应用解码的结果。日志只记录替换字符时，维护者无法确认是存储内容有问题，还是请求截断了前后字节，或者解码器采用了另一个编码。保存少量合成数据做最小重现，用已知完整编码和边界结果比对；对于真实数据，需按业务要求控制诊断样本的内容，以便不让用户的全文进入日志。只验证界面能显示一个字符，无法证明字节范围的合同正确。</p>
+<p>如果要把字节范围定义成可重试的 API，建议把左端、右端和单位保留在请求记录。在修改允许的最大窗口时，单点区间和跨字符边界的区间都要单独验证。即使 GETRANGE 的结果是合法 UTF-8，也可能包含完整但不属于请求窗口的若干字符。用已知字节与已知展示文本分别断言，捕捉这两类不同错误。不要用“客户端没抛异常”替代范围验证。</p>
+<p>此外，回归测试还应明确空键、空值、在有效字符串末尾之外三个输入。当前运行只比对末尾外区间与缺失键，已有但整体为空的键是建议补做的一项。若接口带有可见性或状态要求，应在业务层选择如何报告这些输入，不必要求 GETRANGE 的同一个字节回复承担这层信息。</p>
+<p>可在分页验收里专门检查重叠和跳空。如果上一个窗口包含右端点，下一段应从其后开始；若把右端当成排除位置则可能重复读一字节。需要重组内容时，先用合成字符串断言合并后的完整字节，再交给解码器，不依赖单个分片能够独立渲染。语言运行库里的字符串索引和用户看到的字形不一定相同；不能只看结果有几个字符就认为整数下标可以照搬。另一种 Redis 范围单位的讨论见 <a href="/zh-CN/2026/12/20/redis-bitcount-byte-bit-range-unit/">BITCOUNT 的字节与位边界</a>。</p>
+<p>一些接口使用右端不包含的范围。向 GETRANGE 传参前，应验证非空范围和边界转换，避免让本来不需要读取的窗口变成负值索引。若文本可能因并发写入发生变化，还应确认计算范围所用的是哪一份值。本例仅观察一个固定字串，不保证其他写入者存在时连续请求读到同一版本。</p>
+<h2 id="空结果能说明没有键吗？"><a href="#空结果能说明没有键吗？" class="headerlink" title="空结果能说明没有键吗？"></a>空结果能说明没有键吗？</h2><p>不能。样本里范围完全超出和缺失键都给空字节。要区分实际空值与没有对象，应用应使用适合自己一致性需求的附加证据，而非从一次空子串反推。验收时分别覆盖正常完整字节、非字符边界，以及已有键但无数据可截的情况。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/getrange/" rel="noopener">Redis GETRANGE command</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/redis/redis/7.4.12/src/t_string.c" rel="noopener">Redis 7.4.12 t_string.c — getrangeCommand</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--redis" href="/zh-CN/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fredis-getrange-byte-offset-utf8-boundary%2F&text=Redis%20GETRANGE%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AF%E8%83%BD%E5%8F%AA%E8%BF%94%E5%9B%9E%E5%8D%8A%E4%B8%AA%20UTF-8%20%E5%AD%97%E7%AC%A6%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fredis-getrange-byte-offset-utf8-boundary%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Redis%20GETRANGE%20%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AF%E8%83%BD%E5%8F%AA%E8%BF%94%E5%9B%9E%E5%8D%8A%E4%B8%AA%20UTF-8%20%E5%AD%97%E7%AC%A6%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fredis-getrange-byte-offset-utf8-boundary%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/23/duckdb-regexp-extract-all-named-match-shape/">
+              <span>上一篇</span>
+              <strong>DuckDB regexp_extract_all 怎样把多个捕获组装进匹配结构？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/23/python-textwrap-shorten-collapse-before-width/">
+              <span>下一篇</span>
+              <strong>没有超出宽度，shorten 为什么仍改掉了空白？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#让原始字节说明范围">让原始字节说明范围</a>
+          
+            <a class="toc-link toc-link--h2" href="#调用方先选字节还是文字">调用方先选字节还是文字</a>
+          
+            <a class="toc-link toc-link--h2" href="#空结果能说明没有键吗？">空结果能说明没有键吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>242</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>152</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>127</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/22/redis-xinfo-groups-lag-unknown/">Redis 消费组 lag 为 NULL、0 与 pending 是三件事</a></h3>
+          <p>2026-12-22</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/redis-copy-destination-replace-expiry/">Redis COPY 返回零，目标数据还在吗？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/redis-bitcount-byte-bit-range-unit/">Redis BITCOUNT 坐标写成 1 到 1，为什么有两个答案？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
