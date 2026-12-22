@@ -1,0 +1,401 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 如何约束一行正好只填一个字段？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 num_nonnulls 约束两个可选字段正好一个非空，同时保留内容验证和事务边界。">
+  
+  
+    <meta name="keywords" content="PostgreSQL,num_nonnulls,CHECK,PostgreSQL">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/23/postgres-num-nonnulls-exactly-one-check/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 如何约束一行正好只填一个字段？ | Midnight blog">
+    <meta property="og:description" content="用 num_nonnulls 约束两个可选字段正好一个非空，同时保留内容验证和事务边界。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/","name":"PostgreSQL 如何约束一行正好只填一个字段？ | Midnight blog","description":"用 num_nonnulls 约束两个可选字段正好一个非空，同时保留内容验证和事务边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/","headline":"PostgreSQL 如何约束一行正好只填一个字段？","description":"用 num_nonnulls 约束两个可选字段正好一个非空，同时保留内容验证和事务边界。","inLanguage":"zh-CN","datePublished":"2026-12-22T19:07:24.000Z","dateModified":"2026-12-22T19:07:24.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/functions-comparison.html","https://www.postgresql.org/docs/18/ddl-constraints.html"],"keywords":"PostgreSQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 如何约束一行正好只填一个字段？","item":"https://www.zyweb.vip/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/" selected>zh-CN</option><option value="/en/2026/12/23/postgres-num-nonnulls-exactly-one-check/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/" selected>zh-CN</option><option value="/en/2026/12/23/postgres-num-nonnulls-exactly-one-check/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-22T19:07:24.000Z">2026-12-23</time>
+    </div>
+
+    <h1>PostgreSQL 如何约束一行正好只填一个字段？</h1>
+
+    
+      <p class="post-hero__summary">用 num_nonnulls 约束两个可选字段正好一个非空，同时保留内容验证和事务边界。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-22T19:07:24.000Z">2026-12-23</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/23/postgres-num-nonnulls-exactly-one-check/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/23/postgres-num-nonnulls-exactly-one-check/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>用计数表达恰好一个</li><li>独立验证空值与内容</li><li>切换字段时检查整个行</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>一条通知记录可以填邮箱，也可以填电话，但不能两个都填或两个都没有。PostgreSQL 可以在表上声明 CHECK (num_nonnulls(email,phone)=1)。它数的是同一行里的非 SQL NULL 参数，正好一个才接受。如果邮箱给的是空字符串，数据库仍把它算作存在；格式、长度和空白规则需要由接口另行定义。</p>
+<h2 id="先把条件写成可以验收的表约束"><a href="#先把条件写成可以验收的表约束" class="headerlink" title="先把条件写成可以验收的表约束"></a>先把条件写成可以验收的表约束</h2><p>num_nonnulls 返回实参中非空值的个数，num_nulls 则数空值。唯一需要数清楚的是你的合同是恰好一个，还是至少一个。前者用等于一，后者可改成大于等于一；若两个都可以缺失，只想禁止二者并存，则是另一种约束。PostgreSQL 的普通 CHECK 在表达式为 true 或 SQL NULL 时都通过，因此使用可能产生未知结果的比较拼接逻辑前，要检查全 NULL 的输入是否被拒绝。本例计数规则让两个空参数返回零，等于一为假。<a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/functions-comparison.html">PostgreSQL 18 比较函数</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/ddl-constraints.html">CHECK 约束</a></p>
+<p>编辑用 PostgreSQL 18.7 在隔离实例执行以下夹具。两条预期失败的语句在支持继续执行的会话中作为独立语句运行。</p>
+<pre><code class="sql">CREATE TEMP TABLE channel(
+  email text, phone text,
+  CONSTRAINT one_channel CHECK (num_nonnulls(email,phone)=1)
+);
+INSERT INTO channel VALUES (&#39;sample@example.invalid&#39;,NULL);
+INSERT INTO channel VALUES (NULL,&#39;5550100&#39;);
+INSERT INTO channel VALUES (NULL,NULL);
+INSERT INTO channel VALUES (&#39;sample@example.invalid&#39;,&#39;5550100&#39;);
+INSERT INTO channel VALUES (&#39;&#39;,NULL);
+SELECT count(*),count(*) FILTER (WHERE email=&#39;&#39;) FROM channel;
+</code></pre>
+<p>单邮箱和单电话都通过，两个 NULL 和两个非 NULL 都违反 one_channel。空字符串配 NULL 通过，最终三条记录中有一条空邮箱。夹具不证明邮箱地址存在或电话可联通；它只检查 SQL 行中的值是否有数量约束。</p>
+<h2 id="把存在规则和内容规则分开"><a href="#把存在规则和内容规则分开" class="headerlink" title="把存在规则和内容规则分开"></a>把存在规则和内容规则分开</h2><p>应用若想让只有空格的输入也表示缺失，应确定是接收时归一成 NULL，还是直接拒绝。这会影响历史数据的解释。</p>
+<p>一份可执行的验收表可以把入口值与数据库值各留一列。对于没有提供邮箱的请求，记录它是否省略字段还是显式写入空值；对于邮箱为空字符串和只包含空白的请求，记录接口按合同拒绝还是归一化。然后检查归一结果进入 SQL 后是否满足恰好一个。不要用最终状态码代替具体数据观察，因为同一个错误码可能同时来自缺少渠道、同时提供两种渠道或内容格式不符。</p>
+<p>当业务允许通过两种来源写入时，还要测试它们是否采用相同规则。例如网页表单把空框转换为 NULL，同步程序却把空框存成空字符串。两个写入工具都可能报告成功，但同一个逻辑意图在数据库返回不同结果。改动之前先抽几条已有记录，查是否有空字符串、空白以及双值。若需要保留原始输入以便审核，应选择明确的原始字段存储，把实际判断所用的值放进归一化后的渠道字段。这样不会因为修补表示丢掉原始记录。</p>
+<p>在约束上线之前，按具体产品规则挑一组正反样本。恰好一个合法值是正例；零个、两个、空字符串且没有有效联系方式则分别表示不同方面的问题。后一个示例在本篇数据库夹具恰好能通过，因此不能只观察新约束就认定应用已解决内容问题。写入入口可能是后台导入、普通表单或批量同步。让每种入口运行同一个结构化输入清单，检查数据库所见与用户收到的结果。</p>
+<p>历史库如果已经存了若干同时具备两种联系方式的记录，先由业务确定哪一种是用户真正选择的渠道，不要把另一项数据机械删掉。可以保留未选渠道为独立历史字段，或改成每个用户可以有多条可联系记录、另有单独的主要渠道字段。这个决定改变的是业务模型。数据库中的恰好一个约束只适合约束那组真正互斥的字段，不能用它限制合法的多渠道数据。</p>
+<p>最后为更新和导入留一份验证记录。先读取已提交记录，检查旧选择，然后执行产品的正式更新入口，再读取新选择和另一项是否已清空。测试失败时按数据含义区分没有渠道、存在多个渠道和渠道内容无效。将这个验收与唯一性、可送达性和接口幂等性分开，才能明确一次失败究竟应该退回用户重填，还是触发另一个处理流程。这里的夹具不涉及这些额外保证。</p>
+<p>如果以后添加第三个渠道，记得同时更新业务接口与计数表达式。旧服务若仍然只识别前两项，它可能会把支持第三项的记录误作没有渠道。验收可用两版客户端打开同一批合成记录，核对是否能按明确的兼容策略处理新增值。如果读写接口先丢弃空字符串，就要确认数据库看到的是 NULL，并用全空输入实际触发约束。如果内容标准并未一致，数据库层的排他约束能保障个数，却不能替其他校验承担格式含义。</p>
+<p>该模式适合同一行中的几个可选字段。若“恰好一个渠道”实际跨多行、跨表或来自多个外部来源，就要另外维护关系和状态。CHECK 只表述当前记录的条件。另外，若新加规则作用于已有数据，需独立核对存量和上线过程，见 <a href="/zh-CN/2026/12/19/postgres-not-valid-constraint-new-writes/">PostgreSQL NOT VALID 如何处理新写入</a>。</p>
+<h2 id="更换渠道时怎样验收？"><a href="#更换渠道时怎样验收？" class="headerlink" title="更换渠道时怎样验收？"></a>更换渠道时怎样验收？</h2><p>一次编辑可能同时清空旧字段并写入新字段。把两处变化写成同一行的同一条更新，再验证最后哪些值已落盘。若使用两条独立更新，第一条就可能造成临时的全空或都有值，无法达到应用预期。本次只执行了插入的边界案例，未跑真实渠道迁移和应用更新。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/functions-comparison.html" rel="noopener">PostgreSQL 18 comparison functions — num_nonnulls</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/ddl-constraints.html" rel="noopener">PostgreSQL 18 constraints — CHECK</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fpostgres-num-nonnulls-exactly-one-check%2F&text=PostgreSQL%20%E5%A6%82%E4%BD%95%E7%BA%A6%E6%9D%9F%E4%B8%80%E8%A1%8C%E6%AD%A3%E5%A5%BD%E5%8F%AA%E5%A1%AB%E4%B8%80%E4%B8%AA%E5%AD%97%E6%AE%B5%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fpostgres-num-nonnulls-exactly-one-check%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E5%A6%82%E4%BD%95%E7%BA%A6%E6%9D%9F%E4%B8%80%E8%A1%8C%E6%AD%A3%E5%A5%BD%E5%8F%AA%E5%A1%AB%E4%B8%80%E4%B8%AA%E5%AD%97%E6%AE%B5%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F23%2Fpostgres-num-nonnulls-exactly-one-check%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/23/product-story-split-not-layer-task/">
+              <span>上一篇</span>
+              <strong>前后端任务都完成了，用户故事为什么还没法验收？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/23/duckdb-regexp-extract-all-named-match-shape/">
+              <span>下一篇</span>
+              <strong>DuckDB regexp_extract_all 怎样把多个捕获组装进匹配结构？</strong>
+              <small>2026-12-23</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#先把条件写成可以验收的表约束">先把条件写成可以验收的表约束</a>
+          
+            <a class="toc-link toc-link--h2" href="#把存在规则和内容规则分开">把存在规则和内容规则分开</a>
+          
+            <a class="toc-link toc-link--h2" href="#更换渠道时怎样验收？">更换渠道时怎样验收？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>241</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>147</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>126</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/22/postgres-reloptions-explicit-catalog/">PostgreSQL reloptions 为空，还能判断表参数吗？</a></h3>
+          <p>2026-12-22</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/21/postgres-jsonb-path-exists-predicate-item/">PostgreSQL JSONPath 判成 false，为什么 exists 却为 true？</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/postgres-width-bucket-boundary-direction/">PostgreSQL width_bucket 的边界值为什么落在下一桶？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
