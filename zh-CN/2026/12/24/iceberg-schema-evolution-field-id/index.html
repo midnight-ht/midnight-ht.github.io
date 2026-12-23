@@ -1,0 +1,388 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Iceberg 删掉再加回同名列，旧值会回来吗？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="从 Iceberg 字段 ID 解释改名、删列重加和旧文件空值，用两代分拣记录设计 schema 迁移验收。">
+  
+  
+    <meta name="keywords" content="Iceberg,field ID,schema evolution,column projection">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/24/iceberg-schema-evolution-field-id/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Iceberg 删掉再加回同名列，旧值会回来吗？ | Midnight blog">
+    <meta property="og:description" content="从 Iceberg 字段 ID 解释改名、删列重加和旧文件空值，用两代分拣记录设计 schema 迁移验收。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/","name":"Iceberg 删掉再加回同名列，旧值会回来吗？ | Midnight blog","description":"从 Iceberg 字段 ID 解释改名、删列重加和旧文件空值，用两代分拣记录设计 schema 迁移验收。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/","headline":"Iceberg 删掉再加回同名列，旧值会回来吗？","description":"从 Iceberg 字段 ID 解释改名、删列重加和旧文件空值，用两代分拣记录设计 schema 迁移验收。","inLanguage":"zh-CN","datePublished":"2026-12-23T19:21:16.000Z","dateModified":"2026-12-23T19:21:16.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://iceberg.apache.org/spec/#column-projection","https://iceberg.apache.org/docs/latest/evolution/#schema-evolution"],"keywords":"Apache Iceberg"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Iceberg 删掉再加回同名列，旧值会回来吗？","item":"https://www.zyweb.vip/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/" selected>zh-CN</option><option value="/en/2026/12/24/iceberg-schema-evolution-field-id/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/" selected>zh-CN</option><option value="/en/2026/12/24/iceberg-schema-evolution-field-id/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--apache-iceberg">Apache Iceberg</span>
+      <time datetime="2026-12-23T19:21:16.000Z">2026-12-24</time>
+    </div>
+
+    <h1>Iceberg 删掉再加回同名列，旧值会回来吗？</h1>
+
+    
+      <p class="post-hero__summary">从 Iceberg 字段 ID 解释改名、删列重加和旧文件空值，用两代分拣记录设计 schema 迁移验收。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-23T19:21:16.000Z">2026-12-24</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/24/iceberg-schema-evolution-field-id/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>改名保留字段 ID</li><li>同名重加获取新身份</li><li>遗留文件映射独立验收</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>在 Iceberg 表里删除 <code>route</code>，再加回同名列，通常不会让新列读到原来那批值。表结构变更时，改名保留字段 ID，添加字段则分配新 ID。当前表结构里的新 <code>route</code> 会按新编号读取。如果老文件带有字段编号，并且新表字段可空且没有设置非空初始默认值，历史行在新列中读到的是空值。审核迁移时，先问旧数据和新接口是否应该共享字段身份，再决定写哪种变更。</p>
+<h2 id="两种改法，两份历史记录"><a href="#两种改法，两份历史记录" class="headerlink" title="两种改法，两份历史记录"></a>两种改法，两份历史记录</h2><p><a target="_blank" rel="noopener" href="https://iceberg.apache.org/spec/#column-projection">Iceberg 表规范的列投影规则</a>以字段 ID 对应数据文件中的列。旧文件写入时的列名和顺序可以与当前表结构不同，读取器应按 ID 投影。Iceberg 的<a target="_blank" rel="noopener" href="https://iceberg.apache.org/docs/latest/evolution/#schema-evolution">结构演进文档</a>因此把新列和已有同名列的旧值隔开。它也说明了这些结构更新属于元数据变更，执行更新不需要重写文件。这两个保证可以同时成立，旧文件仍保存原值，新字段读取时却没有匹配的列。</p>
+<p>用一个假设的分拣表看区别。本节的字段编号、文件和读数是根据规范做的手算例子，没有运行 Iceberg 引擎。旧文件给历史包裹 <code>P1</code> 写入路线 <code>west</code>，文件中的列带有编号十二。业务把原路线改名为 <code>planned_route</code>，同时需要一个名为 <code>route</code> 的字段表示装车时最终决定的路线。后者是上线后才采集的事实，历史文件里没有。假定新增字段是可空的，旧记录没有其它初始默认值。</p>
+<pre><code class="text">旧文件 F1：id#1 = P1，route#12 = west
+当前表结构：id#1，planned_route#12，route#24
+预期旧记录：P1，west，NULL
+
+新文件 F2：id#1 = P2，planned_route#12 = west，route#24 = north
+预期新记录：P2，west，north
+</code></pre>
+<p>老文件仍以旧标签保存计划路线。新的表读取计划路线时，按编号十二提取到 <code>west</code>。读取编号二十四时，在老文件中没有对应内容，得到空值。若改动只是打算把原路线换个名称，按 ID 保持连续会保留 <code>west</code>；若把旧列删除再新增同名列，那么新 ID 的当前投影无法访问旧 ID 的值。调整字段顺序同样无法让某个新列接收预期字段的数据。因为对来自两代文件的行，关键是它们能否对上相应的 ID。</p>
+<p>业务上空值可以是正确答案。如果用原计划路线给所有老包裹补上最终装车路线，表看起来更整齐，报表却会把计划当成实际。可在指标定义里让历史记录的最终路线保持未知，并检查按最终路线的统计是否明确处理缺失。只有存在可追溯的历史装车记录时，补数才有合理依据。这个决策应单独审核，避免看到同名字段以后自动延续了含义。</p>
+<h2 id="何时保留同一个-ID"><a href="#何时保留同一个-ID" class="headerlink" title="何时保留同一个 ID"></a>何时保留同一个 ID</h2><p>接口只改名时，保留字段 ID 可以让支持 Iceberg 投影的读者继续看到同一列数据。使用旧列名的 SQL、视图、固定输出名或业务映射仍要逐项检查。字段 ID 保持不变，无法替这些调用方改查询文本。可在变更前运行同一读取场景并保存输出契约，再明确表内新名字和对外保留的旧标签是否需要一段兼容期。若消费者直接解析历史 Parquet 文件，还必须识别它并不通过同一套表投影进行读取，名字和位置在那条路径上会有自己的含义。</p>
+<p>如果业务定义不再相同，留下两个字段通常比重新借用一个名字更容易审阅。用旧字段承载历史语义，用新字段描述新的状态，消费者可以明确选择。必须删除旧列时，变更单应解释哪类历史比较将失去一部分字段数据，以及应用怎样分辨历史记录和新规则产出的记录。表里能查到旧文件，也无法证明当前结构还暴露旧 ID。物理文件何时能移除属于另一项验收，相关的<a href="/zh-CN/2026/11/08/iceberg-snapshot-orphan-retention/">快照与孤儿文件说明</a>讨论的是文件引用边界。</p>
+<p>验收时可选一份清楚写于变更前的文件，以及一份用新结构写出的文件。两份记录最好有不同路线值。把字段位置和字段名交换，仍应从各自正确的身份读出值。如果两份样本所有路线都恰好相同，投影串列也可能通过数值对比。对照时保留字段 ID、包裹键、行所属版本、计划路线和实际路线。测试若只写一条新记录读回，会完全错过新旧文件共存的分支。可以再把一条历史读数作为报表验收值。以历史包裹作为查询条件，在变更后检查计划路线仍为 west，最终路线保持未知；再用一条新包裹核对两个值各自取自正确的列。导出数据若先做了缺失值填补，另留一条绕过填补的检查，否则错误投影会被默认文本遮住。交接时把原文件字段、表当前字段和报表列名称放在同一份记录中，就能识别是表内投影错误，还是报表仍按照旧名称选列。</p>
+<h2 id="历史文件本身没有字段-ID-呢"><a href="#历史文件本身没有字段-ID-呢" class="headerlink" title="历史文件本身没有字段 ID 呢"></a>历史文件本身没有字段 ID 呢</h2><p>遗留数据导入要单独验证。规范为没有字段 ID 的数据规定了补救路径，包括适用时从 identity 分区值读取，以及用 <code>schema.name-mapping.default</code> 从数据列名映射到字段 ID。若目标列缺失，还要考虑已定义的初始默认值与空值。先核对导入文件自身是否有字段 ID，再检查命名映射中的别名是否能按预期解析旧名字。兼容映射只应用于需要这条路径的文件，不能把新列和旧列写成同一个身份来填补业务信息。</p>
+<p>例如历史导入只有一个 <code>route</code> 文本字段，不能凭名字猜它究竟是计划路线还是实际路线。先拿一份业务上能判对的数据样本和原导入契约，再审映射应落到哪个旧 ID。如果新列尚无历史资料，即使一个别名匹配上也应阻止错误绑定。迁移验收最后分别用文件自身的编号与遗留映射做两条读取测试，并看实际运行的查询引擎对这两路数据分别输出了什么值。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://iceberg.apache.org/spec/#column-projection" rel="noopener">Apache Iceberg Table Specification — Schema Evolution and Column Projection</a></li><li><a target="_blank" href="https://iceberg.apache.org/docs/latest/evolution/#schema-evolution" rel="noopener">Apache Iceberg 1.12 Evolution — Schema evolution and correctness</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--apache-iceberg" href="/zh-CN/tags/Apache-Iceberg/">Apache Iceberg</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F24%2Ficeberg-schema-evolution-field-id%2F&text=Iceberg%20%E5%88%A0%E6%8E%89%E5%86%8D%E5%8A%A0%E5%9B%9E%E5%90%8C%E5%90%8D%E5%88%97%EF%BC%8C%E6%97%A7%E5%80%BC%E4%BC%9A%E5%9B%9E%E6%9D%A5%E5%90%97%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F24%2Ficeberg-schema-evolution-field-id%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Iceberg%20%E5%88%A0%E6%8E%89%E5%86%8D%E5%8A%A0%E5%9B%9E%E5%90%8C%E5%90%8D%E5%88%97%EF%BC%8C%E6%97%A7%E5%80%BC%E4%BC%9A%E5%9B%9E%E6%9D%A5%E5%90%97%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F24%2Ficeberg-schema-evolution-field-id%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/">
+              <span>上一篇</span>
+              <strong>Kafka read_committed 为什么暂时读不到后面的非事务消息？</strong>
+              <small>2026-12-24</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#两种改法，两份历史记录">两种改法，两份历史记录</a>
+          
+            <a class="toc-link toc-link--h2" href="#何时保留同一个-ID">何时保留同一个 ID</a>
+          
+            <a class="toc-link toc-link--h2" href="#历史文件本身没有字段-ID-呢">历史文件本身没有字段 ID 呢</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>244</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>157</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/08/iceberg-snapshot-orphan-retention/">Iceberg最新快照不用的文件，为什么还不能删除？</a></h3>
+          <p>2026-11-08</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/">Kafka read_committed 为什么暂时读不到后面的非事务消息？</a></h3>
+          <p>2026-12-24</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/24/pyarrow-unify-schemas-first-metadata/">同样的 Arrow 字段，为什么交换合并顺序会改变单位？</a></h3>
+          <p>2026-12-24</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

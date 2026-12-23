@@ -1,0 +1,389 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Kafka read_committed 为什么暂时读不到后面的非事务消息？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用一条 Kafka 分区假设时间线解释已复制的普通记录为什么等待开放事务，并区分高水位、LSO 与 fetch lag。">
+  
+  
+    <meta name="keywords" content="Kafka,read_committed,LSO,endOffsets">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/24/kafka-read-committed-last-stable-offset/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Kafka read_committed 为什么暂时读不到后面的非事务消息？ | Midnight blog">
+    <meta property="og:description" content="用一条 Kafka 分区假设时间线解释已复制的普通记录为什么等待开放事务，并区分高水位、LSO 与 fetch lag。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/","name":"Kafka read_committed 为什么暂时读不到后面的非事务消息？ | Midnight blog","description":"用一条 Kafka 分区假设时间线解释已复制的普通记录为什么等待开放事务，并区分高水位、LSO 与 fetch lag。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/","headline":"Kafka read_committed 为什么暂时读不到后面的非事务消息？","description":"用一条 Kafka 分区假设时间线解释已复制的普通记录为什么等待开放事务，并区分高水位、LSO 与 fetch lag。","inLanguage":"zh-CN","datePublished":"2026-12-23T19:21:16.000Z","dateModified":"2026-12-23T19:21:16.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://kafka.apache.org/44/configuration/consumer-configs/#isolation.level","https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html#endOffsets(java.util.Collection)"],"keywords":"Kafka"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Kafka read_committed 为什么暂时读不到后面的非事务消息？","item":"https://www.zyweb.vip/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/" selected>zh-CN</option><option value="/en/2026/12/24/kafka-read-committed-last-stable-offset/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/" selected>zh-CN</option><option value="/en/2026/12/24/kafka-read-committed-last-stable-offset/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--kafka">Kafka</span>
+      <time datetime="2026-12-23T19:21:16.000Z">2026-12-24</time>
+    </div>
+
+    <h1>Kafka read_committed 为什么暂时读不到后面的非事务消息？</h1>
+
+    
+      <p class="post-hero__summary">用一条 Kafka 分区假设时间线解释已复制的普通记录为什么等待开放事务，并区分高水位、LSO 与 fetch lag。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-23T19:21:16.000Z">2026-12-24</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/24/kafka-read-committed-last-stable-offset/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/24/kafka-read-committed-last-stable-offset/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>用 Java endOffsets 辨认隔离端点</li><li>分区内普通记录也可能等待</li><li>抓取偏移差不等同业务数</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>Kafka 分区还在写入，<code>read_committed</code> 消费者却可能暂时读不到其中一条已复制的非事务消息。只要同一个分区里更早的事务尚未稳定，它的读取边界就可能停在那笔事务的起点。诊断这种情况时，在同一个分区比较 Java 客户端看到的高水位和最后稳定偏移量，再确认应用有没有追到自己的可读末端。</p>
+<h2 id="非事务消息也受分区顺序约束"><a href="#非事务消息也受分区顺序约束" class="headerlink" title="非事务消息也受分区顺序约束"></a>非事务消息也受分区顺序约束</h2><p><code>isolation.level</code> 控制消费者怎样处理事务消息。<a target="_blank" rel="noopener" href="https://kafka.apache.org/44/configuration/consumer-configs/#isolation.level">Apache Kafka 4.4 消费者配置</a>说明，<code>read_committed</code> 只向应用交付已提交的事务记录，也会交付非事务记录。但“非事务”描述的是记录类型，并未让它越过同分区中更早的位置。一个开放事务可以让分区可读前缀缩短，后面已经复制的记录要等这个边界移动。</p>
+<p>本文按 <a target="_blank" rel="noopener" href="https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html#endOffsets(java.util.Collection)">Kafka Java 客户端 endOffsets 的定义</a>使用末端偏移量，也就是排他端点。默认 <code>read_uncommitted</code> 的 <code>endOffsets</code> 给出高水位，表示已成功复制的最后位置加一。对 <code>read_committed</code>，末端是高水位与最早开放事务起点中较小的那个，称为 LSO。这里用“末端”这个词指下一段还不可读的位置，避免把最后一条可返回记录的偏移量写成同一个数。在无开放事务压住边界的情形，两个端点可以相等；其中的记录仍受隔离模式的筛选规则约束。</p>
+<h2 id="把三个业务位置写出来"><a href="#把三个业务位置写出来" class="headerlink" title="把三个业务位置写出来"></a>把三个业务位置写出来</h2><p>以下偏移量是帮助排查的假设时间线。没有运行 Kafka broker，也没有测量生产事务的确认耗时。分区只有三个业务位置：四十是一笔普通记录，四十一是事务 A 的首条记录，四十二又是一笔普通记录。假定当前高水位为四十三，事务 A 仍开放，且没有更早的开放事务。</p>
+<p>尚未读过这段的两个消费者都从四十开始。<code>read_uncommitted</code> 有机会读到四十、四十一和四十二。<code>read_committed</code> 的 LSO 是四十一，因而这个阶段只会从三条中交付四十。它并非需要为四十二单独检查业务事务。四十二在当前读取范围以外，先被分区边界挡住了。如果消费者已经推进到四十一，Java 客户端相对 LSO 的 fetch lag 可以是零，即便另一个隔离端点更远。</p>
+<p>现在假定事务处理完成，标记也已达到可推进边界的状态，分区没有被其它未完成事务挡住。如果 A 提交，后续读取会交付记录四十一和四十二；如果 A 回滚，事务记录四十一被过滤，普通记录四十二仍可交付。两条路径都可能出现偏移量不连续，因为控制标记也有自己的位置，却不作为普通记录返回给应用。即使读到的下一条记录跳过一个编号，也不能只根据这个幅度判断丢了业务消息。</p>
+<p>这解释了为什么多次调用 <code>poll</code> 并不能替生产者推进开放事务。继续从消费者侧重试可能增加日志和排查时间，却不改变这个分区的稳定边界。提高处理线程数也只能加速已经到手的记录。反过来，若两个端点长期相同而消费者位置仍在后面，就该检查拉取、消费组分配、应用阻塞等其它路径，并用排查时刻的面板和日志互相印证。单个空批次缺少足够证据，不能据此定位到生产者。</p>
+<h2 id="观测分区，而非只看汇总"><a href="#观测分区，而非只看汇总" class="headerlink" title="观测分区，而非只看汇总"></a>观测分区，而非只看汇总</h2><p>先记录可疑的 topic、partition 和采样时刻。在受控环境中，用两个隔离模式读取同一个分区的 <code>endOffsets</code>，分别保留高水位与 LSO。调用不必移动业务消费者的位置。若读端点不是同时取得，记录观测窗口，避免在写入活跃时把两个不同时刻的数字当作一个比较。最好再记录业务消费者当前的 <code>position</code>，它给出消费者读取序列中的下一位置。为了区分消费者处理慢和分区可读范围受限，可以保留几次样本。假设第一次读取发现 LSO 是四十一，高水位是四十三，消费位置也在四十一。第二次同样发现 LSO 停在四十一，但高水位已经前移，同时消费位置仍在四十一。此时继续加消费者线程并无助于打开这段读取范围，应按分区去核对最近开放的生产者事务。若再取样发现 LSO 已前移，消费位置仍落在原处，就把排查重点拉回该消费者的分区分配、拉取与处理过程。两组判断成立的前提是能取得时间上足够接近的观测数据；重平衡或读者改用另一个隔离级别时，应重新记录其所在分区和配置。</p>
+<p>如果 <code>position</code> 已经追到 LSO，而且高水位还在前面，可以把开放事务优先纳入排查。要从“可能被开放事务挡住”走到“哪个应用在阻挡”，仍要靠部署环境里的事务证据。两端差值本身无法给出事务拥有者，也不能直接等同于积压业务记录数。几条分区叠加显示平均值时，一个分区的停顿可能被其它分区处理得很快掩盖。把图按分区展开能看见停在哪个数据范围，也能验证某次生产者修正之后是不是同一个分区恢复。</p>
+<h2 id="这个-lag-能证明业务处理完了吗"><a href="#这个-lag-能证明业务处理完了吗" class="headerlink" title="这个 lag 能证明业务处理完了吗"></a>这个 lag 能证明业务处理完了吗</h2><p>客户端相对 LSO 的抓取 lag 描述可读范围内的进度。它不能说明已经交付给业务线程的记录都完成了副作用，也不能告诉新的消费者实例会从哪处恢复。若报表要核对外部落地，另取业务标识、已处理状态和消费组提交位点。可把 <a href="/zh-CN/2026/11/09/kafka-consumer-position-committed-offset/">Kafka 读取位置与已提交位点的示例</a>放进应用侧排查手册。写故障记录时，保留同一分区的 LSO、高水位和应用观测时钟，再写清零 lag 对应的是哪条端点定义。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://kafka.apache.org/44/configuration/consumer-configs/#isolation.level" rel="noopener">Apache Kafka 4.4 Consumer Configs — isolation.level</a></li><li><a target="_blank" href="https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html#endOffsets(java.util.Collection)" rel="noopener">Apache Kafka 4.4.0 KafkaConsumer — Reading Transactional Messages and endOffsets</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--kafka" href="/zh-CN/tags/Kafka/">Kafka</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F24%2Fkafka-read-committed-last-stable-offset%2F&text=Kafka%20read_committed%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9A%82%E6%97%B6%E8%AF%BB%E4%B8%8D%E5%88%B0%E5%90%8E%E9%9D%A2%E7%9A%84%E9%9D%9E%E4%BA%8B%E5%8A%A1%E6%B6%88%E6%81%AF%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F24%2Fkafka-read-committed-last-stable-offset%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Kafka%20read_committed%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9A%82%E6%97%B6%E8%AF%BB%E4%B8%8D%E5%88%B0%E5%90%8E%E9%9D%A2%E7%9A%84%E9%9D%9E%E4%BA%8B%E5%8A%A1%E6%B6%88%E6%81%AF%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F24%2Fkafka-read-committed-last-stable-offset%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/24/pyarrow-unify-schemas-first-metadata/">
+              <span>上一篇</span>
+              <strong>同样的 Arrow 字段，为什么交换合并顺序会改变单位？</strong>
+              <small>2026-12-24</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/">
+              <span>下一篇</span>
+              <strong>Iceberg 删掉再加回同名列，旧值会回来吗？</strong>
+              <small>2026-12-24</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#非事务消息也受分区顺序约束">非事务消息也受分区顺序约束</a>
+          
+            <a class="toc-link toc-link--h2" href="#把三个业务位置写出来">把三个业务位置写出来</a>
+          
+            <a class="toc-link toc-link--h2" href="#观测分区，而非只看汇总">观测分区，而非只看汇总</a>
+          
+            <a class="toc-link toc-link--h2" href="#这个-lag-能证明业务处理完了吗">这个 lag 能证明业务处理完了吗</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>244</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>157</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/09/kafka-consumer-position-committed-offset/">Kafka position 到了 103，为什么三条业务还没做完？</a></h3>
+          <p>2026-11-09</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/24/iceberg-schema-evolution-field-id/">Iceberg 删掉再加回同名列，旧值会回来吗？</a></h3>
+          <p>2026-12-24</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/24/pyarrow-unify-schemas-first-metadata/">同样的 Arrow 字段，为什么交换合并顺序会改变单位？</a></h3>
+          <p>2026-12-24</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
