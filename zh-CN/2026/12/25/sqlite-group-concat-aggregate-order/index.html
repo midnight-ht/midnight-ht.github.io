@@ -1,0 +1,409 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite 的 group_concat 为什么没按外层 ORDER BY 拼接？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 SQLite 3.53.1 的工单轨迹比较外层排序、聚合内排序、并列键和缺失节点。">
+  
+  
+    <meta name="keywords" content="SQLite,group_concat,ORDER BY,工单轨迹">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/25/sqlite-group-concat-aggregate-order/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite 的 group_concat 为什么没按外层 ORDER BY 拼接？ | Midnight blog">
+    <meta property="og:description" content="用 SQLite 3.53.1 的工单轨迹比较外层排序、聚合内排序、并列键和缺失节点。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/","name":"SQLite 的 group_concat 为什么没按外层 ORDER BY 拼接？ | Midnight blog","description":"用 SQLite 3.53.1 的工单轨迹比较外层排序、聚合内排序、并列键和缺失节点。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/","headline":"SQLite 的 group_concat 为什么没按外层 ORDER BY 拼接？","description":"用 SQLite 3.53.1 的工单轨迹比较外层排序、聚合内排序、并列键和缺失节点。","inLanguage":"zh-CN","datePublished":"2026-12-24T19:10:23.000Z","dateModified":"2026-12-24T19:10:23.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://sqlite.org/lang_aggfunc.html#group_concat","https://sqlite.org/lang_select.html#orderby"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite 的 group_concat 为什么没按外层 ORDER BY 拼接？","item":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/" selected>zh-CN</option><option value="/en/2026/12/25/sqlite-group-concat-aggregate-order/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/" selected>zh-CN</option><option value="/en/2026/12/25/sqlite-group-concat-aggregate-order/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-24T19:10:23.000Z">2026-12-25</time>
+    </div>
+
+    <h1>SQLite 的 group_concat 为什么没按外层 ORDER BY 拼接？</h1>
+
+    
+      <p class="post-hero__summary">用 SQLite 3.53.1 的工单轨迹比较外层排序、聚合内排序、并列键和缺失节点。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-24T19:10:23.000Z">2026-12-25</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/25/sqlite-group-concat-aggregate-order/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>外层排序只决定结果行</li><li>聚合内排序控制节点顺序</li><li>NULL 不占拼接位置</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>工单编号排好了，工单里的步骤却颠倒了。SQLite 查询末尾的 <code>ORDER BY</code> 排列结果行，控制 <code>group_concat</code> 拼接次序要在聚合调用里写排序条件。导出工单轨迹时，我会把这两处排序分开检查，再给同序号的步骤补上明确的先后规则。</p>
+<h2 id="一份导出里有两种顺序"><a href="#一份导出里有两种顺序" class="headerlink" title="一份导出里有两种顺序"></a>一份导出里有两种顺序</h2><p>假设客服每天收到一份工单摘要。每张工单占一行，第二列把处理过的节点连成一串。审核者先找编号较小的工单，再沿着字符串查看处理过程。第一种顺序决定读哪一行，第二种顺序决定这行文字讲述了什么过程。两者都可以在一条查询里表达，却很容易在评审时被看成一个要求。</p>
+<p>用一个小样本就能区分它们。下面是我用 Python sqlite3 在 SQLite 3.53.1 内存库中运行的查询。工单七号先录入节点 B，接着录入 A 和 C。业务序号显示 A 应该在最前面。B 和 C 的业务序号相同，样本约定用唯一编号较小的节点排在前面。四号工单只有一个节点，方便观察两张工单的排列。</p>
+<pre><code class="sql">CREATE TABLE log(ticket, seq, id INTEGER PRIMARY KEY, val);
+INSERT INTO log VALUES
+  (7,2,1,&#39;B&#39;),(7,1,2,&#39;A&#39;),(7,2,3,&#39;C&#39;),
+  (4,1,4,&#39;X&#39;),(7,3,5,NULL);
+SELECT ticket, group_concat(val,&#39;/&#39;)
+FROM log GROUP BY ticket ORDER BY ticket;
+SELECT ticket, group_concat(val,&#39;/&#39; ORDER BY seq,id)
+FROM log GROUP BY ticket ORDER BY ticket;
+</code></pre>
+<p>第一条查询返回四号的 X 和七号的 B/A/C。第二条查询仍然先给出四号，七号的内容换成了 A/B/C。两条查询各自返回两行，行数检查和工单编号检查都会通过。只有把整条轨迹拿出来做比较，才会发现 A 的位置不同。</p>
+<p><a target="_blank" rel="noopener" href="https://sqlite.org/lang_aggfunc.html#group_concat">SQLite 聚合函数说明</a>明确说明了拼接元素的顺序。聚合调用里没有指定排序时，输入次序可以变化。排序条件放在最后一个参数之后，分隔符仍然属于函数参数。<a target="_blank" rel="noopener" href="https://sqlite.org/lang_select.html#orderby">查询排序规则</a>则解释了外层排序处理的对象。这里外层只需比较两张工单的编号，根本没有机会把已经拼成一串的节点拆开再排序。</p>
+<h2 id="只有一张工单，外层排序还有用吗？"><a href="#只有一张工单，外层排序还有用吗？" class="headerlink" title="只有一张工单，外层排序还有用吗？"></a>只有一张工单，外层排序还有用吗？</h2><p>假设开发者把原来的导出拆成一个按工单编号调用的接口。每次查询只有一行，代码末尾仍然保留按业务序号排序的语句。这个排序看起来比按工单编号排序更符合需求，实际上依旧没有约定拼接元素的先后。只有一行结果时，调整结果行的位置也无法改变字符串内部的顺序。</p>
+<p>在同一内存库里，我单独查询七号，使用下面第一条语句。初次得到 B/A/C，打开反向扫描设置后再次运行，读到 C/A/B。随后使用最后一条查询，把排序条件写进聚合调用，结果是 A/B/C。</p>
+<pre><code class="sql">SELECT group_concat(val,&#39;/&#39;) FROM log WHERE ticket=7 ORDER BY seq;
+PRAGMA reverse_unordered_selects=ON;
+SELECT group_concat(val,&#39;/&#39;) FROM log WHERE ticket=7 ORDER BY seq;
+SELECT group_concat(val,&#39;/&#39; ORDER BY seq,id) FROM log WHERE ticket=7;
+</code></pre>
+<p>这次反转只证明这个样本存在对输入顺序的依赖。另一种查询计划可能根本看不到反转，连续两次输出一样也无法证明排序正确。关于这个开关能发现哪些问题，可以接着看<a href="/zh-CN/2026/12/03/sqlite-reverse-unordered-selects-order-check/">未排序结果的反转测试</a>。对于轨迹导出，检查聚合表达式本身比多跑几次查询更直接。</p>
+<p>另一种常见的修改是先让应用接收没有排序的字符串，再把它拆成数组排序。假设节点名称本来就是按字母顺序排列的，开发者用这个样本测试，很容易得到完全一致的结果。但当节点名称改成中文，或者换成另外一种语言时，名称之间的比较顺序就变了。真实的业务步骤仍然由序号决定，字符串中却已经没有序号可以使用。</p>
+<p>在这个例子里，给应用传递节点集合也可以解决问题。前提是每个节点还带有业务序号和唯一编号，应用在拼接之前使用这两个字段排序。这样做能把展示逻辑留在客户端，代价是接口需要传输更多字段。已经按工单压缩成一列字符串的导出接口，我更愿意直接修正聚合调用。这样调用者只需要理解一份稳定的展示约定。</p>
+<h2 id="并列步骤应该由谁决定顺序？"><a href="#并列步骤应该由谁决定顺序？" class="headerlink" title="并列步骤应该由谁决定顺序？"></a>并列步骤应该由谁决定顺序？</h2><p>在样本中，编号只负责打破并列。业务序号仍然排在前面，因此编号更小的 B 仍在 A 后面。若同一处理阶段内有多个并行节点，按编号排列可以让导出内容稳定，读者却可能把这种展示顺序误解为真实的执行先后。</p>
+<p>我会先问轨迹的使用者要还原什么。若只是为了让两次导出方便逐行比较，约定一个稳定的并列键就够了。若用于判断审批是否早于发货，编号本身必须有可靠的业务含义。没有证据支持先后关系时，应该保留并列阶段，允许在同一个阶段里展示多个节点。把编号写进排序表达式只能决定呈现方式，无法凭空补出缺失的时间信息。</p>
+<p>假设补录了一条比所有已有节点更早的记录，它往往拥有更大的编号。把编号放在排序条件第一位会让补录节点跑到尾部。评审时应让业务序号和记录编号故意指向两个不同的顺序。这样才有机会看出排序字段的优先级写反了。</p>
+<h2 id="没有名称的步骤会在拼接里留下空位吗？"><a href="#没有名称的步骤会在拼接里留下空位吗？" class="headerlink" title="没有名称的步骤会在拼接里留下空位吗？"></a>没有名称的步骤会在拼接里留下空位吗？</h2><p>不会。样本中七号工单还有一个业务序号为三的节点，名称是 <code>NULL</code>。SQLite 的拼接只使用非空值，结果里没有给它留出第四个位置。我用 <code>coalesce(val,&#39;?&#39;)</code> 代替原始值并保留聚合内的排序条件，得到 A/B/C/?。这适合明确约定问号代表缺失名称的展示场景。</p>
+<p>如果节点本身允许使用问号或分隔符，导出就会产生歧义。需要把轨迹重新导入其他系统时，我会直接保留节点编号、业务序号和原始名称，让接收方读结构化数据。展示字符串可以留给人工浏览，验收也要区分显示和还原两个任务。</p>
+<p>给这份样本写两条断言。工单顺序必须是四号、七号，七号的轨迹必须是 A/B/C。若产品要求显示缺失节点，再把第二条期望明确改为 A/B/C/?，并验证问号不会被误读为有效名称。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://sqlite.org/lang_aggfunc.html#group_concat" rel="noopener">Built-in Aggregate Functions — group_concat(X,Y)</a></li><li><a target="_blank" href="https://sqlite.org/lang_select.html#orderby" rel="noopener">SELECT — The ORDER BY clause</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F25%2Fsqlite-group-concat-aggregate-order%2F&text=SQLite%20%E7%9A%84%20group_concat%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%B2%A1%E6%8C%89%E5%A4%96%E5%B1%82%20ORDER%20BY%20%E6%8B%BC%E6%8E%A5%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F25%2Fsqlite-group-concat-aggregate-order%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20%E7%9A%84%20group_concat%20%E4%B8%BA%E4%BB%80%E4%B9%88%E6%B2%A1%E6%8C%89%E5%A4%96%E5%B1%82%20ORDER%20BY%20%E6%8B%BC%E6%8E%A5%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F25%2Fsqlite-group-concat-aggregate-order%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/25/sqlite-temp-table-main-name-resolution/">
+              <span>上一篇</span>
+              <strong>SQLite 连续两次 DROP TABLE IF EXISTS，第二次删了哪张表？</strong>
+              <small>2026-12-25</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/25/python-urllib-parse-qs-blank-filter-intent/">
+              <span>下一篇</span>
+              <strong>parse_qs 为什么把清空筛选和沿用默认值混在一起？</strong>
+              <small>2026-12-25</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#一份导出里有两种顺序">一份导出里有两种顺序</a>
+          
+            <a class="toc-link toc-link--h2" href="#只有一张工单，外层排序还有用吗？">只有一张工单，外层排序还有用吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#并列步骤应该由谁决定顺序？">并列步骤应该由谁决定顺序？</a>
+          
+            <a class="toc-link toc-link--h2" href="#没有名称的步骤会在拼接里留下空位吗？">没有名称的步骤会在拼接里留下空位吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>244</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>163</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/25/sqlite-temp-table-main-name-resolution/">SQLite 连续两次 DROP TABLE IF EXISTS，第二次删了哪张表？</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/25/sqlite-conflict-fail-statement-prefix/">SQLite 的 INSERT OR FAIL 报错后，为什么第一行还在？</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/24/sqlite-returning-after-trigger-row-image/">SQLite 的 RETURNING 为什么还没带上触发器改过的值？</a></h3>
+          <p>2026-12-24</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

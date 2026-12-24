@@ -1,0 +1,406 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Where does the last record go when strict batching fails? | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Trace a five-record input through strict batching to see when the tail is consumed and what can be recovered.">
+  
+  
+    <meta name="keywords" content="itertools.batched,strict batching,import recovery">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/25/python-itertools-batched-strict-tail-consumption/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/25/python-itertools-batched-strict-tail-consumption/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Where does the last record go when strict batching fails? | Midnight blog">
+    <meta property="og:description" content="Trace a five-record input through strict batching to see when the tail is consumed and what can be recovered.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/#webpage","url":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/","name":"Where does the last record go when strict batching fails? | Midnight blog","description":"Trace a five-record input through strict batching to see when the tail is consumed and what can be recovered.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/","headline":"Where does the last record go when strict batching fails?","description":"Trace a five-record input through strict batching to see when the tail is consumed and what can be recovered.","inLanguage":"en","datePublished":"2026-12-24T19:10:23.000Z","dateModified":"2026-12-24T19:10:23.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://docs.python.org/3.14/library/itertools.html#itertools.batched"],"keywords":"Python, Backend"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"Where does the last record go when strict batching fails?","item":"https://www.zyweb.vip/en/2026/12/25/python-itertools-batched-strict-tail-consumption/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/25/python-itertools-batched-strict-tail-consumption/">zh-CN</option><option value="/en/2026/12/25/python-itertools-batched-strict-tail-consumption/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/25/python-itertools-batched-strict-tail-consumption/">zh-CN</option><option value="/en/2026/12/25/python-itertools-batched-strict-tail-consumption/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-24T19:10:23.000Z">2026-12-25</time>
+    </div>
+
+    <h1>Where does the last record go when strict batching fails?</h1>
+
+    
+      <p class="post-hero__summary">Trace a five-record input through strict batching to see when the tail is consumed and what can be recovered.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-24T19:10:23.000Z">2026-12-25</time> · Estimated read 11 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/25/python-itertools-batched-strict-tail-consumption/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/25/python-itertools-batched-strict-tail-consumption/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>Inspect the remaining source.</li><li>Define when complete groups are committed.</li><li>Recover tails from original input.</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>With strict <code>itertools.batched</code>, the last record may already have left the source without reaching the caller. The batcher has to try to fill the final group before it can tell how short it is. A short group raises an exception. Recovering it from a one-pass input requires the original record or a checkpoint saved earlier.</p>
+<h2 id="The-third-request-reveals-the-missing-item"><a href="#The-third-request-reveals-the-missing-item" class="headerlink" title="The third request reveals the missing item"></a>The third request reveals the missing item</h2><p>The <a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/itertools.html#itertools.batched">Python 3.14 batched reference</a> describes lazy consumption. Each full batch is yielded as soon as it is ready. Python added the function in 3.12 and the strict option in 3.13. The default permits a shorter final tuple. Strict mode raises ValueError on that short tuple.</p>
+<p>Pass a one-shot character iterator to the batcher with a width of two. The first call yields A and B, then the second yields C and D. The third call takes E and needs another character. The source is exhausted and the caller sees an exception. Turning the original iterator into a list now produces an empty list. The control case starts with a fresh string and allows a short batch. Its last tuple contains E alone.</p>
+<pre><code class="python">from itertools import batched
+
+source = iter(&quot;ABCDE&quot;)
+groups = batched(source, 2, strict=True)
+assert next(groups) == (&quot;A&quot;, &quot;B&quot;)
+assert next(groups) == (&quot;C&quot;, &quot;D&quot;)
+try:
+    next(groups)
+except ValueError:
+    assert list(source) == []
+else:
+    raise AssertionError(&quot;accepted a short batch&quot;)
+loose = list(batched(&quot;ABCDE&quot;, 2))
+assert loose[-1] == (&quot;E&quot;,)
+print(&quot;strict: two groups, error, empty source&quot;, loose)
+</code></pre>
+<p>This ran on CPython 3.14.5. The empty list shows that nothing remained in the original iterator. The permissive case had its own input. Starting a permissive batcher in the exception handler with the exhausted source cannot recover E. Strict validation determines both what the caller receives and what evidence remains after a failure.</p>
+<h2 id="Two-records-describe-one-operation"><a href="#Two-records-describe-one-operation" class="headerlink" title="Two records describe one operation"></a>Two records describe one operation</h2><p>Imagine a classroom scheduling file that represents each room change as two consecutive lines. The first names the original room and the second the replacement. Five lines contain two complete changes and one request missing its destination. Even with a two-element tuple, the importer must check that both lines describe the same request and have the right roles and field types.</p>
+<p>A missing line in the middle can shift all later pairs. If the second line of the first request disappears, the next request&#39;s original room occupies the destination position. If a final line also disappears, four remaining lines still make two complete tuples. A length check lets both through. Assign a request ID and role to each line so the first mismatched pair can identify the missing position. For a small file, validate everything before applying a change. A larger import can stage valid pairs and publish after the full input passes validation.</p>
+<p>If partial success is allowed, the first two changes can remain effective after the error. Report the committed IDs, the next position and the recovery point. A retry from the first line needs to recognize requests already applied. If the same ID now names a different destination, use the application&#39;s revision policy. Silently discarding the changed content would conceal a conflict. This is a hypothetical importer. The fixture made no scheduling changes.</p>
+<h2 id="How-can-the-importer-recover-the-consumed-tail"><a href="#How-can-the-importer-recover-the-consumed-tail" class="headerlink" title="How can the importer recover the consumed tail?"></a>How can the importer recover the consumed tail?</h2><p>Keep a reference to the input before batching. A readable file can carry its original version and line numbers. For a one-pass message source, retain the current group&#39;s raw input and request ID until confirmation. Recovery across process boundaries requires a replayable source or durable staging. If the only evidence is an exception and the source is exhausted, report the tail as unavailable.</p>
+<p>Keep group formation and commit confirmation separate when deciding what to retain. Suppose the importer sends two lines to the writer and loses the connection before receiving confirmation. Even with a complete pair, the caller may be unsure whether the room change took effect. Keep the original line positions, request ID and current submission status. Advance the committed position only on definite confirmation. If the outcome is uncertain, look up the request ID before deciding to resend.</p>
+<p>Consider the origin of line numbers too. If the importer skips empty lines, the fifth item seen by the batcher can be the seventh physical line. Reporting item five alone can send an operator to the wrong record. Attach physical positions before filtering. In a format where a blank line represents a missing field, removing it can also cause the next two lines to be paired incorrectly. Test a file containing blank lines, inspect whether the reported positions are physical or logical and check the format&#39;s rule for skipping them. The importer owns these decisions. The batcher receives the iterable prepared for it.</p>
+<p>Try four, five and six lines. Check the IDs at normal completion and the groups delivered before failure. Add a case with the right count but reversed roles. For an all-or-nothing contract check the actual room assignments after rejection. For partial success check the number of applications per request after retry. <a href="/en/2026/10/28/python-zip-strict-late-failure/">Strict checking of parallel inputs</a> illustrates a different failure point worth considering when deciding where to retain evidence.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/itertools.html#itertools.batched" rel="noopener">Python 3.14 itertools.batched, strict tail</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--python" href="/en/tags/Python/">Python</a>
+          
+            <a class="tag tag--backend" href="/en/tags/Backend/">Backend</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F25%2Fpython-itertools-batched-strict-tail-consumption%2F&text=Where%20does%20the%20last%20record%20go%20when%20strict%20batching%20fails%3F" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F25%2Fpython-itertools-batched-strict-tail-consumption%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Where%20does%20the%20last%20record%20go%20when%20strict%20batching%20fails%3F&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F25%2Fpython-itertools-batched-strict-tail-consumption%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/25/python-itertools-pairwise-page-boundary/">
+              <span>Previous Post</span>
+              <strong>Why does pairwise miss an interval across pages?</strong>
+              <small>2026-12-25</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/25/python-direntry-stat-cached-size-refresh/">
+              <span>Next Post</span>
+              <strong>Why does DirEntry.stat still show the old file size?</strong>
+              <small>2026-12-25</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#The-third-request-reveals-the-missing-item">The third request reveals the missing item</a>
+          
+            <a class="toc-link toc-link--h2" href="#Two-records-describe-one-operation">Two records describe one operation</a>
+          
+            <a class="toc-link toc-link--h2" href="#How-can-the-importer-recover-the-consumed-tail">How can the importer recover the consumed tail?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>244</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/en/tags/Python/"><span>Python</span><b>163</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>132</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/25/python-direntry-stat-cached-size-refresh/">Why does DirEntry.stat still show the old file size?</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/25/python-itertools-pairwise-page-boundary/">Why does pairwise miss an interval across pages?</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/25/python-statistics-fmean-weighted-group-counts/">How do two group means yield the average per order?</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
