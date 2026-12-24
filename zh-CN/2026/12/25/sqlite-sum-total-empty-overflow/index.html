@@ -1,0 +1,413 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite 用 total 代替 sum 补零，为什么会少一个计数？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="比较 SQLite 3.53.1 的 sum、total 和整数补零，验证缺失值、浮点舍入及累计溢出。">
+  
+  
+    <meta name="keywords" content="SQLite,sum,total,整数溢出">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/25/sqlite-sum-total-empty-overflow/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite 用 total 代替 sum 补零，为什么会少一个计数？ | Midnight blog">
+    <meta property="og:description" content="比较 SQLite 3.53.1 的 sum、total 和整数补零，验证缺失值、浮点舍入及累计溢出。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/","name":"SQLite 用 total 代替 sum 补零，为什么会少一个计数？ | Midnight blog","description":"比较 SQLite 3.53.1 的 sum、total 和整数补零，验证缺失值、浮点舍入及累计溢出。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/","headline":"SQLite 用 total 代替 sum 补零，为什么会少一个计数？","description":"比较 SQLite 3.53.1 的 sum、total 和整数补零，验证缺失值、浮点舍入及累计溢出。","inLanguage":"zh-CN","datePublished":"2026-12-24T19:12:58.000Z","dateModified":"2026-12-24T19:12:58.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://sqlite.org/lang_aggfunc.html#sumunc"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite 用 total 代替 sum 补零，为什么会少一个计数？","item":"https://www.zyweb.vip/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/" selected>zh-CN</option><option value="/en/2026/12/25/sqlite-sum-total-empty-overflow/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/" selected>zh-CN</option><option value="/en/2026/12/25/sqlite-sum-total-empty-overflow/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-24T19:12:58.000Z">2026-12-25</time>
+    </div>
+
+    <h1>SQLite 用 total 代替 sum 补零，为什么会少一个计数？</h1>
+
+    
+      <p class="post-hero__summary">比较 SQLite 3.53.1 的 sum、total 和整数补零，验证缺失值、浮点舍入及累计溢出。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-24T19:12:58.000Z">2026-12-25</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/25/sqlite-sum-total-empty-overflow/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>区分无输入和真实零</li><li>total 使用浮点结果</li><li>补零无法捕获求和溢出</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>空报表有了零，非空报表却可能丢掉一个单位。SQLite 的 <code>total()</code> 在没有非空输入时返回浮点零，计算非空整数时也使用浮点结果。报表若要求每个计数单位都准确，且累计值能放进整数范围，我会保留 <code>sum()</code>，再用 <code>coalesce(sum(n),0)</code> 处理空结果。</p>
+<h2 id="空报表究竟缺了什么？"><a href="#空报表究竟缺了什么？" class="headerlink" title="空报表究竟缺了什么？"></a>空报表究竟缺了什么？</h2><p>想象一个设备统计页，按天汇总各台设备上报的累计增量。某天没有收到任何记录，报表的总数位置显示空白。开发者希望这里出现零，于是把原来的求和函数换成 <code>total()</code>。在拿到第一份空报表时，这个修改看起来完全符合需求。</p>
+<p>问题在于报表中的空白可能对应两种不同的情况。设备今天没有上报，或者确实上报了一条记录，但数值未知。还有一种情况是设备上报了正负两条修正记录，抵消之后正好为零。三种情况都显示零，值班人员就很难判断是否需要追查设备离线或数据缺失。</p>
+<p><a target="_blank" rel="noopener" href="https://sqlite.org/lang_aggfunc.html#sumunc">SQLite 的聚合函数说明</a>规定了这两个求和函数的返回行为。没有非空输入时，<code>sum()</code> 返回空值，<code>total()</code> 返回浮点零。该页也解释了两种计数方式，计算全部输入行和只计算非空表达式可以得到不同结果。先保留两种计数，才能判断这个零应该怎样解释。</p>
+<p>我在 Python sqlite3 连接的 SQLite 3.53.1 内存库里建立了一个整数列。按下面的顺序执行，每增加一组输入就重新查询一次。这里没有分组，整张表构成一个汇总结果。</p>
+<pre><code class="sql">CREATE TABLE tally(n INTEGER);
+SELECT count(*),count(n),sum(n),total(n),coalesce(sum(n),0)
+FROM tally;
+INSERT INTO tally VALUES(NULL);
+SELECT count(*),count(n),sum(n),total(n),coalesce(sum(n),0)
+FROM tally;
+INSERT INTO tally VALUES(3),(-3);
+SELECT count(*),count(n),sum(n),total(n),coalesce(sum(n),0)
+FROM tally;
+</code></pre>
+<p>空表时两个计数都是零，求和结果为空。加入一条缺少数值的记录以后，行数变成一，有效数值仍然是零个。加入正三和负三之后，一共有三条记录，其中两条提供了数值，整数求和得到零。这三次查询里，<code>total()</code> 都给出浮点零，补零表达式也都给出整数零。</p>
+<p>若页面只负责显示累计值，补零可以是展示规则。若页面同时承担监控任务，我会保留行数和有效数值个数。两者不一致时，界面可以明确提示存在缺失值。这样即使最终显示零，值班人员也能区分完全没有上报、已有记录但没有有效数值，以及有效数值恰好抵消。</p>
+<p>还有一个报表设计上的区别值得提前确认。若页面按设备分组，某台设备今天完全没有上报，直接从上报表分组就可能连这台设备的结果行都没有。此时给求和表达式补零也无法产生缺失的设备行。若产品要求每台设备都显示一行，可以从设备清单出发，关联指定日期内的上报记录，再统计实际匹配到的记录标识。对于没有匹配项的设备，别用关联后的总行数代替上报次数。</p>
+<h2 id="多加一个单位，为什么结果没变？"><a href="#多加一个单位，为什么结果没变？" class="headerlink" title="多加一个单位，为什么结果没变？"></a>多加一个单位，为什么结果没变？</h2><p>为检验整数精度，我清空了同一张表，改用两个整数。第一个是二的五十三次方，第二个是一个单位。选择这个数是为了让浮点舍入可见。它是边界测试数据，和任何实际设备的读数无关。</p>
+<pre><code class="sql">DELETE FROM tally;
+INSERT INTO tally VALUES(9007199254740992),(1);
+SELECT sum(n),total(n),coalesce(sum(n),0),
+       typeof(sum(n)),typeof(total(n)) FROM tally;
+</code></pre>
+<p>整数求和得到了 9007199254740993，使用补零表达式也得到同一个整数。浮点求和返回 9007199254740992.0，结果和第一个输入的数值相同。最后两列分别显示 <code>integer</code> 和 <code>real</code>。这个差异在数据库返回结果里就已经出现，即使应用完整保留了所有输出数字，也无法从浮点总数还原丢失的一个单位。</p>
+<p>这里有两道独立的检查。输入是否真的以整数形式进入数据库，决定了能否走整数求和路径。输出是否仍以整数形式抵达报表，决定了这份精度能否保留到用户眼前。<a href="/zh-CN/2026/11/09/sqlite-strict-any-coercion/">SQLite 数字文本的存储类别</a>讨论了导入阶段的另一种类型转换问题。对于报表，我还会用上面的边界数核对数据库读回值和最终导出文件，避免在传输或展示环节再次舍入。</p>
+<p>对允许近似的测量数据，浮点结果可以满足要求。比如一份只显示到整千单位的概览，业务已经接受这一显示精度，读取浮点总数也许就够了。但如果同一份数据还要参与逐项对账，最好让对账路径保留整数原值，单独为概览处理显示精度。否则概览引入的误差会进入本来要求精确的计算。</p>
+<h2 id="累计超过整数上限时，补零表达式还能返回结果吗？"><a href="#累计超过整数上限时，补零表达式还能返回结果吗？" class="headerlink" title="累计超过整数上限时，补零表达式还能返回结果吗？"></a>累计超过整数上限时，补零表达式还能返回结果吗？</h2><p>不能依靠补零处理这种情况。把表清空以后，我写入最大的有符号六十四位整数和一，再分别执行下面的两条查询。</p>
+<pre><code class="sql">DELETE FROM tally;
+INSERT INTO tally VALUES(9223372036854775807),(1);
+SELECT coalesce(sum(n),0) FROM tally;
+SELECT total(n) FROM tally;
+</code></pre>
+<p>第一条查询报告整数溢出，第二条给出约 9.22 × 10¹⁸ 的浮点结果。补零表达式必须先取得求和结果才能判断是否需要使用零。整数求和已经失败，就没有一个可供替换的空值。根据官方说明，只要输入都是整数或空值，累加过程中出现整数溢出就会报错。即使预期最终结果能够放下，也要考虑中间累加的范围。</p>
+<p>如果精确总数有可能超出这个范围，我会考虑按可证明安全的范围分段累积，再交给支持更大整数的应用层合并。每一段都需要单独验证范围，不能只看最终的合计值。另一种办法是直接让应用逐项读取原始整数并完成求和，代价是传输和计算开销都由应用承担。</p>
+<p>给报表测试保留一对相邻的总数，分别由边界整数单独构成和再加一构成。对账文件里两者必须相差一。另用最大整数加一检查错误分支，确认系统会报告计算失败，而不会把失败的累计值显示成零。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://sqlite.org/lang_aggfunc.html#sumunc" rel="noopener">Built-in Aggregate Functions — sum(X), total(X)</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F25%2Fsqlite-sum-total-empty-overflow%2F&text=SQLite%20%E7%94%A8%20total%20%E4%BB%A3%E6%9B%BF%20sum%20%E8%A1%A5%E9%9B%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E5%B0%91%E4%B8%80%E4%B8%AA%E8%AE%A1%E6%95%B0%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F25%2Fsqlite-sum-total-empty-overflow%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20%E7%94%A8%20total%20%E4%BB%A3%E6%9B%BF%20sum%20%E8%A1%A5%E9%9B%B6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E5%B0%91%E4%B8%80%E4%B8%AA%E8%AE%A1%E6%95%B0%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F25%2Fsqlite-sum-total-empty-overflow%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/25/css-inline-size-element-writing-mode/">
+              <span>上一篇</span>
+              <strong>竖排书签写了 inline-size，为什么变高了？</strong>
+              <small>2026-12-25</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/25/sqlite-foreign-key-set-default-parent/">
+              <span>下一篇</span>
+              <strong>SQLite 外键用了 SET DEFAULT，为什么还是删不掉负责人？</strong>
+              <small>2026-12-25</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#空报表究竟缺了什么？">空报表究竟缺了什么？</a>
+          
+            <a class="toc-link toc-link--h2" href="#多加一个单位，为什么结果没变？">多加一个单位，为什么结果没变？</a>
+          
+            <a class="toc-link toc-link--h2" href="#累计超过整数上限时，补零表达式还能返回结果吗？">累计超过整数上限时，补零表达式还能返回结果吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>163</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/25/sqlite-foreign-key-set-default-parent/">SQLite 外键用了 SET DEFAULT，为什么还是删不掉负责人？</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/25/sqlite-group-concat-aggregate-order/">SQLite 的 group_concat 为什么没按外层 ORDER BY 拼接？</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/25/sqlite-temp-table-main-name-resolution/">SQLite 连续两次 DROP TABLE IF EXISTS，第二次删了哪张表？</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
