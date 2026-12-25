@@ -1,0 +1,438 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>unittest 类初始化中途失败，谁释放先申请的资源？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="对照 unittest 类初始化失败和正常收尾的事件顺序，检查共享资源的登记时机和释放责任。">
+  
+  
+    <meta name="keywords" content="unittest,addClassCleanup,类级夹具">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/26/python-unittest-class-cleanup-failed-setup/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="unittest 类初始化中途失败，谁释放先申请的资源？ | Midnight blog">
+    <meta property="og:description" content="对照 unittest 类初始化失败和正常收尾的事件顺序，检查共享资源的登记时机和释放责任。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/","name":"unittest 类初始化中途失败，谁释放先申请的资源？ | Midnight blog","description":"对照 unittest 类初始化失败和正常收尾的事件顺序，检查共享资源的登记时机和释放责任。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/","headline":"unittest 类初始化中途失败，谁释放先申请的资源？","description":"对照 unittest 类初始化失败和正常收尾的事件顺序，检查共享资源的登记时机和释放责任。","inLanguage":"zh-CN","datePublished":"2026-12-25T19:15:20.000Z","dateModified":"2026-12-25T19:15:20.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.11/library/unittest.html"],"keywords":"unittest"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"unittest 类初始化中途失败，谁释放先申请的资源？","item":"https://www.zyweb.vip/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/" selected>zh-CN</option><option value="/en/2026/12/26/python-unittest-class-cleanup-failed-setup/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/" selected>zh-CN</option><option value="/en/2026/12/26/python-unittest-class-cleanup-failed-setup/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--unittest">unittest</span>
+      <time datetime="2026-12-25T19:15:20.000Z">2026-12-26</time>
+    </div>
+
+    <h1>unittest 类初始化中途失败，谁释放先申请的资源？</h1>
+
+    
+      <p class="post-hero__summary">对照 unittest 类初始化失败和正常收尾的事件顺序，检查共享资源的登记时机和释放责任。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-25T19:15:20.000Z">2026-12-26</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/26/python-unittest-class-cleanup-failed-setup/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/26/python-unittest-class-cleanup-failed-setup/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>取得资源就登记清理。</li><li>成功和失败路径分别核对。</li><li>一次资源只交给一个释放方。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>在 <code>setUpClass</code> 里拿到第一项资源就用 <code>addClassCleanup</code> 登记释放。后面的初始化抛出异常时，<code>tearDownClass</code> 会被跳过，已登记的清理仍会执行。</p>
+<h2 id="故意让初始化中断"><a href="#故意让初始化中断" class="headerlink" title="故意让初始化中断"></a>故意让初始化中断</h2><p>假设一组测试共用一个临时工作区。进入这个工作区之后，测试类还要申请一个席位，最后检查席位关联的配置能否读取。三个动作都成功后，用例才能开始运行。清理代码通常很容易写，先交还席位，再关闭工作区。难的是决定这两条语句放在哪里。</p>
+<p>如果只看成功路径，把两条释放操作集中在类的收尾方法很自然。这样一来，申请和释放各有一个入口，读代码的人也能看清楚资源依赖关系。问题出在配置检查失败的那一刻。测试方法还没有开始，工作区和席位却已经归这个类使用。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.11/library/unittest.html#unittest.TestCase.addClassCleanup">Python 3.11 的 unittest 类清理说明</a>明确了这个分支。类初始化失败时不会调用类收尾方法，已经登记的类级清理仍会执行。成功运行时，类清理安排在收尾方法之后。多项登记按相反顺序执行，后登记的先释放。这个接口从 Python 3.8 起提供。</p>
+<p>因此，判断清理能否覆盖失败路径，要看获取资源之后的第一处可能失败的操作。假如把登记写在配置检查之后，从申请工作区到检查通过之间仍然有一段空白。即使全部资源最终都在同一个方法里登记，初始化中途的异常仍可能绕过它们。</p>
+<h2 id="两条清理路径的事件记录"><a href="#两条清理路径的事件记录" class="headerlink" title="两条清理路径的事件记录"></a>两条清理路径的事件记录</h2><p>下面让两个资源只占用内存集合中的两个名字。每次申请都会把名字放进集合，释放则从集合中移除。这里刻意选用要求名字存在的移除操作，重复释放会暴露成异常。测试类只有一个用例，失败发生在两次申请之后。这样可以直接观察一项清理动作有没有交给框架。</p>
+<p>在 macOS 的 Python 3.11.15 中运行这段代码，每轮创建独立的测试类和资源集合。输出依次是模式、已运行的用例数量、错误数量、事件顺序和仍被占用的名字。测试报告写进内存，避免把标准输出里的异常报告和实际资源事件混在一起。</p>
+<pre><code class="python">import io, unittest
+
+def trial(mode):
+    events, held = [], set()
+
+    def take(name):
+        held.add(name)
+        events.append(&#39;take &#39; + name)
+
+    def release(name):
+        held.remove(name)
+        events.append(&#39;free &#39; + name)
+
+    class Sample(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            take(&#39;room&#39;)
+            if mode != &#39;late&#39;:
+                cls.addClassCleanup(release, &#39;room&#39;)
+            take(&#39;seat&#39;)
+            if mode != &#39;late&#39;:
+                cls.addClassCleanup(release, &#39;seat&#39;)
+            if mode != &#39;ok&#39;:
+                raise RuntimeError(&#39;stop setup&#39;)
+
+        @classmethod
+        def tearDownClass(cls):
+            events.append(&#39;teardown&#39;)
+            if mode == &#39;late&#39;:
+                release(&#39;seat&#39;)
+                release(&#39;room&#39;)
+
+        def test_one(self):
+            events.append(&#39;case&#39;)
+
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Sample)
+    result = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+    print(mode, result.testsRun, len(result.errors), events, sorted(held))
+
+for mode in [&#39;late&#39;, &#39;early&#39;, &#39;ok&#39;]:
+    trial(mode)
+</code></pre>
+<p>第一轮选择集中收尾。测试类先申请工作区，再申请席位，接着模拟配置检查报错。运行器记录一个错误，运行的用例数为零。事件里没有收尾，也没有释放。集合中仍然保留两个名字。如果只有测试报告，能够确认初始化出了问题，却看不出已经领走了多少资源。</p>
+<p>第二轮把释放动作分别登记在两次申请之后。错误数量和用例数都没有变化，事件记录却增加了两次释放。席位先离开集合，工作区随后离开。最终集合为空。这轮最值得保留的证据是失败仍然清楚可见，资源也已经归还。清理成功没有把初始化错误变成通过。</p>
+<p>第三轮允许初始化完成。用例执行一次，错误数为零。事件里先出现用例，再出现类收尾，最后才是按逆序执行的两个清理回调。这次正常路径可以用来审查迁移时容易遗漏的旧代码。如果原来的收尾方法仍然释放同一席位，清理回调就会再次尝试释放它。</p>
+<h2 id="为什么要逐项登记"><a href="#为什么要逐项登记" class="headerlink" title="为什么要逐项登记"></a>为什么要逐项登记</h2><p>把这个例子放回真实测试中，最危险的改法是把两条释放语句原封不动留在旧位置，再补上两次登记。遇到初始化失败，新增回调确实能解决问题。遇到初始化成功，两个位置可能都认为自己有权释放同一份资源。若释放操作还能把同名资源重新分配给其他用例，第二次调用甚至可能碰到另一份资源。</p>
+<p>更稳妥的迁移方式是逐项确认谁负责释放。比如工作区由本类创建，就让类清理回调负责关闭它。席位若由上层测试环境借出，交还方式要按借用协议决定。原来的类收尾方法仍可以保存测试统计，前提是保存动作需要的资源此时还可用。第三轮事件顺序给了检查这个前提的依据。</p>
+<p>在这个夹具里，失败点放在第二次申请之后。还可以把失败提前到第一项登记之后、第二项申请之前。预期只有工作区的释放事件，不能出现席位的释放事件。再把错误移到申请工作区之前，预期集合从头到尾为空。这两个补充对照尚未运行，目的是把资源取得的边界钉在实际事件上。</p>
+<p>如果申请方法自身先改变外部状态再抛出异常，调用方可能拿不到可供登记的对象。这时要检查申请方是否自行撤销已做的操作，或者是否提供另一种可以核实和回收的标识。框架只能执行已经登记的回调。本地集合的结果也不能推断真实服务是否接受了释放请求。</p>
+<p>另一种情况是单个用例临时申请资源并提前归还。此时可以参考<a href="/zh-CN/2026/11/19/python-unittest-docleanups-early-drain/">测试方法里的提前清理</a>，把释放责任放在那个用例的生命周期内。让每次用例的临时对象都等到整组测试结束才释放，可能会平白占用下一条用例需要的席位。</p>
+<h2 id="资源本身支持上下文管理怎么办？"><a href="#资源本身支持上下文管理怎么办？" class="headerlink" title="资源本身支持上下文管理怎么办？"></a>资源本身支持上下文管理怎么办？</h2><p>在 Python 3.11 中，可以用<a target="_blank" rel="noopener" href="https://docs.python.org/3.11/library/unittest.html#unittest.TestCase.enterClassContext">类级上下文入口</a>进入上下文管理器。成功进入后，框架会登记它的退出方法，并把进入操作的结果交给调用者。对于已经封装了申请和归还的工作区，这能减少一处手写回调。</p>
+<p>仍要检查进入操作失败的情况。假设进入方法创建了目录，接着因为配置缺失抛出异常，框架还没有成功进入上下文。此时应由进入方法处理已经创建的目录。验收时单独制造这个失败，观察目录是否保留，并核对原始异常能否被测试报告记录。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.11/library/unittest.html" rel="noopener">Python 3.11.18 · unittest · TestCase.addClassCleanup</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--unittest" href="/zh-CN/tags/unittest/">unittest</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--quality" href="/zh-CN/categories/Quality/">Quality</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fpython-unittest-class-cleanup-failed-setup%2F&text=unittest%20%E7%B1%BB%E5%88%9D%E5%A7%8B%E5%8C%96%E4%B8%AD%E9%80%94%E5%A4%B1%E8%B4%A5%EF%BC%8C%E8%B0%81%E9%87%8A%E6%94%BE%E5%85%88%E7%94%B3%E8%AF%B7%E7%9A%84%E8%B5%84%E6%BA%90%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fpython-unittest-class-cleanup-failed-setup%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=unittest%20%E7%B1%BB%E5%88%9D%E5%A7%8B%E5%8C%96%E4%B8%AD%E9%80%94%E5%A4%B1%E8%B4%A5%EF%BC%8C%E8%B0%81%E9%87%8A%E6%94%BE%E5%85%88%E7%94%B3%E8%AF%B7%E7%9A%84%E8%B5%84%E6%BA%90%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fpython-unittest-class-cleanup-failed-setup%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/26/sqlite-aggregate-filter-group-retention/">
+              <span>上一篇</span>
+              <strong>SQLite 日报只统计通过项，为什么整家门店消失了？</strong>
+              <small>2026-12-26</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/26/python-faulthandler-replaced-timeout/">
+              <span>下一篇</span>
+              <strong>两个 Python 超时诊断同时登记，为什么只留下后一次？</strong>
+              <small>2026-12-26</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#故意让初始化中断">故意让初始化中断</a>
+          
+            <a class="toc-link toc-link--h2" href="#两条清理路径的事件记录">两条清理路径的事件记录</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么要逐项登记">为什么要逐项登记</a>
+          
+            <a class="toc-link toc-link--h2" href="#资源本身支持上下文管理怎么办？">资源本身支持上下文管理怎么办？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>169</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/19/python-unittest-docleanups-early-drain/">测试还没结束，unittest 怎样先归还一批已登记资源？</a></h3>
+          <p>2026-11-19</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/16/python-mock-mutable-call-argument-snapshot/">Mock 明明被正确调用，断言为什么看到已经清空的字典？</a></h3>
+          <p>2026-11-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/14/python-unittest-assert-count-equal-multiplicity/">顺序无关的测试，为什么不能只比较 set？</a></h3>
+          <p>2026-11-14</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>

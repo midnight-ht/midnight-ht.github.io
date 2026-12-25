@@ -1,0 +1,426 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite 递归 UNION 加了深度，为什么又走回起点？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用三节点环路对照 SQLite 递归 UNION 的节点和步数去重，区分可达名单、距离与路径条数。">
+  
+  
+    <meta name="keywords" content="递归 CTE,UNION,环路">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/26/sqlite-recursive-union-depth-cycle/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite 递归 UNION 加了深度，为什么又走回起点？ | Midnight blog">
+    <meta property="og:description" content="用三节点环路对照 SQLite 递归 UNION 的节点和步数去重，区分可达名单、距离与路径条数。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/","name":"SQLite 递归 UNION 加了深度，为什么又走回起点？ | Midnight blog","description":"用三节点环路对照 SQLite 递归 UNION 的节点和步数去重，区分可达名单、距离与路径条数。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/","headline":"SQLite 递归 UNION 加了深度，为什么又走回起点？","description":"用三节点环路对照 SQLite 递归 UNION 的节点和步数去重，区分可达名单、距离与路径条数。","inLanguage":"zh-CN","datePublished":"2026-12-25T19:15:20.000Z","dateModified":"2026-12-25T19:15:20.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/lang_with.html"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite 递归 UNION 加了深度，为什么又走回起点？","item":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/" selected>zh-CN</option><option value="/en/2026/12/26/sqlite-recursive-union-depth-cycle/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/" selected>zh-CN</option><option value="/en/2026/12/26/sqlite-recursive-union-depth-cycle/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-25T19:15:20.000Z">2026-12-26</time>
+    </div>
+
+    <h1>SQLite 递归 UNION 加了深度，为什么又走回起点？</h1>
+
+    
+      <p class="post-hero__summary">用三节点环路对照 SQLite 递归 UNION 的节点和步数去重，区分可达名单、距离与路径条数。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-25T19:15:20.000Z">2026-12-26</time> · 预计阅读 7 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/26/sqlite-recursive-union-depth-cycle/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/26/sqlite-recursive-union-depth-cycle/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>递归 UNION 比较整行。</li><li>节点清单只带稳定身份。</li><li>路径数量需要额外身份信息。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>只需要可达节点时，让递归结果只携带节点标识。多带一列深度，回到起点的那一行就可能通过 UNION 去重。</p>
+<p>假设团队准备把一个组件迁入新项目，想查清楚它直接和间接依赖的模块。原来的清单每个模块只出现一次。维护者再加一列，想告诉读者从起点到这个模块要走几步。结果清单里反复出现已经见过的模块，连起点也重新出现了。此时先确认交付物究竟是模块名单、最少步数，还是每一种依赖路径。</p>
+<h2 id="让一个环路在四步内停下来"><a href="#让一个环路在四步内停下来" class="headerlink" title="让一个环路在四步内停下来"></a>让一个环路在四步内停下来</h2><p>下面用三个组件模拟依赖关系。箭头从组件指向它依赖的对象。A 依赖 B，B 又依赖 A 和 C。正向查询列出从 A 出发能访问的组件，并把 A 本身也列入清单。若任务改成查出所有依赖 A 的模块，就要反向查询这些箭头。</p>
+<p>编辑在 Python 3.11.15 和 SQLite 3.53.1 的内存库运行了两个查询。第一条只保留节点，第二条多保留一个步数。为了让有环样本的运行范围可控，第二条只扩展步数小于四的记录。这个界限是演示条件，不能用它保证大图搜索完整。</p>
+<pre><code class="python">import sqlite3
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.execute(&quot;CREATE TABLE edge(a TEXT,b TEXT)&quot;)
+db.executemany(&quot;INSERT INTO edge VALUES (?,?)&quot;,
+               [(&quot;A&quot;,&quot;B&quot;), (&quot;B&quot;,&quot;A&quot;), (&quot;B&quot;,&quot;C&quot;)])
+for query in (&quot;&quot;&quot;
+    WITH RECURSIVE reach(node) AS (
+      VALUES (&#39;A&#39;)
+      UNION
+      SELECT e.b FROM edge e JOIN reach r ON e.a=r.node
+    )
+    SELECT * FROM reach ORDER BY node
+&quot;&quot;&quot;, &quot;&quot;&quot;
+    WITH RECURSIVE reach(node, depth) AS (
+      VALUES (&#39;A&#39;,0)
+      UNION
+      SELECT e.b, r.depth+1 FROM edge e JOIN reach r ON e.a=r.node
+      WHERE r.depth&lt;4
+    )
+    SELECT * FROM reach ORDER BY depth,node
+&quot;&quot;&quot;):
+    print(db.execute(query).fetchall())
+db.close()
+</code></pre>
+<pre><code class="text">[(&#39;A&#39;,), (&#39;B&#39;,), (&#39;C&#39;,)]
+[(&#39;A&#39;, 0), (&#39;B&#39;, 1), (&#39;A&#39;, 2), (&#39;C&#39;, 2), (&#39;B&#39;, 3), (&#39;A&#39;, 4), (&#39;C&#39;, 4)]
+</code></pre>
+<p>第一份清单只有 A、B、C。第二份清单显示七行。A 在第零、二、四步各有一行，B 出现在第一和第三步，C 出现在第二和第四步。按层排序后，第二步的两个分支都看得很清楚。一个分支回到 A，另一个分支抵达没有后续依赖的 C。</p>
+<p>为什么第二条没有把回到 A 的记录删掉？<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_with.html">SQLite 的递归公共表表达式说明</a>给出了入队条件。使用 UNION 时，只有此前从未进入队列的相同行才能加入。即使那条旧记录已经出队，重复行依然会被丢弃。这里比较的对象是递归查询生成的整行。</p>
+<p>第一条查询起初把 A 加入队列。处理 A 后发现 B。处理 B 时，候选节点里有 A 和 C。A 已经出现过，C 是新节点，接下来只需要处理 C。第二条查询则把节点和步数一起排队。回到 A 时，候选行是节点 A 和步数二。已有的起点行是节点 A 和步数零，所以新行仍然入队。再次处理 A 时，又会生成第三步的 B。只要继续加一，环上每次回到原节点都会带着新的步数。</p>
+<p>对照这两条查询时，最有解释力的变化发生在第二步。可以先把第二条的上限改成一，确认仍然只有 A 和 B，再改成二，检查第二步出现了哪两个节点。要确认这个机制，不需要让没有上限的查询在环路中持续运行。这里关于修改上限的操作是建议，实际执行记录只覆盖四步的版本。</p>
+<h2 id="为什么外层再去重仍然不够？"><a href="#为什么外层再去重仍然不够？" class="headerlink" title="为什么外层再去重仍然不够？"></a>为什么外层再去重仍然不够？</h2><p>如果维护者只关心清单里每个名字出现一次，很容易在外面再加一个去重操作。对当前的四步样本，这样确实可以整理出三个名字。然而，递归部分生成了七行这一事实没有改变。把上限去掉以后，外层仍要面对一个可以不断生成新步数的环路。</p>
+<p>更稳妥的方式是让递归部分只携带稳定的身份字段。待可达集合算完，再连接组件目录取得显示名称、维护人和版本。假设目录在同一个编号下保存多个历史版本，连接前要明确取哪个版本。否则递归清单里只有一行，展示时又会重复。此时应查目录的匹配数量，避免把后续连接问题误判为递归没有去重。</p>
+<p>若同一个编号在不同项目中重复使用，单列编号又会合并本应区分的两个模块。应把项目和编号一起作为身份，并确认依赖边是否允许跨项目。只要递归结果的每一列都参与区分节点，按整行去重就符合这份清单的目标。</p>
+<p>另一个容易混淆的限制是递归部分的行数上限。它会限制进入递归表的记录数量。当前示例控制的是每条路径累计的步数。树搜索里如何控制先选出哪些记录，可以参照<a href="/zh-CN/2026/12/15/sqlite-recursive-cte-order-by-queue-limit/">队列顺序与递归行数限制</a>。假如第一层就有几十个节点，只走一步和只取一条记录给出的清单会差得很远。</p>
+<h2 id="报表确实需要最少步数时怎么办？"><a href="#报表确实需要最少步数时怎么办？" class="headerlink" title="报表确实需要最少步数时怎么办？"></a>报表确实需要最少步数时怎么办？</h2><p>在当前样本中，取每个节点出现的最小步数，得到 A 为零、B 为一、C 为二。这个推导只使用了已经打印的七行。若另一个组件距离起点五步，它根本没有进入样本，直接取最小值也不会让它出现。</p>
+<p>可以把任务明确改成只展示四步以内能访问到的组件，并在报告中写出界限。这样，未出现在清单中的组件只能说明在这个范围内没有找到。若团队准备根据清单决定哪些组件可以下线，就需要额外核查更长路径和反向依赖，不能依赖一份截断的正向结果。</p>
+<p>如果任务要求全图最少步数，又无法给出合理上限，可以在应用端维护一张已发现节点表。以起点为第零层，先把它的邻居全部标为第一层，再依次扩展下一层。对于每条边都算一步的图，第一次发现节点时就能确定最少步数。因为更短的路径如果存在，必然在较早的某一层已经到达这个节点。</p>
+<p>在当前样本中，处理 B 时再次发现 A。查到它已经属于第零层，就无需为第二步再排一次队。C 没有出现过，于是登记为第二层。和前面的递归语句相比，这个设计把节点身份和记录的步数分开存放。去重时只看身份，保留步数供展示。该方案是按层搜索的设计建议，这次没有运行额外程序。</p>
+<p>若边上还记录了传输时间，每条边耗时不同，最少步数就未必对应最短耗时。可以让两条边各耗一秒，同时让直接连接起点和终点的那条边耗十秒。按层搜索先找到直接边，但两步路径实际更快。此时应先改写报表的目标和验收样本，不能仅仅给步数列换一个名字。</p>
+<h2 id="两条路径在同一层汇合，还能列出路径条数吗？"><a href="#两条路径在同一层汇合，还能列出路径条数吗？" class="headerlink" title="两条路径在同一层汇合，还能列出路径条数吗？"></a>两条路径在同一层汇合，还能列出路径条数吗？</h2><p>假设另有四个组件，起点 A 分别依赖 B 和 C，两者都依赖 D。按节点和步数去重时，两条路径到达 D 都生成同一对值。结果只剩一个 D 和相同的步数，无法从这份结果数出两条路径。这个菱形图是推演样本，未在本地执行。</p>
+<p>若需要解释每条依赖链，应保留路径身份，并事先约定能否重复经过同一节点。禁止重复节点的路径可以在扩展时检查当前路径，遇到已经出现过的节点便停止该分支。允许反复绕环时，还应给出明确的步数范围。审查需求时，先让报表使用者对这个菱形图写出 D 的预期行数，再决定递归结果里带哪些列。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/lang_with.html" rel="noopener">The WITH Clause · §3 Recursive Common Table Expressions</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fsqlite-recursive-union-depth-cycle%2F&text=SQLite%20%E9%80%92%E5%BD%92%20UNION%20%E5%8A%A0%E4%BA%86%E6%B7%B1%E5%BA%A6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%88%E8%B5%B0%E5%9B%9E%E8%B5%B7%E7%82%B9%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fsqlite-recursive-union-depth-cycle%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20%E9%80%92%E5%BD%92%20UNION%20%E5%8A%A0%E4%BA%86%E6%B7%B1%E5%BA%A6%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%88%E8%B5%B0%E5%9B%9E%E8%B5%B7%E7%82%B9%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fsqlite-recursive-union-depth-cycle%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/26/html-ol-reversed-start-window/">
+              <span>上一篇</span>
+              <strong>倒序列表翻页，为什么第二页又从三开始？</strong>
+              <small>2026-12-26</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/26/sqlite-expression-index-operand-order/">
+              <span>下一篇</span>
+              <strong>SQLite 把两个加数交换后，表达式索引还能搜索吗？</strong>
+              <small>2026-12-26</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#让一个环路在四步内停下来">让一个环路在四步内停下来</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么外层再去重仍然不够？">为什么外层再去重仍然不够？</a>
+          
+            <a class="toc-link toc-link--h2" href="#报表确实需要最少步数时怎么办？">报表确实需要最少步数时怎么办？</a>
+          
+            <a class="toc-link toc-link--h2" href="#两条路径在同一层汇合，还能列出路径条数吗？">两条路径在同一层汇合，还能列出路径条数吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>169</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/26/sqlite-aggregate-filter-group-retention/">SQLite 日报只统计通过项，为什么整家门店消失了？</a></h3>
+          <p>2026-12-26</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/26/sqlite-expression-index-operand-order/">SQLite 把两个加数交换后，表达式索引还能搜索吗？</a></h3>
+          <p>2026-12-26</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/26/sqlite-datetime-auto-early-epoch/">SQLite 的 auto 为什么把一九七〇年初的日志送回古代？</a></h3>
+          <p>2026-12-26</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
