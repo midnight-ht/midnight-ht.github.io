@@ -1,0 +1,426 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>SQLite UPSERT 写了 IGNORE，第一件商品为什么也没了？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用一张合成价目表对照 SQLite UPSERT 的插入检查、更新失败和拆分执行，判断已写商品能否保留。">
+  
+  
+    <meta name="keywords" content="UPSERT,ABORT,批量导入">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/26/sqlite-upsert-update-abort-batch/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="SQLite UPSERT 写了 IGNORE，第一件商品为什么也没了？ | Midnight blog">
+    <meta property="og:description" content="用一张合成价目表对照 SQLite UPSERT 的插入检查、更新失败和拆分执行，判断已写商品能否保留。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/","name":"SQLite UPSERT 写了 IGNORE，第一件商品为什么也没了？ | Midnight blog","description":"用一张合成价目表对照 SQLite UPSERT 的插入检查、更新失败和拆分执行，判断已写商品能否保留。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/","headline":"SQLite UPSERT 写了 IGNORE，第一件商品为什么也没了？","description":"用一张合成价目表对照 SQLite UPSERT 的插入检查、更新失败和拆分执行，判断已写商品能否保留。","inLanguage":"zh-CN","datePublished":"2026-12-25T19:10:50.000Z","dateModified":"2026-12-25T19:10:50.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.sqlite.org/lang_upsert.html","https://www.sqlite.org/lang_conflict.html","https://www.sqlite.org/lang_transaction.html"],"keywords":"SQLite"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"SQLite UPSERT 写了 IGNORE，第一件商品为什么也没了？","item":"https://www.zyweb.vip/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/" selected>zh-CN</option><option value="/en/2026/12/26/sqlite-upsert-update-abort-batch/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/" selected>zh-CN</option><option value="/en/2026/12/26/sqlite-upsert-update-abort-batch/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--sqlite">SQLite</span>
+      <time datetime="2026-12-25T19:10:50.000Z">2026-12-26</time>
+    </div>
+
+    <h1>SQLite UPSERT 写了 IGNORE，第一件商品为什么也没了？</h1>
+
+    
+      <p class="post-hero__summary">用一张合成价目表对照 SQLite UPSERT 的插入检查、更新失败和拆分执行，判断已写商品能否保留。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-25T19:10:50.000Z">2026-12-26</time> · 预计阅读 8 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/26/sqlite-upsert-update-abort-batch/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/26/sqlite-upsert-update-abort-batch/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>更新分支的约束错误会撤销整条插入。</li><li>事务中较早的语句仍可能保留。</li><li>重试清单应区分坏数据和被连带撤销的商品。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>外层写了 IGNORE，第二件商品的更新仍可能让整条插入回滚。先查出错的是插入还是冲突后的更新。</p>
+<p>设想门店每天从总部拉一份价目表。新商品按建议售价直接上架，旧商品要扣掉一百分钱的补贴。导入程序想把坏记录跳过去，留给值班同事查证。它提交了一条包含两件商品的语句，结果旧商品的价格没有更新，排在前面的新品也没出现。此时若把新品算作已导入，门店下一次补货就会从错误的清单开始。</p>
+<h2 id="同一个价格检查，两个失败位置"><a href="#同一个价格检查，两个失败位置" class="headerlink" title="同一个价格检查，两个失败位置"></a>同一个价格检查，两个失败位置</h2><p>先把金额的单位固定成分。商品编号唯一，价格不能为负。原来已有商品 B，售价八十分。事务开始后先单独登记商品 P，再尝试写入 A 和 B。A 是新商品，原价四十分。B 的输入值会换两次，用来分别触发插入检查和更新检查。三个试验都从新建的内存数据库开始。</p>
+<p><a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_upsert.html">SQLite 的 UPSERT 说明</a>给出了两条容易混在一起的规则。多行插入时，每一行分别决定是否触发冲突处理。若进入更新分支后又违反约束，更新使用 ABORT，整条插入语句回滚。外围指定的其他策略也改变不了这一步。冲突目标是商品编号，更新表达式中的 excluded 指向尝试插入的值。</p>
+<p>B 的更新失败后，A 能否保留，取决于两件商品是否共用这条插入语句。前者回答某件商品要走哪条分支。后者要等到执行完毕，结合失败位置才能判定。为了看清差异，可以让两行都试图写入负价，再观察负价究竟在哪个阶段出现。</p>
+<p>下面的脚本由编辑在 Python 3.11.15 和 SQLite 3.53.1 上运行。输入都是合成商品，脚本用固定字符串拼出三组语句，实际导入应绑定数据参数。每轮查询都在回滚之前执行，布尔值表示连接当时是否仍在事务里。</p>
+<pre><code class="python">import sqlite3
+
+for mode in (&quot;insert&quot;, &quot;update&quot;, &quot;split&quot;):
+    db = sqlite3.connect(&quot;:memory:&quot;, isolation_level=None)
+    db.execute(&quot;CREATE TABLE price(sku TEXT PRIMARY KEY, cents INTEGER CHECK(cents&gt;=0))&quot;)
+    db.execute(&quot;INSERT INTO price VALUES (&#39;B&#39;, 80)&quot;)
+    db.execute(&quot;BEGIN&quot;)
+    db.execute(&quot;INSERT INTO price VALUES (&#39;P&#39;, 10)&quot;)
+    sql = &quot;&quot;&quot;INSERT OR IGNORE INTO price VALUES {}
+             ON CONFLICT(sku) DO UPDATE SET cents=excluded.cents-100&quot;&quot;&quot;
+    batches = [&quot;(&#39;A&#39;,40),(&#39;B&#39;,-1)&quot;] if mode == &quot;insert&quot; else [
+        &quot;(&#39;A&#39;,40),(&#39;B&#39;,70)&quot;] if mode == &quot;update&quot; else [&quot;(&#39;A&#39;,40)&quot;, &quot;(&#39;B&#39;,70)&quot;]
+    for values in batches:
+        try:
+            db.execute(sql.format(values))
+        except sqlite3.IntegrityError as exc:
+            print(mode, exc)
+    print(mode, db.in_transaction, db.execute(&quot;SELECT * FROM price ORDER BY sku&quot;).fetchall())
+    db.rollback()
+    db.close()
+</code></pre>
+<pre><code class="text">insert True [(&#39;A&#39;, 40), (&#39;B&#39;, 80), (&#39;P&#39;, 10)]
+update CHECK constraint failed: cents&gt;=0
+update True [(&#39;B&#39;, 80), (&#39;P&#39;, 10)]
+split CHECK constraint failed: cents&gt;=0
+split True [(&#39;A&#39;, 40), (&#39;B&#39;, 80), (&#39;P&#39;, 10)]
+</code></pre>
+<p>第一轮的 B 直接带来负一分。负价违反插入时的检查条件，外层 IGNORE 把这条输入跳过去。A 留下了，B 仍是八十分。只看这一轮，工程师很容易相信批次里不管哪件商品出错，都能保住前面已经写好的商品。</p>
+<p>第二轮让 B 带来七十分。这个数本身符合检查条件，但编号已经存在。进入更新后，七十减去一百得到负三十，更新受到检查约束阻止。此时 A 跟着同一条语句一起撤销。两轮里 B 的最终价格完全相同，单查 B 无法分辨被跳过的输入和失败的批次。</p>
+<p>P 是一个特意安排的对照。它在这次事务中写入，却不属于那条多行语句。<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_conflict.html">SQLite 对 ABORT 的定义</a>说明，撤销当前语句时，事务内较早语句的修改保留，事务仍然活跃。第二轮能看见 P，正好把语句和事务的边界区分开。脚本最终主动回滚了每轮事务，输出里出现的商品只代表当时连接看到的内容。</p>
+<h2 id="拆开语句以后，谁决定这份价目表能否使用？"><a href="#拆开语句以后，谁决定这份价目表能否使用？" class="headerlink" title="拆开语句以后，谁决定这份价目表能否使用？"></a>拆开语句以后，谁决定这份价目表能否使用？</h2><p>第三轮保持同样的商品顺序和价格计算，改成两条插入语句。第一条写 A，第二条更新 B。第二条出错后，查询仍然能看见 A 和 P。业务若允许部分上架，可以单独记录 B 的失败原因，再决定是否提交剩余修改。要是总部要求同一张价目表同时生效，应该撤销整个事务，连 P 一起退回。</p>
+<p>这个选择要在导入前写清楚。设想 P 只是无关的商品，跟价目表碰巧共用一个事务。整笔回滚会连带撤销它。如果它代表本批次已经处理的标记，保留它又可能让重试任务误判为完成。仅仅知道一条语句有没有回滚，无法替应用决定应该保住哪些更早的写入。</p>
+<p>分开执行也没有解决第一轮的静默跳过。假设导入结果只统计有没有抛出异常，第一轮就会把 B 算成成功。更合适的核对办法是给每条输入保留商品编号、原始金额和预期动作。若旧商品的原价恰好等于更新后的值，前后价格一致仍不能证明程序没有做过更新。需要逐条解释处理结果时，应在实际写入流程里保存对应的处理记录。</p>
+<p>如果一份文件中同一商品出现两次，还要保留输入位置。用商品编号做唯一的回执键，第二条就可能覆盖第一条的处理说明。对这种文件，先决定重复编号是否应该拒绝。允许连续修订时，必须在重试中复现约定的处理顺序，并验证旧商品的折扣有无被重复计算。这里的示例只处理每件商品出现一次的批次。</p>
+<h2 id="如何把坏价格送回总部？"><a href="#如何把坏价格送回总部？" class="headerlink" title="如何把坏价格送回总部？"></a>如何把坏价格送回总部？</h2><p>假设总部要求给每条拒收记录附上可复核的原因。对于 B 的七十分，写“金额非法”会让对方反复查看原始文件，始终找不到负数。应该写明当前规则对已有商品扣减一百分钱，计算得到负三十分，触发了非负检查。对于原始值负一分，则应指出输入金额已经不满足约束。两份报告会交给不同的人处理，前一份需要确认补贴是否适用，后一份需要更正源数据。</p>
+<p>还要区分一件商品被拒收与一件商品因同批失败而未写入。第二轮里 A 的金额有效，它没有触发检查。把 A 也列为价格错误，会让修复人员在没有问题的记录上花时间。更准确的处理记录是把 B 标成更新失败，把 A 标成这条语句的修改已经撤销。这样，重新生成文件时就能把 A 放回待处理集合。</p>
+<p>这里有一个业务取舍。若批次里有一百件新品和一件旧品，最省事的修复可能是先筛掉所有低于一百分钱的商品。但这样会把十几件按原价销售的新品也排除。筛选前必须知道哪些商品会进入更新分支，以及补贴金额来自哪份规则。假如商品是否存在会在预检之后改变，就不能把预检名单当作最终写入结果。示例使用单连接，没有模拟这类并发变化。</p>
+<p>为了判断改造后的回执能否用于重试，可以准备两份只有 B 输入金额不同的文件。让一份触发静默跳过，另一份触发整句回滚。修正 B 以后，两份文件里需要重新处理的商品集合应该不同。前者还要看 A 所在事务有没有提交，后者至少要把同语句里因错误被撤销的商品重新纳入。这个检查比只比较接收件数更接近门店拿到的处理清单。</p>
+<p>审查导入代码时，可以把商品 B 的输入从负一分改成七十分，保持其他条件不变。请同时核对报错、A 是否存在、B 原价、P 是否存在和事务状态。只要少查一项，就可能把第一轮的静默跳过和第二轮的整句失败混为同一种结果。另一个容易误判的写法可参见<a href="/zh-CN/2026/12/25/sqlite-conflict-fail-statement-prefix/">普通插入失败时的语句前缀</a>。</p>
+<h2 id="拆成单条语句后，提交失败还能宣布成功吗？"><a href="#拆成单条语句后，提交失败还能宣布成功吗？" class="headerlink" title="拆成单条语句后，提交失败还能宣布成功吗？"></a>拆成单条语句后，提交失败还能宣布成功吗？</h2><p>提交尚未成功时，应用只能报告当前处理状态。假设提交碰到另一个连接正在读库而返回忙碌错误，<a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_transaction.html">SQLite 事务文档</a>说明这种情况下事务还活跃，读操作结束后可以重试提交。此时直接重放整份文件，可能在原事务里再执行一遍已经处理过的输入。</p>
+<p>这条建议只针对上述忙碌场景。其他提交错误要先查清事务状态，再决定重试提交、回滚或者重新导入。给门店发送可用清单之前，先确认提交结果，再从独立的读取流程核对本批次允许上架的商品编号。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.sqlite.org/lang_upsert.html" rel="noopener">UPSERT · §3 Limitations</a></li><li><a target="_blank" href="https://www.sqlite.org/lang_conflict.html" rel="noopener">The ON CONFLICT Clause</a></li><li><a target="_blank" href="https://www.sqlite.org/lang_transaction.html" rel="noopener">Transaction</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--sqlite" href="/zh-CN/tags/SQLite/">SQLite</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fsqlite-upsert-update-abort-batch%2F&text=SQLite%20UPSERT%20%E5%86%99%E4%BA%86%20IGNORE%EF%BC%8C%E7%AC%AC%E4%B8%80%E4%BB%B6%E5%95%86%E5%93%81%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B9%9F%E6%B2%A1%E4%BA%86%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fsqlite-upsert-update-abort-batch%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=SQLite%20UPSERT%20%E5%86%99%E4%BA%86%20IGNORE%EF%BC%8C%E7%AC%AC%E4%B8%80%E4%BB%B6%E5%95%86%E5%93%81%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B9%9F%E6%B2%A1%E4%BA%86%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F26%2Fsqlite-upsert-update-abort-batch%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/26/npm-pack-file-list-main-exceptions/">
+              <span>上一篇</span>
+              <strong>npm pack 只选 dist，包里为何还有根目录文件？</strong>
+              <small>2026-12-26</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/26/sqlite-datetime-auto-early-epoch/">
+              <span>下一篇</span>
+              <strong>SQLite 的 auto 为什么把一九七〇年初的日志送回古代？</strong>
+              <small>2026-12-26</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#同一个价格检查，两个失败位置">同一个价格检查，两个失败位置</a>
+          
+            <a class="toc-link toc-link--h2" href="#拆开语句以后，谁决定这份价目表能否使用？">拆开语句以后，谁决定这份价目表能否使用？</a>
+          
+            <a class="toc-link toc-link--h2" href="#如何把坏价格送回总部？">如何把坏价格送回总部？</a>
+          
+            <a class="toc-link toc-link--h2" href="#拆成单条语句后，提交失败还能宣布成功吗？">拆成单条语句后，提交失败还能宣布成功吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>168</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/26/sqlite-datetime-auto-early-epoch/">SQLite 的 auto 为什么把一九七〇年初的日志送回古代？</a></h3>
+          <p>2026-12-26</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/25/sqlite-foreign-key-set-default-parent/">SQLite 外键用了 SET DEFAULT，为什么还是删不掉负责人？</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/25/sqlite-sum-total-empty-overflow/">SQLite 用 total 代替 sum 补零，为什么会少一个计数？</a></h3>
+          <p>2026-12-25</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  </body>
+</html>
