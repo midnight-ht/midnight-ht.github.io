@@ -1,0 +1,428 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>PostgreSQL 看板先查数据再 LISTEN，哪次更新会漏掉？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用两个会话还原排班看板的启动竞态，说明何时提交 LISTEN、如何处理重复刷新，以及断线后怎样恢复当前状态。">
+  
+  
+    <meta name="keywords" content="PostgreSQL LISTEN,NOTIFY,初始快照">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/29/postgres-listen-commit-initial-snapshot-race/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="PostgreSQL 看板先查数据再 LISTEN，哪次更新会漏掉？ | Midnight blog">
+    <meta property="og:description" content="用两个会话还原排班看板的启动竞态，说明何时提交 LISTEN、如何处理重复刷新，以及断线后怎样恢复当前状态。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/","name":"PostgreSQL 看板先查数据再 LISTEN，哪次更新会漏掉？ | Midnight blog","description":"用两个会话还原排班看板的启动竞态，说明何时提交 LISTEN、如何处理重复刷新，以及断线后怎样恢复当前状态。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/","headline":"PostgreSQL 看板先查数据再 LISTEN，哪次更新会漏掉？","description":"用两个会话还原排班看板的启动竞态，说明何时提交 LISTEN、如何处理重复刷新，以及断线后怎样恢复当前状态。","inLanguage":"zh-CN","datePublished":"2026-12-28T19:09:42.000Z","dateModified":"2026-12-28T19:09:42.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://www.postgresql.org/docs/18/sql-listen.html","https://www.postgresql.org/docs/18/sql-notify.html"],"keywords":"PostgreSQL, SQL"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"PostgreSQL 看板先查数据再 LISTEN，哪次更新会漏掉？","item":"https://www.zyweb.vip/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/" selected>zh-CN</option><option value="/en/2026/12/29/postgres-listen-commit-initial-snapshot-race/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/" selected>zh-CN</option><option value="/en/2026/12/29/postgres-listen-commit-initial-snapshot-race/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--postgresql">PostgreSQL</span>
+      <time datetime="2026-12-28T19:09:42.000Z">2026-12-29</time>
+    </div>
+
+    <h1>PostgreSQL 看板先查数据再 LISTEN，哪次更新会漏掉？</h1>
+
+    
+      <p class="post-hero__summary">用两个会话还原排班看板的启动竞态，说明何时提交 LISTEN、如何处理重复刷新，以及断线后怎样恢复当前状态。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-28T19:09:42.000Z">2026-12-29</time> · 预计阅读 5 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/29/postgres-listen-commit-initial-snapshot-race/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/29/postgres-listen-commit-initial-snapshot-race/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>先提交监听，另开事务读取排班。</li><li>收到通知后核对当前状态。</li><li>断线重连时重新读取全量数据。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>排班看板先查数据再执行 PostgreSQL 的 <code>LISTEN</code>，就可能漏掉初次查询之后、监听生效之前提交的更新。先提交监听，再用新的事务读取排班。这样启动时可能多刷新一次，代价通常比让旧班次一直留在屏幕上小。</p>
+<h2 id="哪一笔提交落在空隙里？"><a href="#哪一笔提交落在空隙里？" class="headerlink" title="哪一笔提交落在空隙里？"></a>哪一笔提交落在空隙里？</h2><p>设想一块只展示当天值班人的屏幕。启动时，程序从数据库查出早班由小陈负责。此后它只在接到通知时重新查询。调度员把早班换给小周，数据库已经保存了修改，屏幕却仍然显示小陈。要找出是哪一步出错，先把启动过程和换班操作排在一条时间线上。</p>
+<p>下面的步骤依据 PostgreSQL 18 文档设计，使用两条独立连接，尚未在数据库中执行。先在隔离测试库建立一张只有一行的表，提交初始化操作。</p>
+<pre><code class="sql">CREATE TABLE duty (
+  slot text PRIMARY KEY,
+  person text NOT NULL
+);
+INSERT INTO duty VALUES (&#39;morning&#39;, &#39;Chen&#39;);
+</code></pre>
+<p>看板连接甲先查询早班人员，把结果保存到本地。这里假定每次单独执行的语句都会自动提交。甲暂时停下，等调度连接乙完成换班。</p>
+<pre><code class="sql">SELECT person FROM duty WHERE slot = &#39;morning&#39;;
+</code></pre>
+<p>乙在同一事务里修改记录并发送通知。约定通知的内容只标识需要重读的班次，具体人员由查询决定。</p>
+<pre><code class="sql">BEGIN;
+UPDATE duty SET person = &#39;Zhou&#39; WHERE slot = &#39;morning&#39;;
+NOTIFY duty_changed, &#39;morning&#39;;
+COMMIT;
+</code></pre>
+<p>等乙提交后，甲才执行 <code>LISTEN duty_changed</code>。此时再查表会看到小周，原来的缓存仍是小陈。乙发送通知时没有这条有效订阅，甲也没有重新查询的理由。如果这天再没有人换班，屏幕上的错误可以持续到下次重启。</p>
+<p>这个例子刻意把两次动作分开。即使实际程序只隔了几毫秒，测试也可以让甲在完成查询后等待乙的提交确认，再继续启动。这样每次都能检查相同的时间窗口，无须靠反复重启碰运气。</p>
+<h2 id="把订阅移动到查询之前够吗？"><a href="#把订阅移动到查询之前够吗？" class="headerlink" title="把订阅移动到查询之前够吗？"></a>把订阅移动到查询之前够吗？</h2><p>如果只是交换两条语句的位置，仍可能漏掉换班。甲开启事务，执行监听命令，接着查询出小陈。乙在甲提交之前完成换班。甲的查询已经拿到了旧值，监听却还在等待事务提交。</p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-listen.html">PostgreSQL 18 的 LISTEN 说明</a>明确指出，监听在事务提交时生效。初次设置监听的会话会收到提交阶段某个时点之后提交的事件，这个时点晚于该事务内查询能够观察到的数据库状态。因此要把提交放在初始查询前面。</p>
+<pre><code class="sql">BEGIN;
+LISTEN duty_changed;
+COMMIT;
+SELECT person FROM duty WHERE slot = &#39;morning&#39;;
+</code></pre>
+<p>重新测试时先恢复初始数据，给甲换一条未订阅的连接。让乙在甲提交监听之后、初始查询之前完成换班。此时初始查询应当看到小周，甲也可能正在处理指向早班的通知。这里需要换一种验收方式。把结果正确的标准写成看板最终显示小周，允许程序重复查询早班。</p>
+<p>另一次测试让乙在初始查询之后提交。甲的初始值应当是小陈，收到通知并刷新后才显示小周。这两种顺序都需要覆盖。前一种能发现重复处理错误，后一种能发现程序在初始化期间忽略了通知。</p>
+<h2 id="重叠的刷新怎样合并？"><a href="#重叠的刷新怎样合并？" class="headerlink" title="重叠的刷新怎样合并？"></a>重叠的刷新怎样合并？</h2><p>一个容易引入新错误的优化是收到通知就直接修改屏幕上的人名。若通知只携带班次，程序必须回表。即使负载里带了人名，查询时也可能已经有下一次换班。对只显示当前安排的看板，按班次重新查询可以让页面以当前记录为准。</p>
+<p>还要留意两次查询完成的顺序。假设初始请求返回小陈，渲染任务还没执行。刷新请求先显示小周，初始任务随后又把小陈画回去。此时两次查询都正确，问题在于旧结果覆盖了新结果。最简单的处理是让同一个班次的读取和显示顺序执行。</p>
+<p>如果更新很密集，可以在刷新期间记下仍需重读的班次。等本次结果应用完成后再检查这个标记。有新通知就再查一次。清除标记和检查新通知要由同一处理流程协调，否则刚到达的更新可能被清除。对启动时只显示一个班次的看板，用一个待刷新标记就足够了。</p>
+<h2 id="为什么看板仍然有延迟？"><a href="#为什么看板仍然有延迟？" class="headerlink" title="为什么看板仍然有延迟？"></a>为什么看板仍然有延迟？</h2><p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-notify.html">PostgreSQL 18 的 NOTIFY 文档</a>说明，发送方要提交事务，通知才会交付。监听连接如果正处于事务中，客户端要等该事务结束才会收到通知。排查延迟时，看板程序应当分别记录发送方提交、监听方结束事务、客户端处理通知和界面刷新这几个时点。</p>
+<p>可以沿用前面的两条连接做一次对照。让甲先完成监听，再开启一个新事务，读出早班安排后暂时停住。此时乙完成换班并提交。观察甲的客户端是否收到通知，然后结束甲的事务，继续读取客户端事件。预期通知会在事务结束后才交给甲。若甲在等待事件的同时一直保持事务打开，等待条件就会互相牵制。</p>
+<p>另一次测试让乙发出通知后回滚。此时既没有新的排班记录，也不应收到这次通知。要区分未交付和延迟交付，可以接着让乙完成一笔真实换班，用不同的通知内容标记这次测试。甲结束事务后应当只处理已提交的通知。记录客户端实际取到的内容，才能判断是发送端回滚还是接收端等待。把查询返回当作提交确认也有类似问题，可对照<a href="/zh-CN/2026/10/16/postgres-returning-commit-boundary/">返回行与提交结果的区别</a>。</p>
+<h3 id="监听连接断开后要从哪里补数据？"><a href="#监听连接断开后要从哪里补数据？" class="headerlink" title="监听连接断开后要从哪里补数据？"></a>监听连接断开后要从哪里补数据？</h3><p>新连接按启动顺序重新订阅并读全量排班。断线期间若曾从小陈换到小周又换回小陈，全量读取只能恢复当前状态。需要核算每次交接的系统应当另外持久化交接记录。同一事务里同一频道的相同通知内容可以合并，按通知次数统计换班会漏算。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-listen.html" rel="noopener">PostgreSQL 18 · LISTEN</a></li><li><a target="_blank" href="https://www.postgresql.org/docs/18/sql-notify.html" rel="noopener">PostgreSQL 18 · NOTIFY</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--postgresql" href="/zh-CN/tags/PostgreSQL/">PostgreSQL</a>
+          
+            <a class="tag tag--sql" href="/zh-CN/tags/SQL/">SQL</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--development" href="/zh-CN/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F29%2Fpostgres-listen-commit-initial-snapshot-race%2F&text=PostgreSQL%20%E7%9C%8B%E6%9D%BF%E5%85%88%E6%9F%A5%E6%95%B0%E6%8D%AE%E5%86%8D%20LISTEN%EF%BC%8C%E5%93%AA%E6%AC%A1%E6%9B%B4%E6%96%B0%E4%BC%9A%E6%BC%8F%E6%8E%89%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F29%2Fpostgres-listen-commit-initial-snapshot-race%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=PostgreSQL%20%E7%9C%8B%E6%9D%BF%E5%85%88%E6%9F%A5%E6%95%B0%E6%8D%AE%E5%86%8D%20LISTEN%EF%BC%8C%E5%93%AA%E6%AC%A1%E6%9B%B4%E6%96%B0%E4%BC%9A%E6%BC%8F%E6%8E%89%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F29%2Fpostgres-listen-commit-initial-snapshot-race%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/29/python-counter-elements-expansion-order/">
+              <span>上一篇</span>
+              <strong>Counter.elements 展开清单后，为什么还原不了原来的顺序？</strong>
+              <small>2026-12-29</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/29/html-email-multiple-trailing-comma/">
+              <span>下一篇</span>
+              <strong>两个邮箱都写对了，为什么末尾多一个逗号就报错？</strong>
+              <small>2026-12-29</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#哪一笔提交落在空隙里？">哪一笔提交落在空隙里？</a>
+          
+            <a class="toc-link toc-link--h2" href="#把订阅移动到查询之前够吗？">把订阅移动到查询之前够吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#重叠的刷新怎样合并？">重叠的刷新怎样合并？</a>
+          
+            <a class="toc-link toc-link--h2" href="#为什么看板仍然有延迟？">为什么看板仍然有延迟？</a>
+          
+            <a class="toc-link toc-link--h3" href="#监听连接断开后要从哪里补数据？">监听连接断开后要从哪里补数据？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>189</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/17/postgres-regexp-match-matches-row-cardinality/">PostgreSQL 换了正则函数，为什么匹配不到的记录整行消失？</a></h3>
+          <p>2026-11-17</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/16/postgres-copy-on-error-reject-limit/">PostgreSQL COPY 跳过了坏行，为什么第二条坏值又让整次失败？</a></h3>
+          <p>2026-11-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/11/15/postgres-percentile-cont-disc-observed-value/">PostgreSQL 的中位数为什么不在原始样本里？</a></h3>
+          <p>2026-11-15</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-6XV050B5Y2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', "G-6XV050B5Y2");
+  </script>
+
+
+
+
+
+
+
+
+
+
+
+
+    <script src="/js/analytics-clicks.js" defer></script>
+</body>
+</html>
