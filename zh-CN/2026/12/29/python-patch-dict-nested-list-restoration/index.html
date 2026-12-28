@@ -1,0 +1,431 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Python 的 patch.dict 退出后，为什么列表还多了一项？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用普通字典追踪 CPython 中 patch.dict 的浅复制，比较列表追加、替换和清空外层字典的效果。">
+  
+  
+    <meta name="keywords" content="patch.dict,浅复制,测试隔离">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/29/python-patch-dict-nested-list-restoration/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Python 的 patch.dict 退出后，为什么列表还多了一项？ | Midnight blog">
+    <meta property="og:description" content="用普通字典追踪 CPython 中 patch.dict 的浅复制，比较列表追加、替换和清空外层字典的效果。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/","name":"Python 的 patch.dict 退出后，为什么列表还多了一项？ | Midnight blog","description":"用普通字典追踪 CPython 中 patch.dict 的浅复制，比较列表追加、替换和清空外层字典的效果。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/","headline":"Python 的 patch.dict 退出后，为什么列表还多了一项？","description":"用普通字典追踪 CPython 中 patch.dict 的浅复制，比较列表追加、替换和清空外层字典的效果。","inLanguage":"zh-CN","datePublished":"2026-12-28T19:13:48.000Z","dateModified":"2026-12-28T19:13:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://docs.python.org/3.14/library/unittest.mock.html#patch-dict","https://raw.githubusercontent.com/python/cpython/v3.14.11/Lib/unittest/mock.py","https://docs.python.org/3.14/library/copy.html"],"keywords":"Python, Testing"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Python 的 patch.dict 退出后，为什么列表还多了一项？","item":"https://www.zyweb.vip/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/" selected>zh-CN</option><option value="/en/2026/12/29/python-patch-dict-nested-list-restoration/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/" selected>zh-CN</option><option value="/en/2026/12/29/python-patch-dict-nested-list-restoration/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--python">Python</span>
+      <time datetime="2026-12-28T19:13:48.000Z">2026-12-29</time>
+    </div>
+
+    <h1>Python 的 patch.dict 退出后，为什么列表还多了一项？</h1>
+
+    
+      <p class="post-hero__summary">用普通字典追踪 CPython 中 patch.dict 的浅复制，比较列表追加、替换和清空外层字典的效果。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-28T19:13:48.000Z">2026-12-29</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/29/python-patch-dict-nested-list-restoration/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/29/python-patch-dict-nested-list-restoration/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>补丁会恢复字典中的键值关系。</li><li>列表内部的修改可能保留下来。</li><li>隔离测试时先检查共享引用。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>在 CPython 3.14.11 中，给普通字典打补丁时，保存下来的副本仍然引用原来的列表。退出时恢复了字典中的键值关系，列表内部的追加操作却保留下来。检查这种问题时，最好在进入补丁前就保存一份列表引用。</p>
+<h2 id="给字典补丁留一份旁证"><a href="#给字典补丁留一份旁证" class="headerlink" title="给字典补丁留一份旁证"></a>给字典补丁留一份旁证</h2><p>假设一个通知模块从配置字典中读取收件人。开发者写了两项测试。第一项临时开启预览模式，再把审核员加入收件人名单。第二项检查默认通知只发给值班人员。第二项单独运行时符合预期，跟在第一项后面却多出一位收件人。</p>
+<p>第一项测试用了字典补丁，退出后预览模式的键也确实消失了。这个观察很容易让人排除配置污染，转去追查通知模块有没有缓存名单。更短的排查路线是暂时拿掉通知模块，只检查配置字典本身。</p>
+<p>下面的例子没有执行。两个名字只代表测试中的角色。先保存外层字典和原列表的引用，再做一次键的新增、一次列表追加。这里用身份比较判断两个名字是否指向同一个对象。</p>
+<pre><code class="python">from unittest.mock import patch
+
+config = {&quot;recipients&quot;: [&quot;on-call&quot;]}
+original = config[&quot;recipients&quot;]
+with patch.dict(config, preview=True) as active:
+    assert active is config
+    assert active[&quot;recipients&quot;] is original
+    active[&quot;recipients&quot;].append(&quot;reviewer&quot;)
+    assert active[&quot;preview&quot;] is True
+
+assert &quot;preview&quot; not in config
+assert config[&quot;recipients&quot;] is original
+assert original == [&quot;on-call&quot;, &quot;reviewer&quot;]
+</code></pre>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/unittest.mock.html#patch-dict">Python 3.14 的补丁说明</a>指出，上下文退出时会恢复字典，且从三点八版本开始，上下文管理器会返回被修改的字典。在这个例子里，临时名字和原名字指向同一份配置。通过临时名字修改列表，和通过原名字修改列表，效果相同。</p>
+<h2 id="临时键消失了，追加值为何还在？"><a href="#临时键消失了，追加值为何还在？" class="headerlink" title="临时键消失了，追加值为何还在？"></a>临时键消失了，追加值为何还在？</h2><p>如果只看退出时的配置，读者可能怀疑补丁只清理了自己添加的键。可以把测试再改一点，在上下文内部添加一个补丁参数中从未出现过的临时键。退出后也应当找不到它。这说明还原操作覆盖了测试期间对外层字典所做的改动。</p>
+<p><a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/python/cpython/v3.14.11/Lib/unittest/mock.py">CPython 3.14.11 的实现</a>给出了更具体的解释。对于普通字典，补丁先调用字典的复制方法保存原内容。退出时清空当前字典，再用保存的内容更新它。这个流程会重新建立键和值之间的联系，关键在于保存时拿到了怎样的值。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.python.org/3.14/library/copy.html">浅复制与深复制的说明</a>把区别放在内部对象上。浅复制创建一个新的外层容器，里面仍然保留指向原有成员的引用。所以在进入补丁后，至少有三条路径可以找到同一个收件人列表。测试中保存的原始引用、正在使用的配置，以及补丁内部保存的字典。</p>
+<p>追加操作只需要其中一条路径。无论从哪条路径观察，列表此刻都已经包含审核员。还原时，补丁把同一个列表重新放回配置中，原来的成员关系恢复了，后来追加的元素也随之保留。</p>
+<p>这个推演还可以用一个反例确认。把追加操作改成给同名键直接赋一个全新的列表，使用全新的配置重跑。退出后该键应重新指向原列表，原列表仍然只有值班人员。如果这次还出现了审核员，就需要检查代码是否另有一条路径修改了原列表。</p>
+<h2 id="怎样隔离真正要改的对象？"><a href="#怎样隔离真正要改的对象？" class="headerlink" title="怎样隔离真正要改的对象？"></a>怎样隔离真正要改的对象？</h2><p>如果通知模块每次都从配置里取名单，可以把一个新列表作为补丁值传入。测试在新列表里追加审核员，退出后恢复旧列表。这适合只需要隔离名单本身的测试。</p>
+<p>如果模块早已保存了原列表的引用，再替换配置中的值就太晚了。测试中的断言可能显示新名单已经就位，模块依然向旧名单发送通知。此时可以让模块在测试中接收一份新建的配置，并在创建模块之前就准备好测试名单。这样测试从一开始就控制住了被观察的对象。</p>
+<p>名单如果装着可修改的人员记录，只复制列表也可能不足。假设测试会改写某位值班人员的通知偏好，两个列表仍可能指向同一份人员记录。可以为该测试单独创建记录。需要整份独立数据时再考虑深复制，并核对其中有没有应该共享的对象。深复制会带来额外成本，也可能改变原本有意保留的共享关系。</p>
+<p>还有一种修法很容易让测试暂时恢复正常。有人在第一项测试结束时取出名单，手工删掉审核员。假如起始名单原本就包含这位审核员，删除动作可能移走本来应该保留的成员。假如通知模块还会排序或去重，删掉一个名字也无法恢复原来的顺序和重复次数。为每次测试提供独立数据，可以省掉这份难以写全的逆向操作。</p>
+<p>验证隔离时，我会让同一项测试连续运行两次，并在每次开始时记录名单的内容和身份。两次都只有值班人员，可以说明这个样本的起点一致。如果下一项测试通过了，却发现两次用了同一个列表，就继续检查这次测试有没有真正执行追加分支。也可能两项测试恰好共享了一个只读对象。只有把身份比较放在实际发生修改的路径上，才知道这条共享关系会不会造成问题。</p>
+<p><a href="/zh-CN/2026/12/17/python-mock-reset-history-not-behavior/">清理 Mock 的调用记录</a>也涉及类似的测试判断。维护者需要知道清理操作究竟覆盖了哪些状态。对配置而言，值得记录的是哪一层对象发生了修改，以及下一项测试从哪里取得那一层对象。</p>
+<h2 id="给补丁加-clear-True-就能隔离列表吗？"><a href="#给补丁加-clear-True-就能隔离列表吗？" class="headerlink" title="给补丁加 clear=True 就能隔离列表吗？"></a>给补丁加 clear=True 就能隔离列表吗？</h2><p>不能只靠这个参数判断。它会先清空外层字典，再加入本次指定的值。如果新值仍然是原列表，测试依旧可以修改它。下面用另一份配置做对照。补丁期间只保留收件人这个键，传回的值却仍是原列表。</p>
+<pre><code class="python">settings = {&quot;recipients&quot;: [&quot;on-call&quot;], &quot;mode&quot;: &quot;normal&quot;}
+shared = settings[&quot;recipients&quot;]
+with patch.dict(settings, recipients=shared, clear=True):
+    assert &quot;mode&quot; not in settings
+    settings[&quot;recipients&quot;].append(&quot;reviewer&quot;)
+assert settings[&quot;mode&quot;] == &quot;normal&quot;
+assert settings[&quot;recipients&quot;] is shared
+assert shared == [&quot;on-call&quot;, &quot;reviewer&quot;]
+</code></pre>
+<p>把传入的值换成 <code>shared.copy()</code>，从头重建配置再试。外层的模式键仍会恢复，原名单应当只剩值班人员。把最后一条断言也换成这个预期，才能让对照反映两次传入的对象差异。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://docs.python.org/3.14/library/unittest.mock.html#patch-dict" rel="noopener">unittest.mock — mock object library — Python 3.14.11 documentation · patch.dict</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/python/cpython/v3.14.11/Lib/unittest/mock.py" rel="noopener">CPython 3.14.11 Lib/unittest/mock.py · _patch_dict._patch_dict / _unpatch_dict</a></li><li><a target="_blank" href="https://docs.python.org/3.14/library/copy.html" rel="noopener">copy — Shallow and deep copy operations — Python 3.14.11 documentation · Shallow and deep copy operations</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--python" href="/zh-CN/tags/Python/">Python</a>
+          
+            <a class="tag tag--testing" href="/zh-CN/tags/Testing/">Testing</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--quality" href="/zh-CN/categories/Quality/">Quality</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F29%2Fpython-patch-dict-nested-list-restoration%2F&text=Python%20%E7%9A%84%20patch.dict%20%E9%80%80%E5%87%BA%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%88%97%E8%A1%A8%E8%BF%98%E5%A4%9A%E4%BA%86%E4%B8%80%E9%A1%B9%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F29%2Fpython-patch-dict-nested-list-restoration%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Python%20%E7%9A%84%20patch.dict%20%E9%80%80%E5%87%BA%E5%90%8E%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E5%88%97%E8%A1%A8%E8%BF%98%E5%A4%9A%E4%BA%86%E4%B8%80%E9%A1%B9%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F29%2Fpython-patch-dict-nested-list-restoration%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/29/redis-zmscore-missing-score-zero-slots/">
+              <span>上一篇</span>
+              <strong>Redis ZMSCORE 返回空值，为什么零分选手也消失了？</strong>
+              <small>2026-12-29</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/29/nginx-cache-convert-head-method-key/">
+              <span>下一篇</span>
+              <strong>NGINX 关闭 HEAD 转换后，为什么还要改缓存键？</strong>
+              <small>2026-12-29</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#给字典补丁留一份旁证">给字典补丁留一份旁证</a>
+          
+            <a class="toc-link toc-link--h2" href="#临时键消失了，追加值为何还在？">临时键消失了，追加值为何还在？</a>
+          
+            <a class="toc-link toc-link--h2" href="#怎样隔离真正要改的对象？">怎样隔离真正要改的对象？</a>
+          
+            <a class="toc-link toc-link--h2" href="#给补丁加-clear-True-就能隔离列表吗？">给补丁加 clear=True 就能隔离列表吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>190</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/pytest-raises-check-exception-attributes/">异常文本相同，pytest.raises 为什么还要检查 errno？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/20/python-mock-side-effect-none-default-precedence/">side_effect 返回 None，为何没有使用 return_value？</a></h3>
+          <p>2026-12-20</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/19/pytest-durations-setup-call-teardown-cost/">pytest --durations 显示 setup 很慢，等于测试函数本身很慢吗？</a></h3>
+          <p>2026-12-19</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-6XV050B5Y2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', "G-6XV050B5Y2");
+  </script>
+
+
+
+
+
+
+
+
+
+
+
+
+    <script src="/js/analytics-clicks.js" defer></script>
+</body>
+</html>

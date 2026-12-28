@@ -1,0 +1,419 @@
+<!doctype html>
+<html
+  lang="en"
+  data-code-copy="Copy"
+  data-code-copied="Copied"
+  data-code-failed="Failed"
+  data-code-copy-label="Copy code"
+  data-code-copied-label="Code copied"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Why Do Zero Scores Disappear When Redis ZMSCORE Returns a Missing Value? | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="Trace four requested positions through Redis ZMSCORE to see how filtering misassigns scores and how to test missing, zero and repeated entries.">
+  
+  
+    <meta name="keywords" content="ZMSCORE,ZSCORE,leaderboard">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/29/redis-zmscore-missing-score-zero-slots/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/29/redis-zmscore-missing-score-zero-slots/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Why Do Zero Scores Disappear When Redis ZMSCORE Returns a Missing Value? | Midnight blog">
+    <meta property="og:description" content="Trace four requested positions through Redis ZMSCORE to see how filtering misassigns scores and how to test missing, zero and repeated entries.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="en">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/#webpage","url":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/","name":"Why Do Zero Scores Disappear When Redis ZMSCORE Returns a Missing Value? | Midnight blog","description":"Trace four requested positions through Redis ZMSCORE to see how filtering misassigns scores and how to test missing, zero and repeated entries.","inLanguage":"en","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/#webpage"},"url":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/","headline":"Why Do Zero Scores Disappear When Redis ZMSCORE Returns a Missing Value?","description":"Trace four requested positions through Redis ZMSCORE to see how filtering misassigns scores and how to test missing, zero and repeated entries.","inLanguage":"en","datePublished":"2026-12-28T19:13:48.000Z","dateModified":"2026-12-28T19:13:48.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/en/about/"},"citation":["https://redis.io/docs/latest/commands/zmscore/","https://redis.io/docs/latest/commands/zscore/"],"keywords":"Redis"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.zyweb.vip/en/"},{"@type":"ListItem","position":2,"name":"Archive","item":"https://www.zyweb.vip/en/archives/"},{"@type":"ListItem","position":3,"name":"Why Do Zero Scores Disappear When Redis ZMSCORE Returns a Missing Value?","item":"https://www.zyweb.vip/en/2026/12/29/redis-zmscore-missing-score-zero-slots/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/en/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/about/">About <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>Appearance</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/29/redis-zmscore-missing-score-zero-slots/">zh-CN</option><option value="/en/2026/12/29/redis-zmscore-missing-score-zero-slots/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">Menu</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="Primary"><a href="/en/archives/">Writing</a><a href="/en/tags/">Topics</a><a href="/en/archives/">Archives</a><a href="/en/about/">About</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">Translations</span><select data-language-select><option value="/zh-CN/2026/12/29/redis-zmscore-missing-score-zero-slots/">zh-CN</option><option value="/en/2026/12/29/redis-zmscore-missing-score-zero-slots/" selected>en</option></select></label>
+<label><span class="sr-only">Appearance</span><select data-scheme-select aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><span class="sr-only">Palette</span><select data-skin-select aria-label="Palette"><option value="ocean">Ocean</option><option value="jade">Jade</option><option value="violet">Violet</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a><span aria-hidden="true">/</span><a href="/en/archives/">Archive</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--redis">Redis</span>
+      <time datetime="2026-12-28T19:13:48.000Z">2026-12-29</time>
+    </div>
+
+    <h1>Why Do Zero Scores Disappear When Redis ZMSCORE Returns a Missing Value?</h1>
+
+    
+      <p class="post-hero__summary">Trace four requested positions through Redis ZMSCORE to see how filtering misassigns scores and how to test missing, zero and repeated entries.</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>Engineering notes on development, quality, security, delivery, and operations.</small>
+        </span>
+        <a href="https://www.zyweb.vip/en/about/" rel="author">View Author Profile</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>Updated <time datetime="2026-12-28T19:13:48.000Z">2026-12-29</time> · Estimated read 11 min</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="Translations">
+  <span>Translations</span>
+  
+    <div class="language-list">
+      
+        <a class="" href="/zh-CN/2026/12/29/redis-zmscore-missing-score-zero-slots/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="is-active" href="/en/2026/12/29/redis-zmscore-missing-score-zero-slots/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">Article</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">Key takeaways</h2><ul><li>Match scores to request positions before filtering.</li><li>Handle missing values and zero separately.</li><li>Check the leaderboard’s status when every result is missing.</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>When you use Redis <code>ZMSCORE</code> to fetch scores in bulk, match each result to the player at the same position in the request before filtering. Dropping both missing values and numeric zero makes players with valid zero scores disappear. Even if you drop only missing values, shortening the list too early can give the next player’s score to someone else.</p>
+<h2 id="Where-does-the-zero-disappear"><a href="#Where-does-the-zero-disappear" class="headerlink" title="Where does the zero disappear?"></a>Where does the zero disappear?</h2><p>Imagine a competition with two lists. The registration list includes everyone. The leaderboard contains players who checked in, each starting at zero. The page displays scores in registration order and shows a pending label for players without a score. It also lets users pin one player to the top, so an ID can appear twice in the lookup.</p>
+<p>Use a hypothetical leaderboard to check the interface. The commands and expected results follow the Redis documentation and have not been run against a server. Player A has zero points, C has seven and B has no score yet.</p>
+<pre><code class="text">ZADD board:demo 0 a 7 c
+ZMSCORE board:demo a b c a
+</code></pre>
+<p>The <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/zmscore/">Redis ZMSCORE reference</a> lists Redis Open Source 6.2.0 as the first supported version. A request can include several members. Each missing member gets a nil value. The documentation’s example preserves the position of a missing member. If the client decodes scores as numbers, expect zero, null, seven and zero.</p>
+<p>A Python developer might try to remove players without scores and then attach the remaining values to the original list.</p>
+<pre><code class="python">scores = [0.0, None, 7.0, 0.0]
+names = [&quot;a&quot;, &quot;b&quot;, &quot;c&quot;, &quot;a&quot;]
+visible = [score for score in scores if score]
+rows = list(zip(names, visible))
+</code></pre>
+<p>Only seven survives. A gets those points and C disappears. Change the filter to exclude only nulls and the result becomes zero, seven, zero. B now gets C’s seven points and C gets the second A’s zero. More people appear on the page and the error gets harder to spot in a screenshot.</p>
+<h2 id="How-do-you-preserve-order-and-repeated-players"><a href="#How-do-you-preserve-order-and-repeated-players" class="headerlink" title="How do you preserve order and repeated players?"></a>How do you preserve order and repeated players?</h2><p>Let the request list determine the output order. Check the response length first. Treat a mismatch as a failed lookup so that a partial result cannot appear as a valid score. Then classify each position. This example assumes the client has already converted each entry to a number or null.</p>
+<pre><code class="python">if len(names) != len(scores):
+    raise ValueError(&quot;score count mismatch&quot;)
+rows = [
+    (name, &quot;pending&quot; if score is None else &quot;scored&quot;, score)
+    for name, score in zip(names, scores)
+]
+</code></pre>
+<p>A now appears twice with zero points. B remains pending and C shows seven. If the product later displays only checked-in players, filter these paired records.</p>
+<p>A dictionary can also help. When the same player appears in a pinned section and the regular list, deduplicate the request, then look up each of the original four positions in the dictionary. Turning the dictionary directly into a list would lose the pinned copy. Test both the display position and the player ID.</p>
+<p>Start with the conversion function. Assert that the first and fourth rows belong to A, the second is pending for B and the third gives C seven points. Then move B and the missing value to the end. An implementation that pads only at the end could pass the second test and still give the wrong player seven points in the first.</p>
+<p>Next, check the actual client in an isolated environment. Record the value types before and after conversion. A string containing zero survives a Python truthiness filter. The number zero disappears. A seemingly unrelated conversion can suddenly remove players from the page. Run the same roster through both representations and require identical statuses and numeric scores.</p>
+<p>Finally, force a lookup failure. A fallback that substitutes four nulls passes the length check and makes it look as if nobody checked in. A failed read calls for a retry. A page showing four pending players may send staff looking for all four people.</p>
+<p>The pending label is a product decision. Suppose registration confirms A checked in but the leaderboard lacks an entry. Show that the score needs checking. The writer might still be initializing the board or using a different ID. A missing entry alone cannot establish absence. To check when members enter the board, see <a href="/en/2026/11/12/redis-zadd-gt-xx-membership/">how conditional writes can add new players</a>.</p>
+<h2 id="Can-a-page-combine-two-lookups"><a href="#Can-a-page-combine-two-lookups" class="headerlink" title="Can a page combine two lookups?"></a>Can a page combine two lookups?</h2><p>For long lists, decide whether the page can show results from different times. During a match, the first batch might find A at zero. A then earns two points before the second batch reads the same player again. Both results make sense separately. Side by side, they make the two sections look like they use different scoring rules.</p>
+<p>For a live display, deduplicate the players before the lookup and expand the results afterward. Both copies of A then show the same score. For final standings, select a settled version of the competition and read every batch from that frozen set of scores. Apply the agreed tie rules. A lookup for named players cannot supply the full list of eligible entrants.</p>
+<h3 id="Should-an-all-null-response-trigger-a-rebuild"><a href="#Should-an-all-null-response-trigger-a-rebuild" class="headerlink" title="Should an all-null response trigger a rebuild?"></a>Should an all-null response trigger a rebuild?</h3><p>Check the competition state first. The <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/zscore/">ZSCORE reference</a> says that both a missing member and a missing key can produce nil. Switching to individual lookups still leaves the cause unclear. An empty board can be normal before the competition starts. If results have already been published, verify the competition ID, board version and initialization records before deciding whether to restore the board from the authoritative source.</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ol><li><a target="_blank" href="https://redis.io/docs/latest/commands/zmscore/" rel="noopener">Redis · ZMSCORE</a></li><li><a target="_blank" href="https://redis.io/docs/latest/commands/zscore/" rel="noopener">Redis · ZSCORE</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>Tags</span>
+          
+            <a class="tag tag--redis" href="/en/tags/Redis/">Redis</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>Categories</span>
+          
+            <a class="tag tag--development" href="/en/categories/Development/">Development</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="Share">
+        <span>Share</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F29%2Fredis-zmscore-missing-score-zero-slots%2F&text=Why%20Do%20Zero%20Scores%20Disappear%20When%20Redis%20ZMSCORE%20Returns%20a%20Missing%20Value%3F" aria-label="Share on X" title="Share on X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F29%2Fredis-zmscore-missing-score-zero-slots%2F" aria-label="Share on LinkedIn" title="Share on LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Why%20Do%20Zero%20Scores%20Disappear%20When%20Redis%20ZMSCORE%20Returns%20a%20Missing%20Value%3F&body=https%3A%2F%2Fwww.zyweb.vip%2Fen%2F2026%2F12%2F29%2Fredis-zmscore-missing-score-zero-slots%2F" aria-label="Share by Email" title="Share by Email">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="Post Navigation">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/en/2026/12/29/ctest-environment-modification-reset-baseline/">
+              <span>Previous Post</span>
+              <strong>Does CTest reset a variable to the value in your shell?</strong>
+              <small>2026-12-29</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/en/2026/12/29/python-patch-dict-nested-list-restoration/">
+              <span>Next Post</span>
+              <strong>Why does a list still have an extra item after Python&#39;s patch.dict exits?</strong>
+              <small>2026-12-29</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">Sidebar</p>
+
+      <details class="sidebar-panel post-toc" open><summary>Contents</summary><nav aria-label="Contents">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#Where-does-the-zero-disappear">Where does the zero disappear?</a>
+          
+            <a class="toc-link toc-link--h2" href="#How-do-you-preserve-order-and-repeated-players">How do you preserve order and repeated players?</a>
+          
+            <a class="toc-link toc-link--h2" href="#Can-a-page-combine-two-lookups">Can a page combine two lookups?</a>
+          
+            <a class="toc-link toc-link--h3" href="#Should-an-all-null-response-trigger-a-rebuild">Should an all-null response trigger a rebuild?</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>Author</h2>
+        <p>Engineering notes on development, quality, security, delivery, and operations.</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>Publisher / Editor</small>
+        </div>
+        <a class="panel-button" href="/en/about/">View Author Profile</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>Related Topics</h2>
+          <p>Place this article back into long-running themes.</p>
+          
+            <a class="series-row" href="/en/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/en/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/en/tags/Python/"><span>Python</span><b>190</b></a>
+          
+            <a class="series-row" href="/en/tags/Delivery/"><span>Delivery</span><b>132</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>Continue Reading</h2>
+      <p>More editorial judgement from the same source.</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/23/redis-getrange-byte-offset-utf8-boundary/">Why Redis GETRANGE can return part of a UTF-8 character</a></h3>
+          <p>2026-12-23</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/22/redis-xinfo-groups-lag-unknown/">Redis group lag can be unknown or zero while work remains pending</a></h3>
+          <p>2026-12-22</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/en/2026/12/21/redis-copy-destination-replace-expiry/">Does Redis COPY leave the target alone when it returns zero?</a></h3>
+          <p>2026-12-21</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>Engineering notes, from requirements to operations</p><a class="studio-text-link" href="/en/about/">About <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="Resources"><a href="/en/archives/">Archives</a><a href="/atom.xml">RSS</a><a href="/en/privacy/">Privacy</a><a href="/en/advertise/">Advertise</a></nav><a href="#content" class="studio-back-top">Back to top <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-6XV050B5Y2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', "G-6XV050B5Y2");
+  </script>
+
+
+
+
+
+
+
+
+
+
+
+
+    <script src="/js/analytics-clicks.js" defer></script>
+</body>
+</html>
