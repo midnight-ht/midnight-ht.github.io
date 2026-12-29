@@ -1,0 +1,440 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-code-copy="复制"
+  data-code-copied="已复制"
+  data-code-failed="复制失败"
+  data-code-copy-label="复制代码"
+  data-code-copied-label="代码已复制"
+>
+  <head>
+  <meta name="google-adsense-account" content="ca-pub-5361625861188247">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
+  <title>Prometheus 明明有六个样本，五分钟为什么只数到五个？ | Midnight blog</title>
+  
+    <meta name="baidu-site-verification" content="codeva-18dgxFQGZ2">
+    
+  
+    <meta name="shenma-site-verification" content="2f2f116d2424190c644213d1fef14b9d_1791462805">
+    
+  
+  
+  
+  
+    <link rel="icon" href="/img/favicon.ico">
+  
+  
+    <link rel="apple-touch-icon" href="/img/favicon.ico">
+  
+  
+    <meta name="description" content="用 Prometheus v3.5.0 的合成序列对照五分钟与五分零一秒窗口，区分左端排除和窗口内缺失。">
+  
+  
+    <meta name="keywords" content="Prometheus count_over_time,范围向量,promtool">
+  
+  
+    <meta name="robots" content="index,follow,max-image-preview:large">
+  
+  <link rel="canonical" href="https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/">
+  
+  
+  <link rel="alternate" hreflang="x-default" href="https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/">
+  
+    <link rel="alternate" hreflang="zh-CN" href="https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/">
+  
+    <link rel="alternate" hreflang="en" href="https://www.zyweb.vip/en/2026/12/30/prometheus-count-over-time-left-edge/">
+  
+  
+  
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  
+  
+    <link rel="alternate" type="application/atom+xml" title="RSS" href="/atom.xml">
+  
+  
+    <meta property="og:title" content="Prometheus 明明有六个样本，五分钟为什么只数到五个？ | Midnight blog">
+    <meta property="og:description" content="用 Prometheus v3.5.0 的合成序列对照五分钟与五分零一秒窗口，区分左端排除和窗口内缺失。">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/">
+    <meta property="og:site_name" content="Midnight blog">
+    <meta property="og:locale" content="zh_CN">
+    
+    <meta name="twitter:card" content="summary">
+  
+  
+    <script id="midnight-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.zyweb.vip/#website","url":"https://www.zyweb.vip/","name":"Midnight blog"},{"@type":"WebPage","@id":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/#webpage","url":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/","name":"Prometheus 明明有六个样本，五分钟为什么只数到五个？ | Midnight blog","description":"用 Prometheus v3.5.0 的合成序列对照五分钟与五分零一秒窗口，区分左端排除和窗口内缺失。","inLanguage":"zh-CN","isPartOf":{"@id":"https://www.zyweb.vip/#website"},"mainEntity":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/#article"},"breadcrumb":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/#breadcrumb"}},{"@type":"BlogPosting","@id":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/#article","mainEntityOfPage":{"@id":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/#webpage"},"url":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/","headline":"Prometheus 明明有六个样本，五分钟为什么只数到五个？","description":"用 Prometheus v3.5.0 的合成序列对照五分钟与五分零一秒窗口，区分左端排除和窗口内缺失。","inLanguage":"zh-CN","datePublished":"2026-12-29T19:16:05.000Z","dateModified":"2026-12-29T19:16:05.000Z","author":{"@type":"Person","name":"Midnight","url":"https://www.zyweb.vip/zh-CN/about/"},"citation":["https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/querying/basics.md","https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/configuration/unit_testing_rules.md","https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/querying/functions.md"],"keywords":"Prometheus, Operations"},{"@type":"BreadcrumbList","@id":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://www.zyweb.vip/zh-CN/"},{"@type":"ListItem","position":2,"name":"归档","item":"https://www.zyweb.vip/zh-CN/archives/"},{"@type":"ListItem","position":3,"name":"Prometheus 明明有六个样本，五分钟为什么只数到五个？","item":"https://www.zyweb.vip/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/"}]}]}</script>
+  
+  <meta name="theme-color" content="#080b10">
+  
+  <script>
+    (function () {
+      var root = document.documentElement;
+      function read(key, allowed) {
+        var value;
+        try { value = window.localStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        try { value = window.sessionStorage.getItem(key); if (allowed.indexOf(value) >= 0) return value; } catch (e) {}
+        var cookie = document.cookie.split(';').map(function (part) { return part.trim(); }).filter(function (part) { return part.indexOf(key + '=') === 0; })[0];
+        value = cookie ? cookie.slice(key.length + 1) : '';
+        return allowed.indexOf(value) >= 0 ? value : '';
+      }
+      var scheme = read('midnight-theme', ['light', 'dark', 'system']) || 'system';
+      root.dataset.defaultScheme = 'system';
+      root.dataset.defaultSkin = 'ocean';
+      root.dataset.scheme = scheme;
+      root.dataset.skin = read('midnight-skin', ['ocean', 'jade', 'violet']) || 'ocean';
+      root.dataset.theme = scheme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : scheme;
+      root.dataset.background = 'default';
+      root.classList.add(root.dataset.theme === 'dark' ? 'theme-dark' : 'theme-light');
+    })();
+  </script>
+  
+  <link rel="stylesheet" href="/css/main.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/editorial.css?v=0.4.1">
+  <link rel="stylesheet" href="/css/studio.css">
+  <link rel="stylesheet" href="/css/studio-inner.css">
+  
+  
+  
+  
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+  
+  <body class="studio-page studio-inner">
+    
+
+
+    <a class="skip-link" href="#content">跳到正文</a>
+    <div class="site-shell">
+      
+<header class="site-header studio-header"><div class="studio-container studio-header__inner">
+<a class="studio-brand" href="/zh-CN/"><svg class="studio-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 24V8l11 12L27 8v16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 16 16 28l11-12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg><span>Midnight<span class="studio-brand__dot">.</span></span></a>
+<nav class="studio-nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></nav>
+<details class="studio-desktop-controls studio-preferences"><summary><span>外观</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 5a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></summary><div class="studio-preferences__panel">
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/" selected>zh-CN</option><option value="/en/2026/12/30/prometheus-count-over-time-left-edge/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</div></details>
+<button class="mobile-menu-toggle studio-menu-toggle" type="button" data-mobile-menu-toggle aria-expanded="false" aria-controls="mobile-menu"><span class="sr-only">菜单</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</div>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+<aside class="mobile-menu" id="mobile-menu" data-mobile-menu hidden aria-hidden="true"><div class="mobile-menu__head"><strong>Midnight</strong><button class="mobile-menu__close" type="button" data-mobile-menu-close aria-label="关闭菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav class="mobile-menu__nav" aria-label="主导航"><a href="/zh-CN/archives/">文章</a><a href="/zh-CN/tags/">专题</a><a href="/zh-CN/archives/">归档</a><a href="/zh-CN/about/">关于</a></nav>
+<div class="studio-controls">
+<label><span class="sr-only">多语言版本</span><select data-language-select><option value="/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/" selected>zh-CN</option><option value="/en/2026/12/30/prometheus-count-over-time-left-edge/">en</option></select></label>
+<label><span class="sr-only">外观</span><select data-scheme-select aria-label="外观"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+<label><span class="sr-only">配色</span><select data-skin-select aria-label="配色"><option value="ocean">海蓝</option><option value="jade">松绿</option><option value="violet">鸢紫</option></select></label>
+</div>
+</aside></header>
+
+      <main class="site-main" id="content">
+        
+        
+
+<article class="post-detail">
+  <nav class="breadcrumbs" aria-label="面包屑导航"><a href="/zh-CN/">首页</a><span aria-hidden="true">/</span><a href="/zh-CN/archives/">归档</a></nav>
+  <header class="post-hero">
+    <div class="post-hero__kicker">
+      <span class="tag tag--prometheus">Prometheus</span>
+      <time datetime="2026-12-29T19:16:05.000Z">2026-12-30</time>
+    </div>
+
+    <h1>Prometheus 明明有六个样本，五分钟为什么只数到五个？</h1>
+
+    
+      <p class="post-hero__summary">用 Prometheus v3.5.0 的合成序列对照五分钟与五分零一秒窗口，区分左端排除和窗口内缺失。</p>
+    
+
+    <div class="post-hero__meta">
+      <div class="post-author-card">
+        <span class="avatar avatar--large">M</span>
+        <span>
+          <strong>Midnight</strong>
+          <small>软件研发、测试、安全、交付与运维的工程笔记。</small>
+        </span>
+        <a href="https://www.zyweb.vip/zh-CN/about/" rel="author">查看作者档案</a>
+      </div>
+      <div class="post-metrics">
+        
+
+
+        
+
+
+        <small>更新于 <time datetime="2026-12-29T19:16:05.000Z">2026-12-30</time> · 预计阅读 6 分钟</small>
+      </div>
+    </div>
+
+    
+
+    
+<section class="language-switcher" aria-label="多语言版本">
+  <span>多语言版本</span>
+  
+    <div class="language-list">
+      
+        <a class="is-active" href="/zh-CN/2026/12/30/prometheus-count-over-time-left-edge/" hreflang="zh-CN">
+          zh-CN
+        </a>
+      
+        <a class="" href="/en/2026/12/30/prometheus-count-over-time-left-edge/" hreflang="en">
+          en
+        </a>
+      
+    </div>
+  
+</section>
+
+  </header>
+
+  <div class="post-layout">
+    <div class="post-body">
+      <p class="post-body__label">正文</p>
+
+      
+
+      <section class="article-takeaways" aria-labelledby="takeaways-title"><h2 id="takeaways-title">核心要点</h2><ul><li>按时间戳确定窗口成员。</li><li>改变窗口宽度检查左端。</li><li>样本数相同也可能有不同缺口。</li></ul></section>
+      <!--email_off-->
+      <div class="article-content">
+        <p>第零分钟的样本恰好落在五分钟窗口的左端。Prometheus 排除这个端点，保留右端。所以从第零分钟起每分钟记录一次，到第五分钟共有六个样本，此时查询最近五分钟只能数到五个。</p>
+<h2 id="第六个样本落在哪一端？"><a href="#第六个样本落在哪一端？" class="headerlink" title="第六个样本落在哪一端？"></a>第六个样本落在哪一端？</h2><p>一位监控维护者要给定时任务加一条采样完整性检查。任务每分钟上报一次。验收表里写着每五分钟应该收到六条记录，因为从零到五一共能写出六个整数。用这条标准检查结果，正常序列也会被判成缺了一次。</p>
+<p>先问清楚团队想核对的是哪一段时间。假设在上午十点整查询，五分钟之前是九点五十五分。若导出表按起止时间都包含的方式筛选，恰好每分钟整点上报，就会列出九点五十五到十点的六条记录。图上可以同时标出这六个点，查询却会把第一条留在窗口之外。</p>
+<p><a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/querying/basics.md">Prometheus v3.5.0 查询基础</a>把范围向量的时间区间定义为左开右闭。对同一条序列，<a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/querying/functions.md">count_over_time 的函数定义</a>计算区间内的样本数。把两条规则合起来，九点五十六、五十七、五十八、五十九和十点整各贡献一次。九点五十五那条仍然可以在其他查询里被选中。</p>
+<p>假如维护者把右端也排除掉，仍然可以写出一个看似合理的解释。左边五个点恰好也有五条，只看总数无法判断哪条被排除了。需要给端点安排不同的值，或者分别删掉它们，才能区分这两种解释。</p>
+<h2 id="怎样用一秒分辨边界与缺失？"><a href="#怎样用一秒分辨边界与缺失？" class="headerlink" title="怎样用一秒分辨边界与缺失？"></a>怎样用一秒分辨边界与缺失？</h2><p>用三条合成序列做同一组测试。完整序列有六个普通浮点样本。第二条仅缺最左边的样本，第三条仅缺最右边的样本。这里每一项都写同一个值，避免把样本数量和数值变化混在一起。</p>
+<p><a target="_blank" rel="noopener" href="https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/configuration/unit_testing_rules.md">规则单测格式</a>用下划线表示缺失样本。下面将起点设为默认的零时刻，间隔一分钟，在第五分钟求值。把内容保存为 window.yml，用相同版本的 promtool 检查。命令未执行，文件中的期望值是根据时间戳推算的。</p>
+<pre><code class="yaml">rule_files: []
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: &#39;lab_tick{case=&quot;full&quot;}&#39;
+        values: &#39;1 1 1 1 1 1&#39;
+      - series: &#39;lab_tick{case=&quot;left&quot;}&#39;
+        values: &#39;_ 1 1 1 1 1&#39;
+      - series: &#39;lab_tick{case=&quot;right&quot;}&#39;
+        values: &#39;1 1 1 1 1 _&#39;
+    promql_expr_test:
+      - expr: count_over_time(lab_tick[5m])
+        eval_time: 5m
+        exp_samples:
+          - labels: &#39;{case=&quot;full&quot;}&#39;
+            value: 5
+          - labels: &#39;{case=&quot;left&quot;}&#39;
+            value: 5
+          - labels: &#39;{case=&quot;right&quot;}&#39;
+            value: 4
+      - expr: count_over_time(lab_tick[5m1s])
+        eval_time: 5m
+        exp_samples:
+          - labels: &#39;{case=&quot;full&quot;}&#39;
+            value: 6
+          - labels: &#39;{case=&quot;left&quot;}&#39;
+            value: 5
+          - labels: &#39;{case=&quot;right&quot;}&#39;
+            value: 5
+</code></pre>
+<pre><code class="sh">promtool test rules window.yml
+</code></pre>
+<p>五分钟窗口里，完整序列与缺左端的序列都应得到五。如果缺的是右端，结果会降到四。这个差异给出了方向。即使左端的样本真的丢了，第一条表达式也看不出来，因为那一刻原本就没有参与计算。</p>
+<p>扩大一秒后，左端移到起点前一秒，原来的第零分钟进入窗口内部。完整序列增加到六，缺左端的序列仍然是五，缺右端的序列也增加到五。这里没有补写任何数据，变化来自重新选择已有样本。</p>
+<p>想知道测试是否真正检查了边界，可以把第一条断言中完整序列的预期改成六。保留其他条件，预期这次验证失败，错误应指向第一条表达式在第五分钟的结果。恢复正确期望后再查一次。只执行成功版本，很难发现自己是否检查了错误文件，或者压根没有选到目标表达式。</p>
+<p>在实际告警里我会保留五分钟窗口，把验收表的期望改为五，并写明严格的一分钟采样假设。把窗口延长一秒适合诊断这个例子。若作为长期规则，窗口会多覆盖一段时间，后续再把几个窗口的值相加时，还需要处理重叠。</p>
+<h2 id="计数相同能排除缺口吗？"><a href="#计数相同能排除缺口吗？" class="headerlink" title="计数相同能排除缺口吗？"></a>计数相同能排除缺口吗？</h2><p>不能。设十点查询时看到五条记录，时间分别是九点五十六、五十七、五十九、九点五十九分三十秒和十点整。原计划应有的九点五十八分没有记录，额外的一次上报刚好补足数量。按分钟检查，每个预定时刻至少一次的条件仍然失败。</p>
+<p>如果合同要求每分钟都要有一次观测，先把允许的迟到范围写下来，再按时间戳分桶。假设只接受整分钟的样本，九点五十九分三十秒就应该列作额外记录。若允许半分钟误差，还得规定恰好在分界处的记录算给哪一分钟，避免同一个样本顶替两个预定位置。</p>
+<p>如果合同只要求过去五分钟至少有五条记录，上面的不规则序列也满足条件。此时没有必要再凭空加一条整分钟到达的约束。用例作者应先确认自己是在检查数量还是检查节奏。类似区别也影响<a href="/zh-CN/2026/12/10/prometheus-avg-over-time-sample-weighting/">按样本计算的窗口平均值</a>。</p>
+<p>还有一种容易漏掉的情况。导出表显示五条样本，查询也给出五，两边却在数不同的对象。假设导出表里有九点五十五到五十九分的记录，十点那条因为导出任务提前结束尚未写入。查询结果则覆盖九点五十六到十点。两边各缺对方的一条，只有四个时间戳重合。</p>
+<p>核对这类差异时，先固定同一组标签和同一个求值时刻。把导出记录和查询输入按时间戳并排摆放，逐行标出是否落在窗口内。若右端记录只在查询一侧出现，再检查导出任务的截止条件。若两边都没有右端记录，就要另外找上报和采集证据。这里的单测只说明选取规则，无法判断实际上报在哪一步中断。</p>
+<h2 id="连续两个五分钟窗口会重复计数吗？"><a href="#连续两个五分钟窗口会重复计数吗？" class="headerlink" title="连续两个五分钟窗口会重复计数吗？"></a>连续两个五分钟窗口会重复计数吗？</h2><p>边界相接时，共享的那个时刻只属于前一个窗口。十点整的样本计入截至十点的一组，到十点零五分再查五分钟时，它恰好在左端。若把第二次求值提前到十点零四分，十点整就又落进窗口内部。比较相邻计数前，先核对两次求值之间的间隔是否等于窗口宽度。</p>
+
+      </div>
+      <!--/email_off-->
+
+      <section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">参考来源</h2><ol><li><a target="_blank" href="https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/querying/basics.md" rel="noopener">Prometheus Querying basics · v3.5.0 · Range Vector Selectors</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/configuration/unit_testing_rules.md" rel="noopener">Prometheus Unit testing for rules · v3.5.0 · series / promql_expr_test</a></li><li><a target="_blank" href="https://raw.githubusercontent.com/prometheus/prometheus/v3.5.0/docs/querying/functions.md" rel="noopener">Prometheus Query functions · v3.5.0 · Aggregation over time</a></li></ol></section>
+      
+        <footer class="article-taxonomy">
+          <span>标签</span>
+          
+            <a class="tag tag--prometheus" href="/zh-CN/tags/Prometheus/">Prometheus</a>
+          
+            <a class="tag tag--operations" href="/zh-CN/tags/Operations/">Operations</a>
+          
+        </footer>
+      
+
+      
+        <footer class="article-taxonomy">
+          <span>分类</span>
+          
+            <a class="tag tag--delivery" href="/zh-CN/categories/Delivery/">Delivery</a>
+          
+        </footer>
+      
+
+      <section class="post-share" aria-label="分享">
+        <span>分享</span>
+        <div>
+          
+            <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F30%2Fprometheus-count-over-time-left-edge%2F&text=Prometheus%20%E6%98%8E%E6%98%8E%E6%9C%89%E5%85%AD%E4%B8%AA%E6%A0%B7%E6%9C%AC%EF%BC%8C%E4%BA%94%E5%88%86%E9%92%9F%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AA%E6%95%B0%E5%88%B0%E4%BA%94%E4%B8%AA%EF%BC%9F" aria-label="分享到 X" title="分享到 X">X</a>
+          
+            <a target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F30%2Fprometheus-count-over-time-left-edge%2F" aria-label="分享到 LinkedIn" title="分享到 LinkedIn">in</a>
+          
+            <a href="mailto:?subject=Prometheus%20%E6%98%8E%E6%98%8E%E6%9C%89%E5%85%AD%E4%B8%AA%E6%A0%B7%E6%9C%AC%EF%BC%8C%E4%BA%94%E5%88%86%E9%92%9F%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AA%E6%95%B0%E5%88%B0%E4%BA%94%E4%B8%AA%EF%BC%9F&body=https%3A%2F%2Fwww.zyweb.vip%2Fzh-CN%2F2026%2F12%2F30%2Fprometheus-count-over-time-left-edge%2F" aria-label="邮件分享" title="邮件分享">@</a>
+          
+        </div>
+      </section>
+
+      
+        <nav class="post-navigation" aria-label="文章导航">
+          
+            <a class="post-navigation__item post-navigation__item--prev" href="/zh-CN/2026/12/30/redis-hsetex-fnx-partial-hash/">
+              <span>上一篇</span>
+              <strong>Redis HSETEX 用了 FNX，为什么连缺失的字段也没补上？</strong>
+              <small>2026-12-30</small>
+            </a>
+          
+            <a class="post-navigation__item post-navigation__item--next" href="/zh-CN/2026/12/30/nginx-proxy-cookie-path-first-match/">
+              <span>下一篇</span>
+              <strong>NGINX 的 proxy_cookie_path 会优先选更长的路径吗？</strong>
+              <small>2026-12-30</small>
+            </a>
+          
+        </nav>
+      
+    </div>
+
+    <aside class="post-sidebar">
+      <p class="post-sidebar__label">侧栏</p>
+
+      <details class="sidebar-panel post-toc" open><summary>目录</summary><nav aria-label="目录">
+
+
+        
+          
+            <a class="toc-link toc-link--h2" href="#第六个样本落在哪一端？">第六个样本落在哪一端？</a>
+          
+            <a class="toc-link toc-link--h2" href="#怎样用一秒分辨边界与缺失？">怎样用一秒分辨边界与缺失？</a>
+          
+            <a class="toc-link toc-link--h2" href="#计数相同能排除缺口吗？">计数相同能排除缺口吗？</a>
+          
+            <a class="toc-link toc-link--h2" href="#连续两个五分钟窗口会重复计数吗？">连续两个五分钟窗口会重复计数吗？</a>
+          
+        
+      </nav></details>
+
+      
+
+      <section class="sidebar-panel author-panel">
+        <h2>作者</h2>
+        <p>软件研发、测试、安全、交付与运维的工程笔记。</p>
+        <div>
+          <span class="avatar avatar--large">M</span>
+          <strong>Midnight</strong>
+          <small>发布者 / 编辑</small>
+        </div>
+        <a class="panel-button" href="/zh-CN/about/">查看作者档案</a>
+      </section>
+
+      
+        <section class="sidebar-panel">
+          <h2>相关专题</h2>
+          <p>把当前文章放回长期跟踪线索里。</p>
+          
+            <a class="series-row" href="/zh-CN/tags/Engineering/"><span>Engineering</span><b>245</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Development/"><span>Development</span><b>227</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Python/"><span>Python</span><b>195</b></a>
+          
+            <a class="series-row" href="/zh-CN/tags/Delivery/"><span>Delivery</span><b>130</b></a>
+          
+        </section>
+      
+
+      
+    </aside>
+  </div>
+</article>
+
+
+  <section class="related-posts">
+    <div class="section-heading">
+      <h2>继续阅读</h2>
+      <p>同一信息源下的延伸判断。</p>
+    </div>
+    <div class="related-grid">
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/18/prometheus-sample-limit-whole-scrape-after-relabel/">sample_limit 超过上限，是丢掉多余样本还是整次采集失败？</a></h3>
+          <p>2026-12-18</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/16/promql-unless-zero-still-matches/">unless 右边已经是零，为何左边仍被移除？</a></h3>
+          <p>2026-12-16</p>
+        </article>
+      
+        <article class="related-card">
+          
+          <h3><a href="/zh-CN/2026/12/15/prometheus-deriv-positive-after-last-drop/">最后两个样本下降，deriv 为什么仍可能为正？</a></h3>
+          <p>2026-12-15</p>
+        </article>
+      
+    </div>
+  </section>
+
+
+
+
+
+
+
+
+
+      </main>
+      <footer class="studio-footer"><div class="studio-container"><div class="studio-footer__top"><p>从需求到运行，记录研发的每一步</p><a class="studio-text-link" href="/zh-CN/about/">关于 <span aria-hidden="true">↗</span></a></div><div class="studio-footer__wordmark" aria-hidden="true">Midnight<span>.</span></div><div class="studio-footer__bottom"><div><span>&copy; 2026 Midnight</span>
+
+</div><nav aria-label="资源"><a href="/zh-CN/archives/">归档</a><a href="/atom.xml">RSS</a><a href="/zh-CN/privacy/">隐私</a><a href="/zh-CN/advertise/">广告合作</a></nav><a href="#content" class="studio-back-top">回到顶部 <span aria-hidden="true">↑</span></a></div></div></footer>
+    </div>
+    
+    <script src="/js/main.js?v=0.4.1" defer></script>
+    
+    
+    <script src="/js/studio.js" defer></script>
+    
+
+
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5361625861188247" crossorigin="anonymous"></script>
+
+
+
+
+
+
+
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-6XV050B5Y2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', "G-6XV050B5Y2");
+  </script>
+
+
+
+
+
+
+
+
+
+
+
+
+    <script src="/js/analytics-clicks.js" defer></script>
+</body>
+</html>
